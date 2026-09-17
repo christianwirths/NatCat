@@ -8,7 +8,12 @@ not been calibrated or validated against observed claims data.
 
 - **Wind only.** No storm surge, no rainfall/inland flooding, no tornado spawning &#8212; all of
   which are major contributors to total tropical cyclone loss (surge in particular, for coastal
-  exposure).
+  exposure). The schema and the loss engine are peril-keyed with OED codes so that `WSS` (surge)
+  and `ORF` (flood) can slot in, and `LocPerilsCovered` is read and honoured, but any peril other
+  than `WTC` raises `NotImplementedError` before a number is computed. For a data centre this is a
+  material gap in both directions: basement switchgear, fuel pumps and bulk tanks are a flood
+  exposure, and the outages that followed Sandy and Harvey were flood- and access-driven, not
+  wind-driven.
 - **Simplistic asymmetry, not a full boundary-layer model.** The motion-asymmetry correction is a
   first-order sinusoidal term, not a physically resolved boundary-layer or friction model; the
   wind field is close to axisymmetric plus a single correction rather than the more complex,
@@ -42,18 +47,75 @@ not been calibrated or validated against observed claims data.
 
 ## Vulnerability
 
-- **Two construction classes, uncalibrated.** `WindVulnerability` ships two illustrative
-  parameterizations (Frame, Masonry); real vulnerability curves used in industry models are
-  calibrated against claims data, engineering testing, or detailed structural modelling, none of
-  which underlies these curves.
-- **No building-code era, height, roof shape, or opening protection.** All of these materially
-  change real-world wind vulnerability and are not represented.
+- **Curves are transferred analogues, not NatCat calibration.** The [curve library](curve-library.md)
+  is derived from FEMA Hazus damage-and-loss functions for archetypes that resemble each model
+  class, not fitted against claims. Only the `UNK` fallback curve is calibrated, and it is
+  calibrated on aggregate LitPop losses for 19 US landfalls, not on the per-occupancy curves that
+  now sit above it. There are no OED-native calibration cases yet.
+- **Terrain-exposure convention is unresolved.** Every Hazus-derived curve is defined against the
+  open-terrain 3-second gust, converted with \(v_{1\text{min,kt}} = v_{\text{gust3s,mph}} /
+  (1.15078 \times 1.23)\). NatCat's hazard returns an unadjusted best-track 1-minute wind with no
+  roughness or terrain correction — effectively a *marine* exposure, roughly 10–14 % higher than
+  the wind the curves were fitted against. **No adjustment has been made**, so losses are biased
+  high if that reading is right. Every \(v_{50}\) in the library would move by about that much;
+  this is the single largest open question in the vulnerability module.
+- **Coverage 2 (Other) reuses the building curve.** Appurtenant structures are assumed to fail like
+  the envelope they stand next to, because the library keys damage functions on the physical
+  component rather than the accounting split. Fences, yards, canopies and car parks do not in fact
+  share a building's fragility.
+- **Business interruption exists for data centres only.** Coverage 4 is zero for every RES, COM,
+  IND and UNK location: NatCat has no downtime model for ordinary property. That is a modelling
+  gap, not a zero result, and it makes any portfolio-level BI figure a lower bound.
+- **Building-code era is one damped scalar per class; nothing else is modelled.** The year-built
+  modifiers proxy the code era through Hazus configuration bundles and are deliberately damped;
+  height, roof shape, opening protection, deck quality and jurisdiction (Miami-Dade NOA, Florida
+  HVHZ) materially change wind vulnerability and have no exposure field to key on. The `IND`
+  modifier in particular has *no* year-built signal behind it — deck quality dominates — and is
+  tagged low confidence.
 - **No demand surge.** Repair costs typically increase after a major landfall due to labor/material
   scarcity; NatCat's damage ratio is a fixed function of intensity regardless of event size or
-  concurrent regional demand.
-- **No secondary uncertainty.** The damage ratio is a deterministic function of intensity (a mean
-  damage ratio curve); no distribution around that mean is sampled per asset, which understates
-  loss variance for a given portfolio and event.
+  concurrent regional demand. The research finds impeding delays (permitting, contractor
+  mobilisation) that *govern* rather than add to restoration above 30–70 % damage; the restoration
+  curves do not represent them.
+- **Secondary uncertainty is one cv per curve, and off by default.** The beta parameterisation is
+  mean-preserving with a single coefficient of variation per curve, independent of intensity
+  (the underlying Hazus spread is strongly intensity-dependent: for RES it runs 1.04 at 80 kt to
+  0.12 at 140 kt). One uniform per location per event means damage is perfectly rank-correlated
+  across the coverages of a site and fully independent between sites — neither extreme is right.
+  Deterministic remains the default, so a run says nothing about loss variance unless an
+  `UncertaintyConfig` is passed.
+
+## Data centres
+
+The [data-centre model](data-centre.md) is the first occupancy to get real modelling effort, and
+it is a first pass. Its full parameter-by-parameter confidence assessment is on the
+[assumptions page](data-centre-assumptions.md); the structural limitations are:
+
+- **The value split between shell and M&E plant is a placeholder.** `value_split.envelope` /
+  `mande` (0.55 / 0.45) is the one remaining unsourced number in the data-centre parameter set: no
+  public source splits data-centre capex that way. It moves loss between coverage 1 and the M&E
+  curve directly.
+- **The tier modifier is a placeholder.** `wtc.mod.dc.tier` is the one remaining unsourced curve
+  entry. The Uptime Tier Standard is a topology and redundancy standard and says nothing about
+  wind; the research recommends keying outdoor-plant capability on jurisdiction instead.
+- **The M&E yard and IT contents curves are low confidence.** The yard curve is anchored on six
+  FEMA MAT observations of *rooftop HVAC at hospitals and EOCs*, not of a data-centre yard, and
+  probably over-states yard damage; the IT contents relation is judgement, and is the parameter
+  most in need of real claims data.
+- **Grid outage is read off the wind at a single point.** The utility outage is regional, but the
+  model evaluates its duration at the site coordinate (a documented proxy, decision Q23). Residual
+  scatter about the fitted curve is a factor of about two either way; the slope \(k\) is
+  constrained by only two anchors; regional multipliers (hardened IOU, rural co-operative, barrier
+  island) are documented but have no exposure field to key on; and island grids (Puerto Rico after
+  Maria) are a different regime entirely.
+- **No cooling, water, generator-reliability or transfer-switch term.** Loss of the cooling plant
+  or of municipal make-up water stops a site and is smuggled into `d_me_fail`; undamaged on-site
+  plant is assumed to start and run, although operator surveys put generator failure at 27–28 %
+  and transfer-switch failure at 34–36 % of power-related outages. The Tier I/II limit on
+  consecutive generator running hours is recorded in the YAML but not modelled.
+- **Fuel resupply is a single threshold rule**, not a logistics model, and flood- or
+  access-driven outages — the mechanism that actually took data centres down in Sandy and Harvey —
+  are outside a pure wind model.
 
 ## Stochastic event set
 
@@ -92,9 +154,30 @@ not been calibrated or validated against observed claims data.
 - **Synthetic portfolios are illustrative.** `synthetic_portfolio` scatters uniform-random TIV
   across a bounding box; it is useful for demonstrating the pipeline, not for representing any
   real book of business.
+- **Synthetic data-centre values are placeholders.** `synthetic_datacentre_portfolio` derives every
+  TIV from one driver, the site's IT capacity in MW, through rates (4.0 / 6.0 / 1.5 M USD per MW
+  for building, contents and annualised BI) that are order-of-magnitude figures, not researched
+  market values. The OSM loader adds real geometry but the same synthetic values, because
+  OpenStreetMap carries no insured values.
+- **The model class is a five-way pooling of the OED occupancy table.** Every occupancy collapses
+  into `RES`, `COM`, `IND`, `DC` or `UNK`; a school, a hospital and a shopping centre are all
+  `COM`, and `UNK` silently routes to the calibrated LitPop fallback curve for buildings and to a
+  borrowed commercial contents relation for contents. Construction is pooled
+  the same way into five classes, and no curve in the shipped library is construction-specific, so
+  `ConstructionCode` currently changes nothing.
+- **Only location-level OED fields are read.** Account and policy files are stored but not merged;
+  `AccDed*`, `PolDed*`, layer attachment and share are ignored.
 
 ## Financial metrics
 
+- **Location terms only; no treaty layer.** Deductibles and limits are applied per coverage and per
+  site, with flat and percent-of-TIV types (percent-of-loss raises). There is no account or policy
+  layer, no facultative or treaty reinsurance, no quota share and no excess-of-loss structure: the
+  event loss table is the intended attachment point for all of that, and it is a follow-up. Every
+  reported "gross" figure is therefore gross of reinsurance and net of location terms only.
+- **Site terms are pro-rated back to coverages.** The coverage-6 result is allocated by each
+  coverage's share of the post-own-terms net so that the gross columns stay additive. That is a
+  reporting convention, not a claims-adjustment rule, and a real adjuster's allocation may differ.
 - **No correlation across perils or lines.** The event set and loss simulation model tropical
   cyclone in isolation; no correlation with other perils, other regions, or a broader
   multi-peril/multi-line portfolio is represented.

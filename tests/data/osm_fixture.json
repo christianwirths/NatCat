@@ -1,0 +1,40 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API",
+  "osm3s": {
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "node",
+      "id": 1001,
+      "lat": 39.0138,
+      "lon": -77.4695,
+      "tags": {
+        "telecommunication": "data_center",
+        "name": "Ashburn Campus A",
+        "operator": "Example Colo"
+      }
+    },
+    {
+      "type": "way",
+      "id": 2002,
+      "center": {
+        "lat": 38.9542,
+        "lon": -77.3999
+      },
+      "tags": {
+        "telecommunication": "data_center",
+        "name": "Sterling Data Centre"
+      }
+    },
+    {
+      "type": "way",
+      "id": 3003,
+      "tags": {
+        "telecommunication": "data_center",
+        "name": "No Geometry Site"
+      }
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+# OED (Open Exposure Data) code tables used by natcat.exposure.
+#
+# Source: OasisLMF/ODS_OpenExposureData, OpenExposureData/*.csv (OccupancyValues,
+# ConstructionValues, CoverageValues, FinancialCodeValues, PerilsCovered), accessed 2026-09-17.
+# Only the subset natcat needs is reproduced here. The "model class" is natcat's simplification
+# layer: every OED occupancy / construction code pools into one of a handful of classes that the
+# curve library knows about.
+schema_version: 1
+version: "2026.09.1"
+
+model_classes: [RES, COM, IND, DC, UNK]
+construction_classes: [WOOD, MASONRY, RC, STEEL, UNK]
+
+occupancy:
+  default: 1000
+  # Exact codes first; anything not listed falls through the ranges, then to UNK.
+  map:
+    1000: UNK   # Unknown
+    1050: RES   # Residential, general
+    1100: COM   # Commercial, general
+    1150: IND   # Industrial, general
+    2306: DC    # Industrial Facilities Model (IFM): Data Center
+  ranges:
+    - {min: 1050, max: 1099, class: RES}
+    - {min: 1100, max: 1149, class: COM}
+    - {min: 1150, max: 1199, class: IND}
+    - {min: 1200, max: 1299, class: COM}   # religion, government, education, ...
+    - {min: 2000, max: 2999, class: IND}   # IFM industrial facilities (2306 overridden above)
+
+construction:
+  default: 5000
+  map:
+    5000: UNK      # Unknown
+    5050: WOOD     # Wood, wood frame
+    5100: MASONRY  # Masonry
+    5150: RC       # Concrete, reinforced concrete
+    5200: STEEL    # Steel
+  ranges:
+    - {min: 5050, max: 5099, class: WOOD}
+    - {min: 5100, max: 5149, class: MASONRY}
+    - {min: 5150, max: 5199, class: RC}
+    - {min: 5200, max: 5249, class: STEEL}
+
+legacy:
+  # natcat < 0.2 portfolios carry a free-text `construction` column.
+  construction_strings: {Frame: 5050, Wood: 5050, Masonry: 5100, RC: 5150, Concrete: 5150, Steel: 5200}
+  # Reverse map used by Portfolio.to_legacy_frame(); classes not listed come back as NaN.
+  construction_names: {WOOD: Frame, MASONRY: Masonry, RC: RC, STEEL: Steel}
+
+coverages:
+  1: {name: Building, tiv: BuildingTIV, ded: LocDed1Building, ded_type: LocDedType1Building, limit: LocLimit1Building, limit_type: LocLimitType1Building}
+  2: {name: Other,    tiv: OtherTIV,    ded: LocDed2Other,    ded_type: LocDedType2Other,    limit: LocLimit2Other,    limit_type: LocLimitType2Other}
+  3: {name: Contents, tiv: ContentsTIV, ded: LocDed3Contents, ded_type: LocDedType3Contents, limit: LocLimit3Contents, limit_type: LocLimitType3Contents}
+  4: {name: BI,       tiv: BITIV,       ded: LocDed4BI,       ded_type: LocDedType4BI,       limit: LocLimit4BI,       limit_type: LocLimitType4BI}
+  6: {name: All,      tiv: null,        ded: LocDed6All,      ded_type: LocDedType6All,      limit: LocLimit6All,      limit_type: LocLimitType6All}
+
+# OED FinancialCodeValues: DedType / LimitType. natcat implements 0 and 2; 1 raises.
+deductible_types: {0: flat, 1: pct_loss, 2: pct_tiv}
+limit_types: {0: flat, 1: pct_loss, 2: pct_tiv}
+
+perils:
+  WTC: Strong wind from tropical cyclone
+  WSS: Storm surge from strong wind
+  ORF: River / fluvial flood
+# OED PerilsCovered groups that natcat expands (subset).
+peril_groups:
+  WW1: [WTC, WEC, WSS]
+  WW2: [WTC, WEC]
+  AA1: [WTC, WEC, WSS, ORF, OSF, QEQ, QFF, QLF, QLS, QSL, QTS, XHL, XLT, XSL, XTD, ZFB, ZIC, ZSN, BFR, BBF, MNT, MTR]
+
+# natcat extension columns (OED has no field for these). Blank values are filled from the
+# tier defaults in the data-centre curve library.
+extensions:
+  NatCatTier:               {dtype: float, allowed: [1, 2, 3, 4]}
+  NatCatOnsitePowerType:    {dtype: str,   allowed: [none, diesel, gas_turbine, mixed]}
+  NatCatOnsiteCapacityFrac: {dtype: float, min: 0.0, max: 1.0}
+  NatCatFuelHours:          {dtype: float, min: 0.0}
+
+defaults:
+  OccupancyCode: 1000
+  ConstructionCode: 5000
+  BIPOI: 365.0
+  BIWaitingPeriod: 0.0
+  LocPerilsCovered: WTC
+  PortNumber: "1"
+  AccNumber: "1"
+  LocCurrency: USD

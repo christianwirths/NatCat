@@ -2,6 +2,104 @@
 
 All notable changes to NatCat are documented on this page.
 
+## Unreleased &#8212; 0.2.0: OED exposure, a curve library and data centres
+
+NatCat grows from a single-curve research model into something a small insurer or MGA could point
+at a real book: exposure is [OED](https://github.com/OasisLMF/ODS_OpenExposureData)-native,
+vulnerability is a versioned YAML curve library with per-entry provenance, losses are per coverage
+and net of location policy terms, and **data centres** are the first occupancy to get genuine
+modelling effort. Everything written for natcat &lt; 0.2 keeps working: a plain DataFrame portfolio
+still runs through `LossCalculator` and `LossSimulator` unchanged, and the legacy ground-up numbers
+are regression-tested to be bit-for-bit identical.
+
+### Added
+
+- **`natcat.exposure.Portfolio`: OED-native exposure.** Holds OED column names verbatim
+  (`LocNumber`, `Latitude`, `BuildingTIV`, `LocDed1Building`, ...) and exposes typed numpy arrays,
+  so nothing downstream reads a DataFrame column by name. Fills defaults, validates coordinates,
+  TIVs, key uniqueness and the extension columns, and pools OED occupancy / construction codes into
+  the model classes `RES`, `COM`, `IND`, `DC`, `UNK` via `natcat/exposure/data/oed_codes.yaml`.
+  Constructors: `Portfolio(frame)`, `from_oed(csv)`, `from_records(...)`, `from_dataframe(legacy)`
+  and the exact inverse `to_legacy_frame()`. See [Data model](user-guide/data-model.md#portfolio-oed).
+- **Four natcat extension columns** for data-centre resilience, which OED has no field for:
+  `NatCatTier`, `NatCatOnsitePowerType`, `NatCatOnsiteCapacityFrac`, `NatCatFuelHours`. Blanks are
+  filled per column from the Uptime-Institute tier defaults.
+- **Data-centre exposure**: `synthetic_datacentre_portfolio` (documented placeholder value model
+  driven by IT capacity in MW) and `osm_datacentre_portfolio`/`load_osm_datacentres` (real
+  geometry from the Overpass API, disk-cached, ODbL-attributed, synthetic values on top).
+- **`natcat.vulnerability.curve_library`: a versioned YAML curve library.** `Curve`,
+  `ModifierTable`, `CurveLibrary` and `LibraryVulnerability`, keyed by
+  `(peril, model class, coverage, component)`, with four forms (`logistic`, `value_logistic`,
+  `table`, `derived`), multiplicative modifiers keyed on exposure columns, a fallback chain ending
+  at the calibrated `UNK` curve, a `NATCAT_CURVES` override and `provenance()`. **Every entry
+  carries its own `source`, `version` and `notes`**; a missing one is a load error, and entries
+  tagged `placeholder` trigger one aggregated warning. See
+  [Curve library](methodology/curve-library.md).
+- **Evidence-based wind curves** (`wtc_v1.yaml`, `library_version 2026.09.2`): building and
+  contents curves for `RES`, `COM` and `IND` fitted to FEMA Hazus 5.1 damage-and-loss functions,
+  three data-centre component curves, per-class year-built modifiers, the calibrated
+  value-dependent curve as the `UNK` building fallback, and a borrowed commercial contents relation
+  for `UNK` contents so that the calibrated *building* curve is never charged to `ContentsTIV`.
+- **`natcat.vulnerability.datacentre`: the three-component data-centre model.** Envelope (coverage
+  1), outdoor M&E yard (coverage 2) and IT contents derived from the envelope (coverage 3), plus an
+  explicit **downtime model** for business interruption: grid outage from site wind, on-site
+  generation with fuel autonomy and resupply, per-component restoration and failure thresholds,
+  integrated exactly over each location's indemnity window to give `bi_days`. `DataCentreParams`,
+  `DataCentreModel.components()/downtime()/coverage_losses()/describe()`. See
+  [Data-centre model](methodology/data-centre.md) and the
+  [assumptions page](methodology/data-centre-assumptions.md).
+- **`natcat.vulnerability.uncertainty`: secondary uncertainty.** A mean-preserving beta
+  distribution around the MDR with one `cv` per curve, sampled by inverse transform from **one
+  uniform per location per event** shared across every coverage and component of that location.
+  `UncertaintyConfig(enabled, seed, cv_override)`; deterministic remains the default and skips the
+  sampling entirely.
+- **`natcat.financial.terms`: OED location policy terms.** `apply_location_terms`, `has_terms` and
+  `terms_waterfall` apply per-coverage and site (coverage 6) deductibles and limits — flat and
+  percent-of-TIV — pro-rating the site result back to the coverages so the gross columns stay
+  additive. Percent-of-loss raises `NotImplementedError` naming the offending `LocNumber` values,
+  and `check_type_codes` runs that portfolio-constant validation once for a caller applying terms
+  event after event. See [Financial terms](user-guide/financial-terms.md).
+- **`natcat.loss.LossEngine` / `LossResult`: the per-coverage loss engine.** Computes a footprint
+  over the portfolio, routes `is_datacentre` rows to the data-centre model and the rest to the
+  curve library, applies the terms and the `LocPerilsCovered` mask, and returns per-location
+  ground-up and gross loss per coverage plus `bi_days`. `by_coverage()`, `by_model_class()`,
+  `to_legacy_frame()`, `to_elt_rows()` and `library_version`. The peril loop is OED-keyed;
+  anything but `WTC` raises `NotImplementedError` before a number is computed.
+- **`natcat.loss.sink`: event loss tables.** `ParquetELTSink` streams per-location, per-coverage
+  rows one row group per event, so memory does not grow with the number of events; `NullSink` and
+  the tiny `ELTSink` protocol for custom destinations; `read_elt` to read one back. Needs
+  `pyarrow`: `pip install "natcat[elt]"`.
+- Documentation: [Curve library](methodology/curve-library.md),
+  [Data-centre model](methodology/data-centre.md),
+  [Data-centre assumptions](methodology/data-centre-assumptions.md),
+  [Data-centre portfolios](user-guide/data-centre-portfolio.md),
+  [Financial terms](user-guide/financial-terms.md), a rewritten
+  [limitations page](methodology/limitations.md), and notebook
+  [05 &#8212; Data-centre portfolio](notebooks/05_data_centre_portfolio.ipynb).
+
+### Changed
+
+- **`LossCalculator.compute` accepts a `Portfolio`** and then delegates to `LossEngine`, returning a
+  `LossResult`; a legacy DataFrame follows the old path and returns the old frame, unchanged.
+- **`LossSimulator` accepts a `Portfolio` or a legacy frame** and gained keyword-only
+  `hazard_params`, `datacentre`, `uncertainty`, `sink`, `apply_terms` and `keep_tracks`. `SimulationResults.events`
+  now carries `ground_up` and `gross`; `loss` is kept as an alias of `gross`, and
+  `annual_losses`/EP curves are built on gross loss. On a portfolio without terms the two are equal,
+  so existing runs are unaffected.
+- `natcat.exposure`, `natcat.vulnerability`, `natcat.loss`, `natcat.financial` and the top-level
+  `natcat` namespace export the new classes.
+- `pyproject.toml`: `pyyaml` is a dependency, `elt = ["pyarrow"]` a new extra, and the curve library
+  and OED code tables ship as package data.
+
+### Deprecated
+
+- **`natcat.financial.EventResult` and `YearResult`** emit a `DeprecationWarning` and will be
+  **removed in 0.3**. They predate the loss engine and were never wired into the pipeline; their
+  gross/ceded split describes a reinsurance structure NatCat does not model yet. Use
+  `SimulationResults.events` for per-event losses, `LossResult` for the per-location, per-coverage
+  detail behind one event, and `SimulationResults.annual_losses` for per-year aggregates. A treaty
+  layer on the event loss table will take over the ceded/retained question.
+
 ## 0.1.0 &#8212; first packaged release
 
 The flat, notebook-oriented `src/` collection (imported via `sys.path.append('../src')`) has been

@@ -9,9 +9,10 @@ metrics.
 | Component | Question it answers | NatCat class/function |
 |-----------|----------------------|------------------------|
 | Hazard | How intense is the peril at this location? | `natcat.hazards.TropicalCycloneHazard` |
-| Vulnerability | Given intensity, what fraction of value is damaged? | `natcat.vulnerability.WindVulnerability` |
-| Exposure | What value is at risk, and where? | `natcat.exposure.synthetic_portfolio`, `load_litpop_exposure` |
-| Loss | Combine the three into ground-up loss | `natcat.loss.LossCalculator` |
+| Vulnerability | Given intensity, what fraction of value is damaged? | `natcat.vulnerability.LibraryVulnerability` (the [curve library](../methodology/curve-library.md)), `DataCentreModel`, `WindVulnerability` |
+| Exposure | What value is at risk, and where? | `natcat.exposure.Portfolio` (OED), `synthetic_portfolio`, `load_litpop_exposure` |
+| Loss | Combine the three into ground-up loss | `natcat.loss.LossEngine` (per coverage), `LossCalculator` |
+| Financial terms | What does the policy actually pay? | `natcat.financial.apply_location_terms` |
 
 A single historical or forecast track gives one **event**; NatCat's stochastic model
 (`natcat.stochastic.SyntheticTCCatalog`) generates thousands of physically plausible synthetic
@@ -44,6 +45,11 @@ Historical track archive -> SyntheticTCCatalog -> LossSimulator -> SimulationRes
    resulting annual loss distribution with exceedance-probability curves. See
    [Stochastic event set](stochastic-event-set.md) and
    [Financial metrics](financial-metrics.md).
+
+Both run on an [OED `Portfolio`](data-model.md#portfolio-oed) as well as on a legacy DataFrame.
+With one, losses come back per coverage (Building, Other, Contents, BI), net of the location
+deductibles and limits, and data-centre locations are routed to their own model &#8212; see
+[Data-centre portfolios](data-centre-portfolio.md).
 
 ## Design principles
 

@@ -113,10 +113,12 @@ tracks. Synthetic storms that never reach hurricane strength are evaluated in fu
 |-----------|------|--------------|
 | `annual_losses` | `NDArray (n_years,)` | Aggregate loss per simulated year |
 | `max_event_losses` | `NDArray (n_years,)` | Largest single-event loss per year (0 if none hit the portfolio) |
-| `events` | `pd.DataFrame` | Columns `year`, `storm_id`, `loss` &#8212; one row per event that reached the portfolio |
+| `events` | `pd.DataFrame` | Columns `year`, `storm_id`, `ground_up`, `gross`, `loss` &#8212; one row per event that reached the portfolio |
 | `tracks` | `dict[(year, storm_id)] -> DataFrame` | Processed track for every storm that reached the portfolio |
 | `n_years` | `int` | Number of simulated years |
+| `ground_up_annual_losses` | `NDArray (n_years,)` | Aggregate ground-up loss per year |
 | `aal` | `float` | Average annual loss across `annual_losses` |
+| `aal_ground_up` | `float` | Average annual ground-up loss |
 | `to_frame()` | `pd.DataFrame` | Tabular view of per-year results |
 
 ```python
@@ -126,6 +128,32 @@ print(f"Years with a loss: {(results.annual_losses > 0).mean():.1%}")
 
 ![Distribution of simulated annual losses](../assets/figures/annual_loss_distribution.png){ width="100%" }
 *Figure: histogram of `annual_losses` across 1,000 simulated years.*
+
+## Gross losses and the event loss table
+
+The simulator runs every storm through the [loss engine](financial-terms.md), so it accepts an OED
+`Portfolio` as well as a legacy frame and reports both loss perspectives: `events["ground_up"]`
+before policy terms and `events["gross"]` after the location deductibles and limits. `annual_losses`
+and `max_event_losses` &#8212; and therefore the AEP/OEP curves &#8212; are **gross**; `events["loss"]`
+is kept as an alias of `gross` so code written against natcat < 0.2 keeps running (on a portfolio
+without terms the two perspectives are identical). `hazard_params` is forwarded to every
+`TropicalCycloneHazard` the run builds, which is how wind-field sensitivities are run
+(`hazard_params={"decay_exponent": 0.7}`). Only per-event totals are held in memory; the
+per-location, per-coverage rows go to an optional `sink`, of which `ParquetELTSink` writes one
+row group per event and needs `pip install "natcat[elt]"`.
+
+```python
+from natcat.loss import LossSimulator, ParquetELTSink, read_elt
+
+with ParquetELTSink("elt.parquet") as sink:
+    results = LossSimulator(
+        catalog, portfolio, vulnerability, seed=7, sink=sink,
+        hazard_params={"decay_exponent": 0.5},
+    ).run(n_years=1000, progress=True)
+
+elt = read_elt("elt.parquet")   # year, storm_id, event_id, LocNumber, coverage, ground_up, gross
+elt.groupby("coverage")["gross"].sum()
+```
 
 Continue to [Financial metrics](financial-metrics.md) to turn `SimulationResults` into AEP/OEP
 curves, return periods and AAL.
@@ -138,7 +166,9 @@ curves, return periods and AAL.
 | `catalog.fit(data_dir)` | `self` |
 | `catalog.generate(n_storms=None, n_years=None)` | catalog DataFrame |
 | `catalog.save(path)` / `SyntheticTCCatalog.load(path)` | pickle round-trip |
-| `LossSimulator(catalog, portfolio, vulnerability, *, buffer_deg=5.0, freq="5min", truncate_after_hurricane=True, seed=None)` | simulator instance |
+| `LossSimulator(catalog, portfolio, vulnerability, *, buffer_deg=5.0, freq="5min", truncate_after_hurricane=True, seed=None, hazard_params=None, datacentre=None, uncertainty=None, sink=None, apply_terms=True)` | simulator instance |
 | `simulator.run(n_years, *, progress=True)` | `SimulationResults` |
+| `ParquetELTSink(path, *, compression="zstd", location_major=False)` | ELT sink |
+| `read_elt(path)` | event loss table `DataFrame` |
 
 See the full [API reference](../api/stochastic.md) for parameter and type details.

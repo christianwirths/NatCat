@@ -27,10 +27,12 @@ dependencies = [
     "beautifulsoup4",
     "scikit-learn",
     "global-land-mask",
+    "pyyaml",
 ]
 
 [project.optional-dependencies]
 geo = ["cartopy", "climada"]
+elt = ["pyarrow"]
 dev = ["pytest", "ruff"]
 docs = ["mkdocs-material", "mkdocstrings[python]", "mkdocs-jupyter"]
 
@@ -38,7 +40,7 @@ docs = ["mkdocs-material", "mkdocstrings[python]", "mkdocs-jupyter"]
 include = ["natcat*"]
 
 [tool.setuptools.package-data]
-natcat = ["calibration/data/*.csv"]
+natcat = ["calibration/data/*.csv", "exposure/data/*.yaml", "vulnerability/library/*.yaml"]
 
 [tool.ruff]
 line-length = 100
@@ -53,3 +55,4 @@ select = ["E", "F", "I", "W", "UP", "B", "NPY"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning:pkg_resources"]
+markers = ["network: needs internet"]

@@ -19,8 +19,17 @@ wind speed at any set of coordinates from a processed storm track.
 
 **Vulnerability**
 
-Sigmoid wind-damage curves convert intensity into a mean damage ratio, parameterised by
-construction type.
+A versioned YAML curve library, keyed by occupancy and coverage, converts intensity into a mean
+damage ratio &#8212; with the source, version and confidence of every curve travelling with it.
+
+</div>
+
+<div markdown>
+
+**Data centres**
+
+OED occupancy 2306 gets a three-component model &#8212; envelope, outdoor M&E yard, IT contents
+&#8212; plus an explicit downtime model for business interruption.
 
 </div>
 
@@ -85,6 +94,8 @@ plotting.plot_footprint(
 - **[Methodology](methodology/wind-field.md)** &#8212; the physics and statistics behind the
   hazard, vulnerability, stochastic track generator and exceedance-probability engine, with
   references and a candid limitations page.
+- **[Data centres](methodology/data-centre.md)** &#8212; the three-component model, the downtime
+  formulas and the [research](methodology/data-centre-assumptions.md) behind every parameter.
 - **[Examples](notebooks/01_single_event_loss.ipynb)** &#8212; runnable end-to-end notebooks.
 - **[API reference](api/data.md)** &#8212; full signatures for every public class and function.
 

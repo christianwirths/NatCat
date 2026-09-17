@@ -26,11 +26,11 @@ cyclone (TC) peril:
 | **Data** | Reads NHC ATCF best-track (B-deck) and forecast (A-deck) files, downloads the archive on demand | `natcat.data` |
 | **Tracks** | De-duplicates fixes, fills missing radius of maximum wind, interpolates to a fine time step, derives translation speed and heading | `natcat.tracks` |
 | **Hazard** | Vectorised parametric wind field (Rankine vortex with motion asymmetry) giving maximum sustained wind at every location | `natcat.hazards` |
-| **Vulnerability** | Sigmoid damage functions by construction type | `natcat.vulnerability` |
-| **Exposure** | Synthetic portfolios or real asset values via CLIMADA's LitPop | `natcat.exposure` |
-| **Loss** | Per-location and portfolio ground-up loss, time-evolving loss, multi-year simulation | `natcat.loss` |
+| **Vulnerability** | Versioned YAML curve library with per-entry provenance (Hazus-derived curves by occupancy, modifiers, beta secondary uncertainty), a three-component data-centre model with explicit downtime, and the original sigmoid curves | `natcat.vulnerability` |
+| **Exposure** | OED-native `Portfolio` (occupancy and construction codes, four coverages, policy terms), data-centre portfolios (synthetic or OpenStreetMap), legacy synthetic portfolios, LitPop via CLIMADA | `natcat.exposure` |
+| **Loss** | Per-coverage ground-up and gross loss engine, time-evolving loss, multi-year simulation with a streaming event loss table | `natcat.loss` |
 | **Stochastic** | Empirical Markov track generator calibrated on 1900–2020 Atlantic best tracks | `natcat.stochastic` |
-| **Financial** | AEP/OEP curves with a generalized-Pareto tail, return periods, average annual loss | `natcat.financial` |
+| **Financial** | Location deductibles and limits (ground-up → gross), AEP/OEP curves with a generalized-Pareto tail, return periods, average annual loss | `natcat.financial` |
 | **Plotting** | Publication-quality maps, curves and animations in a consistent house style | `natcat.plotting` |
 
 Full documentation, methodology and API reference: **https://christianwirths.github.io/NatCat/**
@@ -123,6 +123,33 @@ Reference run on the Florida / Gulf-coast LitPop portfolio above (12,201 locatio
 These are ground-up losses from an uncalibrated research model. See the documentation's
 [limitations page](docs/methodology/limitations.md) before reading anything into the numbers.
 
+### Data centres and OED portfolios
+
+Exposure can be an OED portfolio — occupancy and construction codes, four coverages, location
+deductibles and limits. Occupancy `2306` (data centre) is modelled as a hardened envelope, an
+outdoor mechanical/electrical yard and IT contents that follow the envelope, with business
+interruption from an explicit downtime model (grid outage, fuel autonomy, restoration):
+
+```python
+from natcat.exposure import Portfolio, synthetic_datacentre_portfolio   # or Portfolio.from_oed("loc.csv")
+from natcat.loss import LossEngine
+from natcat.vulnerability import CurveLibrary, DataCentreModel, LibraryVulnerability
+
+library = CurveLibrary.load()                                  # versioned YAML, provenance per curve
+portfolio = synthetic_datacentre_portfolio(40, seed=7, bounds=(29.3, 31.2, -87.0, -84.0))
+
+engine = LossEngine(LibraryVulnerability(library), datacentre=DataCentreModel(library))
+result = engine.compute(TropicalCycloneHazard(track), portfolio, event_id="AL142018")
+
+print(result.by_coverage())          # Building / Other / Contents / BI, ground-up and gross
+print(result.locations["bi_days"].describe())     # modelled downtime per site
+```
+
+The value splits and two of the three data-centre curves are placeholders or low confidence —
+see [Data-centre model](docs/methodology/data-centre.md),
+[Data-centre assumptions](docs/methodology/data-centre-assumptions.md) and
+[notebook 05](notebooks/05_data_centre_portfolio.ipynb).
+
 ## Calibration
 
 `natcat.calibration` fits a value-dependent vulnerability model, and the Rankine wind-field
@@ -158,6 +185,7 @@ exploration.
 | [`02_stochastic_event_set`](notebooks/02_stochastic_event_set.ipynb) | Genesis sampling, Markov track walk, historical vs synthetic comparison |
 | [`03_portfolio_risk_metrics`](notebooks/03_portfolio_risk_metrics.ipynb) | Multi-year simulation, AAL, AEP/OEP, return periods, layer pricing |
 | [`04_calibration`](notebooks/04_calibration.ipynb) | Observed losses, cases, fitting `ValueDependentVulnerability`, applying it to Hurricane Michael |
+| [`05_data_centre_portfolio`](notebooks/05_data_centre_portfolio.ipynb) | OED data-centre portfolio, curve provenance, per-coverage loss, BI days, policy terms, secondary uncertainty |
 
 ## Repository layout
 
@@ -184,9 +212,12 @@ python scripts/make_figures.py --quick   # regenerate figures (200-year simulati
 - Intensity-conditioned radius of maximum wind in the stochastic model (currently an unconstrained
   random walk, which makes the loss tail too heavy)
 - Holland (1980) wind profile and Willoughby-type RMW relations
-- Vulnerability calibration against reported losses; secondary uncertainty
+- OED-native calibration cases: the curve library's per-occupancy curves are transferred Hazus
+  analogues, not fitted against claims
 - Storm-surge sub-peril; East Pacific and West Pacific basins
-- Reinsurance structures (excess-of-loss layers, quota share) on the event loss table
+- Reinsurance structures (excess-of-loss layers, quota share) on top of the event loss table
+- Data centres: a cooling/make-up-water term, generator and transfer-switch reliability, and a
+  ring-of-points grid-outage estimate
 
 ## References
 

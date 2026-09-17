@@ -207,7 +207,7 @@ def test_loss_simulator_runs(fitted_catalog, portfolio):
     assert results.annual_losses.shape == (5,)
     assert results.max_event_losses.shape == (5,)
     assert np.all(results.max_event_losses <= results.annual_losses + 1e-6)
-    assert list(results.events.columns) == ["year", "storm_id", "loss"]
+    assert list(results.events.columns) == ["year", "storm_id", "ground_up", "gross", "loss"]
     assert results.aal >= 0.0
 
 

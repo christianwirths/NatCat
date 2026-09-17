@@ -17,20 +17,41 @@ Examples
 from __future__ import annotations
 
 from .calibration import Calibrator, build_cases, load_observed_losses
-from .exposure import load_litpop_exposure, synthetic_portfolio
+from .exposure import (
+    Coverage,
+    Portfolio,
+    load_litpop_exposure,
+    synthetic_datacentre_portfolio,
+    synthetic_portfolio,
+)
 from .financial import EPCurve, ExceedanceProbability
 from .hazards import TropicalCycloneHazard
-from .loss import LossCalculator, LossSimulator, SimulationResults
+from .loss import LossCalculator, LossEngine, LossResult, LossSimulator, SimulationResults
 from .stochastic import SyntheticTCCatalog
 from .tracks import load_best_track
-from .vulnerability import ValueDependentVulnerability, WindVulnerability
+from .vulnerability import (
+    CurveLibrary,
+    DataCentreModel,
+    LibraryVulnerability,
+    UncertaintyConfig,
+    ValueDependentVulnerability,
+    WindVulnerability,
+)
 
 __version__ = "0.1.0"
 
 __all__ = [
+    "Coverage",
+    "CurveLibrary",
+    "DataCentreModel",
     "EPCurve",
     "ExceedanceProbability",
+    "LibraryVulnerability",
+    "Portfolio",
+    "UncertaintyConfig",
     "LossCalculator",
+    "LossEngine",
+    "LossResult",
     "LossSimulator",
     "SimulationResults",
     "SyntheticTCCatalog",
@@ -43,5 +64,6 @@ __all__ = [
     "__version__",
     "load_best_track",
     "load_litpop_exposure",
+    "synthetic_datacentre_portfolio",
     "synthetic_portfolio",
 ]
