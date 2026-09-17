@@ -35,6 +35,7 @@ geo = ["cartopy", "climada"]
 elt = ["pyarrow"]
 dev = ["pytest", "ruff"]
 docs = ["mkdocs-material", "mkdocstrings[python]", "mkdocs-jupyter"]
+notebooks = ["jupyterlab", "ipywidgets"]
 
 [tool.setuptools.packages.find]
 include = ["natcat*"]

@@ -28,6 +28,7 @@ dependencies:
   - ruff
   - pip
   - pip:
+      - ipywidgets
       - mkdocs-material
       - mkdocstrings[python]
       - mkdocs-jupyter

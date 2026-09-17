@@ -104,6 +104,7 @@ nav:
       - Portfolio risk metrics: notebooks/03_portfolio_risk_metrics.ipynb
       - Calibration: notebooks/04_calibration.ipynb
       - Data-centre portfolio: notebooks/05_data_centre_portfolio.ipynb
+      - Curve library playground: notebooks/06_curve_library_playground.ipynb
   - API reference:
       - Data: api/data.md
       - Tracks: api/tracks.md

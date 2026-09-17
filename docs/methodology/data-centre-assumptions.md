@@ -2,16 +2,97 @@
 
 This page documents where every number in the tropical-cyclone wind curve library for data
 centres comes from, how it was derived, how much it should be trusted, and what evidence would
-change it. The machine-readable form of the same content is
-`.scratch/research/curve_params.yaml`; unresolved items are listed in
-`.scratch/research/open-questions.md`.
+change it. It is the audit trail behind the [curve library](curve-library.md) and the
+[data-centre model](data-centre.md); if you want to know what the model *does*, read those. This
+page is why it does it.
+
+The machine-readable form of the same content is `.scratch/research/curve_params.yaml`; unresolved
+items are listed in `.scratch/research/open-questions.md`.
 
 Research date: **17 September 2026**. All URLs accessed on that date.
 
+---
+
+## Executive summary
+
+**What was used for what.** Everything that could be sourced was sourced from one of four
+families, and the family tells you most of what you need to know about how much to trust it.
+
+| Source family | What it produced | Confidence |
+|---|---|---|
+| **FEMA Hazus `huDamLossFun`**, read directly from the published table | All five wind curves, all four contents relations, the envelope restoration shape, `d_env_fail`, the year-built modifiers | **High** where the archetype is Hazus's own (RES, COM, IND); **medium** where a data-centre archetype had to be assembled from Hazus attributes |
+| **Utility restoration releases and post-storm reports** (Entergy, FPL, LCEC, Florida PSC) | The grid-outage curve `T_grid` | **Medium** for `T_max` and `v50`, **low** for the slope `k` |
+| **Primary standards and SEC filings** (Uptime Tier Standard, ANSI/TIA-942-B, operator 10-Ks and leases) | The tier defaults, `switch_days` | **Medium** |
+| **Judgement, declared as such** | `DC_me_yard`, `DC_IT`, M&E and IT restoration, `d_me_fail`, `d_it_fail`, `v_noresupply`, the value split | **Low** to **placeholder** |
+
+**Confidence by group, in one table.**
+
+| Group | Confidence | One-line reason |
+|---|---|---|
+| RES / COM / IND building and contents curves | **High** | Direct least-squares fit to a FEMA-published table, cross-verified against a second published copy |
+| `DC_envelope` curve | **Medium** | Hazus data is solid; the mapping from "data centre" to a Hazus attribute bundle is judgement |
+| Grid outage `T_max`, `v50`, `threshold_kt` | **Medium** | Four-event convergence; two clean Hurricane Ida parish anchors; literature consensus on the 34 kt onset |
+| Envelope restoration, `d_env_fail`, `switch_days`, tier defaults | **Medium** | Each traceable to one explicit statement in a primary source |
+| Year-built modifiers | **Medium** | Hazus configuration bundles, but the damping factor applied to them is **uncited** |
+| `DC_me_yard` curve, `DC_IT` relation | **Low** | Judgement anchored on a handful of observations of adjacent equipment |
+| M&E and IT restoration, `d_me_fail`, `d_it_fail`, `v_noresupply`, grid `k` | **Low** | Judgement, or two data points |
+| **Value split (shell vs M&E)** | **Placeholder** | No public source splits data-centre capex; the only unsourced group in the set |
+
+**The three numbers most likely to be wrong.** Ranked by uncertainty **times** how much the loss
+moves when they change — which is not the same as ranking by confidence alone.
+
+1. **`DC_IT` contents relation, `a = 1.60` ([§4](#4-contents-from-building-damage)).** No claims
+   data for wind damage to IT equipment exists in any source reached; this rests entirely on a
+   mechanism argument and could be wrong by a factor of two in either direction. It drives
+   coverage 3, which is usually the largest single property loss on a data-centre site.
+2. **`DC_me_yard` wind curve, \(v_{50} = 112\) kt ([§3](#3-building-curves)).** The weakest curve
+   in the library. Its six anchoring observations are of *rooftop HVAC at hospitals and EOCs*, not
+   of a yard dominated by anchored, massive generators and switchgear, so it probably **over-states**
+   yard damage. It drives coverage 2 and, through \(S_{\text{me}}\), the whole on-site power chain.
+3. **Grid-outage slope `k = 0.047` /kt ([§6](#6-grid-outage-duration)).** Solved from exactly two
+   points, and two other events (Laura at Calcasieu, Ian at Lee County) sit on opposite sides of
+   the curve by a factor of two. It sets the shape of the single largest BI driver.
+
+**And one that affects everything.** NatCat's hazard returns an unadjusted best-track wind —
+effectively a *marine* exposure — while every Hazus-derived curve here is fitted against
+*open-terrain* wind. If that reading is right, every \(v_{50}\) on this page should rise by
+**10–14 %**. No adjustment has been made. See [§1](#1-intensity-measure-and-the-gust-conversion).
+
+**What is not here at all.** Storm surge and flood (every documented Manhattan data-centre casualty
+in Sandy), generator start and run reliability, transfer-switch failure, loss of municipal make-up
+water for cooling, and the Tier I/II limit on consecutive generator running hours. Each is
+evidenced in [§11](#11-case-evidence) and none of it is in the model.
+
 !!! warning "Scope and status"
-    These are research values, not yet calibrated model parameters. Three of them — the M&E
-    yard wind curve, the IT contents relation and the grid-outage slope — rest on judgement or
-    on a handful of points and are flagged `low` confidence throughout.
+    These are research values, not calibrated model parameters. There are no OED-native
+    data-centre calibration cases. Read losses from this parameter set as **indicative**: compare
+    data-centre portfolios with each other rather than reading absolute numbers off them.
+
+---
+
+## Contents
+
+| § | Section | What it settles |
+|---|---|---|
+| 1 | [Intensity measure and the gust conversion](#1-intensity-measure-and-the-gust-conversion) | What "120 kt" means, and the unresolved terrain question |
+| 2 | [Data source and how the numbers were extracted](#2-data-source-and-how-the-numbers-were-extracted) | Which Hazus table, and how it was verified |
+| 3 | [Building curves](#3-building-curves) | The five wind curves and their cv values |
+| 4 | [Contents from building damage](#4-contents-from-building-damage) | The four contents relations, including `DC_IT` |
+| 5 | [Value split between shell and M&E plant](#5-value-split-between-shell-and-me-plant) | The one remaining placeholder |
+| 6 | [Grid outage duration](#6-grid-outage-duration) | `T_grid`: the dominant BI driver |
+| 7 | [Restoration times](#7-restoration-times) | How long each component takes to come back |
+| 8 | [On-site power](#8-on-site-power) | Transfer, fuel, resupply, failure thresholds, tier defaults |
+| 9 | [Mobile and temporary gas turbines](#9-mobile-and-temporary-gas-turbines) | A class with no published wind rating at all |
+| 10 | [Year-built modifier](#10-year-built-modifier) | Code-era factors, and why data centres get none |
+| 11 | [Case evidence](#11-case-evidence) | What actually happened, storm by storm |
+| 12 | [Summary of confidence](#12-summary-of-confidence) | The full confidence table |
+
+!!! tip "How to read a section"
+    Each parameter is written up in the same order: **analogue** (what real thing stands in for the
+    one being modelled), **source** (where the numbers came from), **derivation** (how they were
+    got out of the source), **number used**, **confidence**, and **what would change it**. Long
+    derivations, evidence tables and cross-checks are folded into collapsible blocks so the page
+    scans — click any `Derivation` or `Evidence` heading to open it. Nothing has been cut.
 
 ---
 
@@ -32,14 +113,16 @@ one-minute wind speed."
 v_1min_kt = v_gust3s_mph / (1.15078 × 1.23) = v_gust3s_mph / 1.4155
 ```
 
-- 1.15078 mph per knot.
-- **1.23** is the 3-second-gust / 1-minute-sustained ratio at 10 m in open terrain. Hazus derives
-  both gust and 1-minute winds from the hourly mean using the ESDU gust-factor model, and cites
-  [Vickery & Skerlj (2005), *Hurricane gust factors revisited*, J. Struct. Eng.
-  131(5):825–832](https://ascelibrary.org/doi/10.1061/%28ASCE%290733-9445%282005%29131%3A5%28825%29)
-  as the validation of that model in hurricanes. Hazus itself quotes an ESDU hourly-mean →
-  3-second-gust factor of **1.57 at 4 m** in open terrain (§5.1); at 10 m the ESDU/Durst value is
-  ≈1.52, and the 1-minute/hourly ratio is ≈1.24, giving 1.52 / 1.24 = **1.23**.
+??? note "Derivation: where the 1.23 gust factor comes from"
+
+    - 1.15078 mph per knot.
+    - **1.23** is the 3-second-gust / 1-minute-sustained ratio at 10 m in open terrain. Hazus derives
+      both gust and 1-minute winds from the hourly mean using the ESDU gust-factor model, and cites
+      [Vickery & Skerlj (2005), *Hurricane gust factors revisited*, J. Struct. Eng.
+      131(5):825–832](https://ascelibrary.org/doi/10.1061/%28ASCE%290733-9445%282005%29131%3A5%28825%29)
+      as the validation of that model in hurricanes. Hazus itself quotes an ESDU hourly-mean →
+      3-second-gust factor of **1.57 at 4 m** in open terrain (§5.1); at 10 m the ESDU/Durst value is
+      ≈1.52, and the 1-minute/hourly ratio is ≈1.24, giving 1.52 / 1.24 = **1.23**.
 
 **Confidence:** high for the factor itself, **medium** for its applicability, because the
 exposure convention of NatCat's own hazard is unresolved (see `.scratch/research/open-questions.md`
@@ -51,23 +134,23 @@ one, every `v50` below should rise by roughly 10–14 %.
 Conditions*** and quoting its recommended table verbatim. The published TC literature bracket for
 this factor is 1.20–1.29; a ±4 % error moves every `v50` by ±4–5 kt.
 
-### Terrain
+??? note "Terrain: why z0 differs by model class"
 
-Hazus tabulates its damage functions against the **open-terrain** gust while carrying the site
-roughness as a separate *building attribute* (TERRAINID 1–5 = z0 of 0.03 / 0.15 / 0.35 / 0.70 /
-1.00 m). NatCat's hazard has no roughness correction, so the roughness must live inside the
-curve. Chosen:
+    Hazus tabulates its damage functions against the **open-terrain** gust while carrying the site
+    roughness as a separate *building attribute* (TERRAINID 1–5 = z0 of 0.03 / 0.15 / 0.35 / 0.70 /
+    1.00 m). NatCat's hazard has no roughness correction, so the roughness must live inside the
+    curve. Chosen:
 
-| Class | z0 | Rationale |
-|---|---|---|
-| RES, COM | 0.35 m | Hazus's own "typical suburban terrain" |
-| IND, DC_envelope, DC_me_yard | 0.15 m | light suburban / open industrial park |
+    | Class | z0 | Rationale |
+    |---|---|---|
+    | RES, COM | 0.35 m | Hazus's own "typical suburban terrain" |
+    | IND, DC_envelope, DC_me_yard | 0.15 m | light suburban / open industrial park |
 
-Hazus notes (§4.1.3) that moving from z0 = 0.03 to 0.35 m at 10 m reduces the peak gust by ~18 %
-and the 1-minute wind by ~25 %, so this is a material choice. Counter-intuitively Hazus gives
-*higher* damage at z0 = 0.15 than at z0 = 0.03 for the commercial and DC archetypes at high wind,
-because rougher terrain raises the gust factor and the wind-borne-debris missile count even as it
-lowers the mean speed. That is real Hazus behaviour, not an extraction artefact.
+    Hazus notes (§4.1.3) that moving from z0 = 0.03 to 0.35 m at 10 m reduces the peak gust by ~18 %
+    and the 1-minute wind by ~25 %, so this is a material choice. Counter-intuitively Hazus gives
+    *higher* damage at z0 = 0.15 than at z0 = 0.03 for the commercial and DC archetypes at high wind,
+    because rougher terrain raises the gust factor and the wind-borne-debris missile count even as it
+    lowers the mean speed. That is real Hazus behaviour, not an extraction artefact.
 
 ---
 
@@ -89,26 +172,28 @@ Two primary sources, used together:
    roughness (`TERRAINID`), and every function index (`DamLossDescID`), the value of that
    function at 3-second peak gusts of 50–250 mph in 5 mph steps.
 
-`DamLossDescID` semantics were established from the technical manual and from the SimCenter
-generator script that consumes the table:
+??? note "Derivation: how huDamLossFun was read and verified"
 
-| ID | Meaning |
-|---|---|
-| 1–4 | P(damage state ≥ DS1…DS4) |
-| **5** | **building loss ratio** |
-| **6** | **contents loss ratio** |
-| **7** | **loss of use / recovery time, in days** |
-| 8, 9 | debris tonnage (brick/wood/other; concrete/steel) |
+    `DamLossDescID` semantics were established from the technical manual and from the SimCenter
+    generator script that consumes the table:
 
-ID 5 was verified digit-for-digit against the independently published
-[`Hazus v5.1 original/loss_repair.csv`](https://github.com/NHERI-SimCenter/DamageAndLossModelLibrary/tree/main/src/dlml/data/hurricane/building/portfolio/Hazus%20v5.1%20original)
-`-Cost` loss functions. ID 7 is confirmed as days by §8.1.4.3, which states that the loss-of-use
-ladder is built from the Hazus Earthquake Model recovery times of **0, 5, 120, 360 and 720 days**
-mapped onto building loss ratios of 0, 2, 10, 50 and 100 %.
+    | ID | Meaning |
+    |---|---|
+    | 1–4 | P(damage state ≥ DS1…DS4) |
+    | **5** | **building loss ratio** |
+    | **6** | **contents loss ratio** |
+    | **7** | **loss of use / recovery time, in days** |
+    | 8, 9 | debris tonnage (brick/wood/other; concrete/steel) |
 
-**Version note.** The numeric extract is the Hazus v5.1 hurricane database. FEMA's 6.1 and 7.0
-releases did not revise the CONUS hurricane wind damage functions — 6.1 added the US Caribbean
-territories and 7.0 re-issued the manual — so the extract is treated as current for CONUS.
+    ID 5 was verified digit-for-digit against the independently published
+    [`Hazus v5.1 original/loss_repair.csv`](https://github.com/NHERI-SimCenter/DamageAndLossModelLibrary/tree/main/src/dlml/data/hurricane/building/portfolio/Hazus%20v5.1%20original)
+    `-Cost` loss functions. ID 7 is confirmed as days by §8.1.4.3, which states that the loss-of-use
+    ladder is built from the Hazus Earthquake Model recovery times of **0, 5, 120, 360 and 720 days**
+    mapped onto building loss ratios of 0, 2, 10, 50 and 100 %.
+
+    **Version note.** The numeric extract is the Hazus v5.1 hurricane database. FEMA's 6.1 and 7.0
+    releases did not revise the CONUS hurricane wind damage functions — 6.1 added the US Caribbean
+    territories and 7.0 re-issued the manual — so the extract is treated as current for CONUS.
 
 **Method.** For each model class, the mean building loss ratio was taken across the relevant
 Hazus wind building configurations at the chosen terrain, converted to 1-minute knots, and a
@@ -127,22 +212,24 @@ was read off at the wind where the Hazus loss ratio first exceeds 0.1 %, rounded
 | DC_envelope | 55 kt | 121.9 | 0.082 | 0.672 | 0.50 | medium |
 | DC_me_yard | 45 kt | 112.0 | 0.075 | 0.750 | 0.60 | **low** |
 
-Fit quality against the Hazus tables (mean damage ratio):
+??? note "Fit quality against the Hazus tables"
 
-| Class | 60 kt | 80 kt | 100 kt | 120 kt | 140 kt |
-|---|---|---|---|---|---|
-| RES — Hazus | 0.005 | 0.057 | 0.360 | 0.750 | 0.939 |
-| RES — fitted | 0.011 | 0.072 | 0.347 | 0.770 | 0.933 |
-| COM — Hazus | 0.000 | 0.026 | 0.204 | 0.436 | 0.684 |
-| COM — fitted | 0.011 | 0.048 | 0.186 | 0.463 | 0.674 |
-| IND — Hazus | 0.002 | 0.087 | 0.422 | 0.676 | 0.856 |
-| IND — fitted | 0.021 | 0.108 | 0.393 | 0.716 | 0.834 |
-| DC_envelope — Hazus | 0.001 | 0.016 | 0.104 | 0.286 | 0.562 |
-| DC_envelope — fitted | 0.004 | 0.021 | 0.096 | 0.310 | 0.548 |
+    Fit quality against the Hazus tables (mean damage ratio):
 
-RMSE is 0.009–0.022 over 35–150 kt. The logistic form systematically over-states the low tail
-(the Hazus curves are flatter than a logistic below ~70 kt), which is what the `threshold`
-parameter is for.
+    | Class | 60 kt | 80 kt | 100 kt | 120 kt | 140 kt |
+    |---|---|---|---|---|---|
+    | RES — Hazus | 0.005 | 0.057 | 0.360 | 0.750 | 0.939 |
+    | RES — fitted | 0.011 | 0.072 | 0.347 | 0.770 | 0.933 |
+    | COM — Hazus | 0.000 | 0.026 | 0.204 | 0.436 | 0.684 |
+    | COM — fitted | 0.011 | 0.048 | 0.186 | 0.463 | 0.674 |
+    | IND — Hazus | 0.002 | 0.087 | 0.422 | 0.676 | 0.856 |
+    | IND — fitted | 0.021 | 0.108 | 0.393 | 0.716 | 0.834 |
+    | DC_envelope — Hazus | 0.001 | 0.016 | 0.104 | 0.286 | 0.562 |
+    | DC_envelope — fitted | 0.004 | 0.021 | 0.096 | 0.310 | 0.548 |
+
+    RMSE is 0.009–0.022 over 35–150 kt. The logistic form systematically over-states the low tail
+    (the Hazus curves are flatter than a logistic below ~70 kt), which is what the `threshold`
+    parameter is for.
 
 ### RES — light-frame residential
 
@@ -152,6 +239,8 @@ mean over all 560 Hazus wind building configurations, z0 = 0.35 m. All vintages.
 **Why:** WSF is Hazus's most heavily validated hurricane class — the residential damage-to-loss
 model was validated against claim folders from Erin, Opal, Bertha and Fran, with a mean prediction
 error ratio of 0.83 (Technical Manual §8.1.5).
+
+**Number used:** threshold 45 kt, \(v_{50}\) 106.0 kt, \(k\) 0.097, scale 0.967, cv 0.70.
 
 **Confidence: high.** Direct read of a FEMA-published table, verified against a second published
 copy.
@@ -167,6 +256,8 @@ building, low-rise 1–2 storeys), mean over all 240 configurations, z0 = 0.35 m
 
 **Why:** matches the plan's "engineered commercial, masonry/RC/steel mix".
 
+**Number used:** threshold 55 kt, \(v_{50}\) 114.6 kt, \(k\) 0.078, scale 0.767, cv 0.80.
+
 **Confidence: high** for what it is, but note that **only low-rise is included**. Hazus's mid-
 and high-rise commercial curves are materially different and an urban colocation site in a
 multi-tenant tower should not use this curve.
@@ -179,6 +270,8 @@ z0 = 0.15 m.
 **Alternative:** Hazus **MLRI** (masonry low-rise industrial / warehouse / factory) is somewhat
 more vulnerable at the same terrain — v50 ≈ 95 kt, scale 0.91. If the portfolio is masonry
 warehouse rather than metal building, shift `v50` down about 7 kt.
+
+**Number used:** threshold 50 kt, \(v_{50}\) 102.1 kt, \(k\) 0.088, scale 0.863, cv 0.85.
 
 **Confidence: high.**
 
@@ -214,11 +307,15 @@ protection:
 
 Dropping opening protection multiplies the 100 kt damage ratio by **5**.
 
-**Cross-check against Hazus essential facilities.** Hazus's HUEF classes (hospital, school,
-police station, fire station, emergency operations centre) were fitted for comparison. They land
-close to the generic COM curve — HUEF.EO gives scale 0.84, k 0.078, v50 109 kt at z0 = 0.15 m —
-because the Hazus HUEF configuration sets include weak variants. They are *not* a better hardened
-analogue than the filtered CECBL/SECBL set, so they were not used.
+??? note "Cross-check against the Hazus essential-facility classes"
+
+    **Cross-check against Hazus essential facilities.** Hazus's HUEF classes (hospital, school,
+    police station, fire station, emergency operations centre) were fitted for comparison. They land
+    close to the generic COM curve — HUEF.EO gives scale 0.84, k 0.078, v50 109 kt at z0 = 0.15 m —
+    because the Hazus HUEF configuration sets include weak variants. They are *not* a better hardened
+    analogue than the filtered CECBL/SECBL set, so they were not used.
+
+**Number used:** threshold 55 kt, \(v_{50}\) 121.9 kt, \(k\) 0.082, scale 0.672, cv 0.50.
 
 **Confidence: medium.** The Hazus data underneath is solid; the mapping from "data centre" to a
 Hazus attribute bundle is an engineering judgement.
@@ -235,29 +332,33 @@ tanks, and any packaged or trailer-mounted generation.
 **This is the weakest curve in the library.** No fragility curve for a data-centre M&E yard exists
 in any source reached. The value is interpolated:
 
-- **Lower bound on capability:** Hazus **SPMB** (steel pre-engineered metal building) is the
-  closest Hazus proxy for light-gauge metal enclosures and cowlings — v50 102 kt, scale 0.86.
-- **Upper bound on capability:** critical-facility outdoor equipment in the US is anchored to
-  ASCE 7 Risk Category III/IV wind loads, and in the Florida HVHZ to Miami-Dade Notices of
-  Acceptance. Permanent generator enclosures carry explicit ratings —
-  [Rolls-Royce mtu 30–600 kW standby enclosures at **195
-  mph**](https://www.mtu-solutions.com/na/en/pressreleases/2023/Rolls-Royce-receives-Miami-Dade-Acceptance-for-mtu-Generator-Set-Enclosures.html),
-  tested to Level E missile impact (9 lb 2×4 at 80 ft/s), ±153 psf static and ±126 psf cyclical
-  over 670 cycles; [Phoenix Products HVHZ enclosures at **165 mph sustained / 177 mph
-  gust**](https://blog.ringpower.com/blog/phoenix-products-hvhz-generator-enclosures-receive-miami-dade-notice-of-acceptance-october-2011/),
-  Miami-Dade NOA 09-1216.04.
-- **Why the asymptote is 0.75, not 1.0:** concrete pads, buried conduit, tank shells and the
-  generator blocks themselves survive total-loss events.
-- **Why the threshold is low (45 kt):** fan cowlings, louvres, equipment screens, condenser coils
-  and cable management fail well before the heavy plant does. FEMA's own diagnosis is blunt:
-  *"Rooftop equipment is typically torn off in high winds because equipment anchorage to the roof
-  is inadequate, the strength of the equipment is inadequate, or the equipment is
-  corroded."*
-  ([FEMA](https://www.fema.gov/node/are-there-any-wind-related-building-code-requirements-or-design-standards-pertaining))
+??? note "Derivation: bounding the yard curve from below and above"
+
+    - **Lower bound on capability:** Hazus **SPMB** (steel pre-engineered metal building) is the
+      closest Hazus proxy for light-gauge metal enclosures and cowlings — v50 102 kt, scale 0.86.
+    - **Upper bound on capability:** critical-facility outdoor equipment in the US is anchored to
+      ASCE 7 Risk Category III/IV wind loads, and in the Florida HVHZ to Miami-Dade Notices of
+      Acceptance. Permanent generator enclosures carry explicit ratings —
+      [Rolls-Royce mtu 30–600 kW standby enclosures at **195
+      mph**](https://www.mtu-solutions.com/na/en/pressreleases/2023/Rolls-Royce-receives-Miami-Dade-Acceptance-for-mtu-Generator-Set-Enclosures.html),
+      tested to Level E missile impact (9 lb 2×4 at 80 ft/s), ±153 psf static and ±126 psf cyclical
+      over 670 cycles; [Phoenix Products HVHZ enclosures at **165 mph sustained / 177 mph
+      gust**](https://blog.ringpower.com/blog/phoenix-products-hvhz-generator-enclosures-receive-miami-dade-notice-of-acceptance-october-2011/),
+      Miami-Dade NOA 09-1216.04.
+    - **Why the asymptote is 0.75, not 1.0:** concrete pads, buried conduit, tank shells and the
+      generator blocks themselves survive total-loss events.
+    - **Why the threshold is low (45 kt):** fan cowlings, louvres, equipment screens, condenser coils
+      and cable management fail well before the heavy plant does. FEMA's own diagnosis is blunt:
+      *"Rooftop equipment is typically torn off in high winds because equipment anchorage to the roof
+      is inadequate, the strength of the equipment is inadequate, or the equipment is
+      corroded."*
+      ([FEMA](https://www.fema.gov/node/are-there-any-wind-related-building-code-requirements-or-design-standards-pertaining))
 
 **Assumed value composition of the yard** — generators + enclosures 35–45 %, cooling plant
 25–35 %, switchgear + transformers 15–25 %, fuel storage 5–10 % — is **pure judgement** and feeds
 directly into `d_me_fail`.
+
+**Number used:** threshold 45 kt, \(v_{50}\) 112.0 kt, \(k\) 0.075, scale 0.750, cv 0.60.
 
 **Confidence: low.**
 
@@ -300,27 +401,29 @@ these are the numbers to use.
 | IND | 0.817 | 1.038 | 0.94 | 0.004 | high |
 | **DC_IT** | **1.60** | **1.05** | **0.85** | — | **low** |
 
-**Why the conventional curves are convex (b > 1).** Hazus's contents model (§8.1.7.3) drives
-contents loss from water ingress, taken as the maximum of the losses caused by fenestration
-damage, roof-cover damage and roof-sheathing damage. Two assumptions produce the convexity:
-contents losses from roof-cover damage "are assumed to be accrued at **one half the rate**
-associated with losses to the interior building", and "**no contents are damaged until a
-threshold of 20 % of roof cover damage** has occurred".
+??? note "Derivation: why the conventional contents curves are convex, and why DC_IT is not"
 
-**Why DC_IT departs from it.** Both of those assumptions fail for a data hall:
+    **Why the conventional curves are convex (b > 1).** Hazus's contents model (§8.1.7.3) drives
+    contents loss from water ingress, taken as the maximum of the losses caused by fenestration
+    damage, roof-cover damage and roof-sheathing damage. Two assumptions produce the convexity:
+    contents losses from roof-cover damage "are assumed to be accrued at **one half the rate**
+    associated with losses to the interior building", and "**no contents are damaged until a
+    threshold of 20 % of roof cover damage** has occurred".
 
-1. *Half-rate accrual.* Energised IT equipment that is wetted is a total loss of that unit, and
-   the collateral scope exceeds the wetted footprint, because a hall must be de-energised, dried
-   and re-certified before it can carry load again. Rate taken at roughly 1.0–1.5× rather than
-   0.5×.
-2. *20 % roof-cover threshold.* For IT that threshold is effectively zero. A single membrane
-   breach over a hot aisle reaches live equipment, and raised-floor plenums collect water and
-   short out power whips and busway.
+    **Why DC_IT departs from it.** Both of those assumptions fail for a data hall:
 
-Offsetting these, IT is **not** uniformly exposed: containment, overhead trays and the sheer
-floor area mean a localised breach affects only part of the hall. That is why `b` is held near
-1.0 rather than pushed below 1, and why `cap` is 0.85 rather than 1.0 — structured cabling,
-busway, containment and a fraction of the racks survive.
+    1. *Half-rate accrual.* Energised IT equipment that is wetted is a total loss of that unit, and
+       the collateral scope exceeds the wetted footprint, because a hall must be de-energised, dried
+       and re-certified before it can carry load again. Rate taken at roughly 1.0–1.5× rather than
+       0.5×.
+    2. *20 % roof-cover threshold.* For IT that threshold is effectively zero. A single membrane
+       breach over a hot aisle reaches live equipment, and raised-floor plenums collect water and
+       short out power whips and busway.
+
+    Offsetting these, IT is **not** uniformly exposed: containment, overhead trays and the sheer
+    floor area mean a localised breach affects only part of the hall. That is why `b` is held near
+    1.0 rather than pushed below 1, and why `cap` is 0.85 rather than 1.0 — structured cabling,
+    busway, containment and a fraction of the racks survive.
 
 Net effect against the Hazus relation fitted to the same archetype (`a = 0.965, b = 1.612,
 cap 0.72`):
@@ -343,7 +446,50 @@ available source.
 
 ---
 
-## 5. Grid outage duration
+## 5. Value split between shell and M&E plant
+
+The submission reports coverage TIVs, not component values. When it reports a single
+`BuildingTIV`, the model has to decide how much of it is shell and fit-out and how much is
+mechanical and electrical plant. **This is the one remaining placeholder in the data-centre
+parameter set.**
+
+**Analogue:** none. There is no published analogue, which is the problem.
+
+**Source:** searched for and **not found**. Turner & Townsend's *Data Centre Construction Cost
+Index 2025–2026* was retrieved and publishes no capex breakdown. No cost consultancy, filing or
+trade publication reached in this work package splits data-centre capital cost between the shell
+and the M&E plant.
+
+**Derivation:** judgement. The split has to be near even, because a purpose-built data centre is
+a plant with a building around it rather than a building with plant in it, and because the yard's
+own internal value mix — generators and enclosures 35–45 %, cooling plant 25–35 %, switchgear and
+transformers 15–25 %, fuel storage 5–10 % — is itself judgement (see §3, `DC_me_yard`).
+
+**Numbers used:** `envelope` 0.55, `mande` 0.45, `other_is_mande` `true`.
+
+**What `other_is_mande` decides.** Only how `BuildingTIV` is read. When it is true and
+`OtherTIV > 0`, the M&E yard **is** `OtherTIV` and `BuildingTIV` is the envelope alone; when it is
+false, `BuildingTIV` is taken to include the plant and is split by the fractions above. Either way
+`OtherTIV` is outdoor plant and its loss is always booked to coverage 2 at the yard damage ratio.
+Turning the flag off says "`BuildingTIV` includes M&E", **not** "the other structures are worth
+nothing". The flag itself is a convention still to be confirmed with the industry contact.
+
+**Confidence: PLACEHOLDER.** `DataCentreParams.placeholder_groups` names this group, and
+`DataCentreModel` logs a warning on construction whenever it is in use.
+
+**How much it matters.** Less than the placeholder label suggests. On the worked example in the
+[model page](data-centre.md#2-one-site-end-to-end) — `BuildingTIV` 40 M, no `OtherTIV`, 120 kt —
+sweeping the split from 40/60 to 85/15 moves the coverage 1 loss from 15,998,778 to 13,296,047
+against a shipped value of 15,097,867, a range of about ±9 %. It has no effect at all on coverages
+2, 3 or 4, and none on any submission that states `OtherTIV` with `other_is_mande` on.
+
+**What would change it:** a single real capex breakdown of a US hyperscale or colocation build
+from a cost consultancy, separating shell and core from mechanical and electrical. That one
+document would retire both fractions.
+
+---
+
+## 6. Grid outage duration
 
 `T_grid(v) = T_max / (1 + exp(-k_grid (v − v50_grid)))` days, **with `T_grid = 0` below a
 threshold**.
@@ -360,39 +506,43 @@ peak 1-minute sustained wind is *v*, for a mainland-US investor-owned or co-oper
 normal mutual-aid mobilisation. It is explicitly **not** "time to last customer restored", which
 runs 1.5–3× larger.
 
-**How `v50` and `k` were pinned.** Two anchors from Hurricane Ida 2021, both taken from Entergy
-Louisiana's own parish-level daily restoration releases, which holds the utility's response
-capability roughly constant:
+??? note "Derivation: how v50, k and T_max were pinned"
 
-| Parish | local wind | evidence | implied mean |
-|---|---|---|---|
-| Orleans | ~80 kt | 100 % out at t=0 (transmission collapse), 13 % out at day 10, ETR day 10 | ~7.5 d |
-| St. Charles, Terrebonne | ~100–105 kt | 95 % out at day 10, 3–12 % out at day 21 | ~13–14 d |
-| Lafourche | ~115–125 kt | 98 % out at day 10, 36 % out at day 21, ~90 % ETR day 31 | ~19–22 d |
+    **How `v50` and `k` were pinned.** Two anchors from Hurricane Ida 2021, both taken from Entergy
+    Louisiana's own parish-level daily restoration releases, which holds the utility's response
+    capability roughly constant:
 
-Solving `T(80) = 7.0` and `T(120) = 20.0` with `T_max = 30` gives `k = 0.0471`, `v50 = 105.3`.
-The 100 kt point then lands within 5 % of the curve without being used in the fit.
+    | Parish | local wind | evidence | implied mean |
+    |---|---|---|---|
+    | Orleans | ~80 kt | 100 % out at t=0 (transmission collapse), 13 % out at day 10, ETR day 10 | ~7.5 d |
+    | St. Charles, Terrebonne | ~100–105 kt | 95 % out at day 10, 3–12 % out at day 21 | ~13–14 d |
+    | Lafourche | ~115–125 kt | 98 % out at day 10, 36 % out at day 21, ~90 % ETR day 31 | ~19–22 d |
 
-**How `T_max` was pinned.** Four independent mainland events converge on 28–35 days to
-essentially complete local restoration at 130–155 kt landfall intensity: Michael 2018 (zero
-outages reported to the Florida PSC on 7 Nov, day 28), Ida 2021 (98 % at day 24; worst parishes'
-ETR day 31), Ian 2022 (LCEC Sanibel essential services day 22, majority ~day 35), Laura 2020
-(~2,200 customers remaining at day 28).
+    Solving `T(80) = 7.0` and `T(120) = 20.0` with `T_max = 30` gives `k = 0.0471`, `v50 = 105.3`.
+    The 100 kt point then lands within 5 % of the curve without being used in the fit.
 
-**Curve against the evidence:**
+    **How `T_max` was pinned.** Four independent mainland events converge on 28–35 days to
+    essentially complete local restoration at 130–155 kt landfall intensity: Michael 2018 (zero
+    outages reported to the Florida PSC on 7 Nov, day 28), Ida 2021 (98 % at day 24; worst parishes'
+    ETR day 31), Ian 2022 (LCEC Sanibel essential services day 22, majority ~day 35), Laura 2020
+    (~2,200 customers remaining at day 28).
 
-| v (kt) | T_grid (d) | Evidence |
-|---|---|---|
-| 34 | 1.0 | onset, consistent with the 20 m/s pole design wind |
-| 50 | 2.1 | Beryl 2024 Houston actual ~4.5 d — model under-predicts a poor performer (PUCT investigated CenterPoint) |
-| 60 | 3.2 | Irma 2017 FPL system-wide 2.5–3.0 d ✓ |
-| 80 | 7.1 | Ida Orleans 7.5 d ✓ *(anchor)* |
-| 90 | 9.9 | Laura Calcasieu 16–17 d — under by 1.7× (all seven transmission corridors into Lake Charles severed) |
-| 100 | 13.3 | Ida St. Charles / Terrebonne 13–14 d ✓ |
-| 110 | 16.8 | Ian Lee County 8–10 d (hardened FPL) vs Ida Lafourche ~20 d; median ~13 d |
-| 120 | 20.1 | Ida Lafourche 19–22 d ✓ *(anchor)* |
-| 130 | 22.9 | Ian Sanibel/Captiva 27–32 d |
-| 140 | 25.1 | Michael Bay County 28 d to zero outages ✓ (tail); customer-mean nearer 10 d |
+??? note "The curve against ten historical events"
+
+    **Curve against the evidence:**
+
+    | v (kt) | T_grid (d) | Evidence |
+    |---|---|---|
+    | 34 | 1.0 | onset, consistent with the 20 m/s pole design wind |
+    | 50 | 2.1 | Beryl 2024 Houston actual ~4.5 d — model under-predicts a poor performer (PUCT investigated CenterPoint) |
+    | 60 | 3.2 | Irma 2017 FPL system-wide 2.5–3.0 d ✓ |
+    | 80 | 7.1 | Ida Orleans 7.5 d ✓ *(anchor)* |
+    | 90 | 9.9 | Laura Calcasieu 16–17 d — under by 1.7× (all seven transmission corridors into Lake Charles severed) |
+    | 100 | 13.3 | Ida St. Charles / Terrebonne 13–14 d ✓ |
+    | 110 | 16.8 | Ian Lee County 8–10 d (hardened FPL) vs Ida Lafourche ~20 d; median ~13 d |
+    | 120 | 20.1 | Ida Lafourche 19–22 d ✓ *(anchor)* |
+    | 130 | 22.9 | Ian Sanibel/Captiva 27–32 d |
+    | 140 | 25.1 | Michael Bay County 28 d to zero outages ✓ (tail); customer-mean nearer 10 d |
 
 **Residual spread is a factor of ~2 either way at any wind speed**, and it is real: it is driven
 by transmission topology, utility hardening, island or water access, and mutual-aid crew supply,
@@ -410,17 +560,17 @@ covariate, and
 distribution poles "are designed to sustain wind speeds of around 20 m s⁻¹" and that "wind speeds
 above 40 m s⁻¹ [77.8 kt] can significantly damage electric poles".
 
-### Puerto Rico / island grids are a separate regime
+??? note "Puerto Rico and island grids are a separate regime"
 
-Not the tail of the CONUS curve. Use `T_max = 150 d` with the same `k` and `v50`. Source:
-[PLOS ONE 10.1371/journal.pone.0218883](https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0218883),
-a VIIRS satellite assessment of PREPA restoration after Maria 2017, which gives the only explicit
-gust-bin → duration split found anywhere: districts with peak gusts **< 95 mph** averaged **< 88
-days** without electricity; districts **> 95 mph** averaged **> 105 days**; rural municipalities
-131 days mean against urban 115 days. Total loss 3.9 bn customer-hours over six months;
-[Rhodium Group](https://rhg.com/research/puerto-rico-hurricane-maria-worlds-second-largest-blackout/)
-put it at 3.4 bn to April 2018. `T_max = 150` returns `T(135 kt) ≈ 126 d`, consistent with those
-district means and with the ~328-day last-customer date.
+    Not the tail of the CONUS curve. Use `T_max = 150 d` with the same `k` and `v50`. Source:
+    [PLOS ONE 10.1371/journal.pone.0218883](https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0218883),
+    a VIIRS satellite assessment of PREPA restoration after Maria 2017, which gives the only explicit
+    gust-bin → duration split found anywhere: districts with peak gusts **< 95 mph** averaged **< 88
+    days** without electricity; districts **> 95 mph** averaged **> 105 days**; rural municipalities
+    131 days mean against urban 115 days. Total loss 3.9 bn customer-hours over six months;
+    [Rhodium Group](https://rhg.com/research/puerto-rico-hurricane-maria-worlds-second-largest-blackout/)
+    put it at 3.4 bn to April 2018. `T_max = 150` returns `T(135 kt) ≈ 126 d`, consistent with those
+    district means and with the ~328-day last-customer date.
 
 ### What is *not* captured
 
@@ -443,7 +593,7 @@ assembled points.
 
 ---
 
-## 6. Restoration times
+## 7. Restoration times
 
 `T_x = base_x + span_x · DR_x^gamma_x` days. These are **return-to-operation** times, not full
 reinstatement.
@@ -456,11 +606,13 @@ reinstatement.
 
 ### Envelope
 
-**Shape** comes from Hazus loss-of-use (`DamLossDescID 7`) for the DC_envelope archetype, which
-fits `base 0, span 499, gamma 0.78` and gives 14 / 38 / 76 / 177 / 298 days at building damage
-ratios of 0.02 / 0.05 / 0.10 / 0.25 / 0.50. Hazus builds that ladder from the Earthquake Model
-recovery times (0, 5, 120, 360, 720 days across the five damage states) mapped onto building loss
-ratios of 0, 2, 10, 50, 100 % (§8.1.4.3).
+??? note "Derivation: the Hazus loss-of-use ladder behind the envelope shape"
+
+    **Shape** comes from Hazus loss-of-use (`DamLossDescID 7`) for the DC_envelope archetype, which
+    fits `base 0, span 499, gamma 0.78` and gives 14 / 38 / 76 / 177 / 298 days at building damage
+    ratios of 0.02 / 0.05 / 0.10 / 0.25 / 0.50. Hazus builds that ladder from the Earthquake Model
+    recovery times (0, 5, 120, 360, 720 days across the five damage states) mapped onto building loss
+    ratios of 0, 2, 10, 50, 100 % (§8.1.4.3).
 
 **The span is deliberately set to ~40 % of the Hazus value.** Hazus loss of use is time to full
 repair and re-occupancy. What gates a data centre's availability is time to make the envelope
@@ -477,53 +629,57 @@ Resulting values: 10.7 / 20.2 / 33.7 / 68 / 117 days at DR 0.02 / 0.05 / 0.10 / 
 **Use the full Hazus span (`base 0, span 499, gamma 0.78`) if the intent is property
 reinstatement rather than operational recovery.**
 
-**Demand-surge tail.** The only defensible published quantification of post-hurricane commercial
-repair delay found is
-[Wei, Pinelli, Gurley, Hamid & Flannery (2024), *Frontiers in Built Environment*,
-doi:10.3389/fbuil.2023.1295619](https://www.frontiersin.org/journals/built-environment/articles/10.3389/fbuil.2023.1295619/full).
-Maximum mean impeding-factor delays, triggered when the physical damage ratio exceeds 30–70 %:
+??? note "Demand surge: the published impeding-factor delays"
 
-| Impeding factor | days |
-|---|---|
-| Inspection | 20 |
-| Permitting | 91 |
-| Engineering mobilisation and review | 161 |
-| Financing | 259 |
-| **Contractor mobilisation** | **315** |
+    **Demand-surge tail.** The only defensible published quantification of post-hurricane commercial
+    repair delay found is
+    [Wei, Pinelli, Gurley, Hamid & Flannery (2024), *Frontiers in Built Environment*,
+    doi:10.3389/fbuil.2023.1295619](https://www.frontiersin.org/journals/built-environment/articles/10.3389/fbuil.2023.1295619/full).
+    Maximum mean impeding-factor delays, triggered when the physical damage ratio exceeds 30–70 %:
 
-Their combination rule is *"recovery time = repair time + max(delay time, utility downtime)"* —
-the delays are **not** additive; the governing one dominates. Contractor mobilisation at up to
-315 days is the regional-scarcity effect. **No published mean or median time-to-repair for
-commercial roofs after a hurricane appears to exist.**
+    | Impeding factor | days |
+    |---|---|
+    | Inspection | 20 |
+    | Permitting | 91 |
+    | Engineering mobilisation and review | 161 |
+    | Financing | 259 |
+    | **Contractor mobilisation** | **315** |
+
+    Their combination rule is *"recovery time = repair time + max(delay time, utility downtime)"* —
+    the delays are **not** additive; the governing one dominates. Contractor mobilisation at up to
+    315 days is the regional-scarcity effect. **No published mean or median time-to-repair for
+    commercial roofs after a hurricane appears to exist.**
 
 ### M&E
 
 Built from published 2023–2026 equipment lead times, **discounted for the availability of rental
 and temporary plant**. Using procurement lead times directly would be badly wrong.
 
-Lead times ([SourceBlue quarterly MEP cost index](https://sourceblue.com/news-insights/q1-2026-cost-index-report),
-the procurement arm of Turner Construction; Q1 2026 unless stated):
+??? note "Published 2023-2026 equipment lead times"
 
-| Item | Q1 2026 | Peak (Q1 2024) |
-|---|---|---|
-| Cooling towers | 6–19 wk | 16–32 wk |
-| Air-cooled chillers | 7–52 wk | 25–65 wk |
-| Water-cooled chillers | 12–60 wk | — |
-| AHU | 7–78 wk | 16–50 wk |
-| UPS | 16–42 wk | 16–34 wk |
-| LV switchgear | 26–58 wk | 32–80 wk |
-| MV switchgear | 30–44 wk | — |
-| Diesel gensets | 40–66 wk | 50–130 wk |
+    Lead times ([SourceBlue quarterly MEP cost index](https://sourceblue.com/news-insights/q1-2026-cost-index-report),
+    the procurement arm of Turner Construction; Q1 2026 unless stated):
 
-Substation transformers are the outlier: **128–160 weeks** (Wood Mackenzie Q2 2025 survey and
-2026 update), with a 210-week / 60-month tail — the
-[DOE Large Power Transformer Resilience Report (July
-2024)](https://www.energy.gov/sites/default/files/2024-10/EXEC-2022-001242%20-%20Large%20Power%20Transformer%20Resilience%20Report%20signed%20by%20Secretary%20Granholm%20on%207-10-24.pdf)
-states "36-month lead times being commonly quoted and maximum lead times reaching as much as 60
-months", and
-[NIAC/CISA (June 2024)](https://www.cisa.gov/sites/default/files/2024-06/DRAFT_NIAC_Addressing%20the%20Critical%20Shortage%20of%20Power%20Transformers%20to%20Ensure%20Reliability%20of%20the%20U.S.%20Grid_Report_06052024_508c.pdf)
-gives "80 to 210 weeks" for large transformers and traces the rise from ~50 weeks in 2021 to 120
-weeks on average in 2024.
+    | Item | Q1 2026 | Peak (Q1 2024) |
+    |---|---|---|
+    | Cooling towers | 6–19 wk | 16–32 wk |
+    | Air-cooled chillers | 7–52 wk | 25–65 wk |
+    | Water-cooled chillers | 12–60 wk | — |
+    | AHU | 7–78 wk | 16–50 wk |
+    | UPS | 16–42 wk | 16–34 wk |
+    | LV switchgear | 26–58 wk | 32–80 wk |
+    | MV switchgear | 30–44 wk | — |
+    | Diesel gensets | 40–66 wk | 50–130 wk |
+
+    Substation transformers are the outlier: **128–160 weeks** (Wood Mackenzie Q2 2025 survey and
+    2026 update), with a 210-week / 60-month tail — the
+    [DOE Large Power Transformer Resilience Report (July
+    2024)](https://www.energy.gov/sites/default/files/2024-10/EXEC-2022-001242%20-%20Large%20Power%20Transformer%20Resilience%20Report%20signed%20by%20Secretary%20Granholm%20on%207-10-24.pdf)
+    states "36-month lead times being commonly quoted and maximum lead times reaching as much as 60
+    months", and
+    [NIAC/CISA (June 2024)](https://www.cisa.gov/sites/default/files/2024-06/DRAFT_NIAC_Addressing%20the%20Critical%20Shortage%20of%20Power%20Transformers%20to%20Ensure%20Reliability%20of%20the%20U.S.%20Grid_Report_06052024_508c.pdf)
+    gives "80 to 210 weeks" for large transformers and traces the rise from ~50 weeks in 2021 to 120
+    weeks on average in 2024.
 
 **Why the curve is far shorter than those numbers.** A damaged yard is bridged with rental plant.
 [GE Vernova's trailer-mounted TM2500](https://www.gevernova.com/gas-power/products/gas-turbines/tm2500)
@@ -535,23 +691,29 @@ exists — the multi-year figure is queue plus manufacture. So the curve is anch
 weeks-to-months for partial restoration, with the long tail reserved for total yard loss where a
 new transformer or genset order is on the critical path.
 
-!!! note "`T_me` is currently unused"
-    In the availability model as specified, `A(t) = min(P, Q_it, Q_env)` and `P` depends on
-    `S_me`, which is time-invariant. So M&E restoration time affects nothing in the availability
-    calculation. Either `P` should recover at `T_me`, or `T_me` should be documented as a
-    property-repair-schedule parameter only.
+!!! success "Resolved: `T_me` now feeds back into power"
+    An earlier draft of this page noted that `T_me` affected nothing, because `S_me` was
+    time-invariant and `A(t) = min(P, Q_it, Q_env)` therefore never saw the yard repair. That is
+    no longer true. `S_me` is now a step function: the yard carries only its surviving share of
+    the load until `T_me`, and the full load afterwards, so a site whose generators are wrecked
+    but whose fuel and grid outage both outlast the repair gets its on-site power back at `T_me`.
+    See [Amendment 2](data-centre.md#52-functional-state-of-each-component).
+    `T_me` still does nothing when the grid returns before the yard is repaired, which is the
+    common case.
 
 ### IT
 
 **Explicitly an assumption.** No manufacturer or trade source publishes a server replacement lead
 time.
 
-What *is* sourced: [Dell's Form 10-K for FY2026](https://www.sec.gov/Archives/edgar/data/1571996/000157199626000008/dell-20260130.htm)
-states that "demand for our traditional servers and networking offerings outpaced supply,
-resulting in incremental backlog growth" without quantifying it; Dell's Vice Chairman and COO
-Jeffrey Clarke states that "demand continues to exceed supply with memory as the primary
-constraint" and that large customers are signing three- to five-year supply agreements
-([Supply Chain Dive, 11 Jun 2026](https://www.supplychaindive.com/news/dell-hpe-server-supply-upended-by-memory-crunch/822273/)).
+??? note "What is actually sourced about IT lead times"
+
+    What *is* sourced: [Dell's Form 10-K for FY2026](https://www.sec.gov/Archives/edgar/data/1571996/000157199626000008/dell-20260130.htm)
+    states that "demand for our traditional servers and networking offerings outpaced supply,
+    resulting in incremental backlog growth" without quantifying it; Dell's Vice Chairman and COO
+    Jeffrey Clarke states that "demand continues to exceed supply with memory as the primary
+    constraint" and that large customers are signing three- to five-year supply agreements
+    ([Supply Chain Dive, 11 Jun 2026](https://www.supplychaindive.com/news/dell-hpe-server-supply-upended-by-memory-crunch/822273/)).
 
 The `base` of 7 days covers drying, inspection, re-energisation and re-certification of surviving
 equipment; the `span` covers procurement and rebuild of destroyed racks in an allocation-
@@ -566,12 +728,12 @@ constrained market.
 
 ---
 
-## 7. On-site power
+## 8. On-site power
 
 | Parameter | Value | Confidence |
 |---|---|---|
 | `switch_days` | 0.17 d (4 h) | medium |
-| `resupply_days` | 4.0 d | low |
+| `resupply_days` | 3.0 d | medium |
 | `v_noresupply` | 64 kt | low |
 | `d_me_fail` | 0.45 | low |
 | `d_it_fail` | 0.70 | low |
@@ -579,13 +741,15 @@ constrained market.
 
 ### `switch_days`
 
-**This is not the electrical transfer time.** Transfer itself is seconds: Equinix's
-[Form 10-K405 for FY2000](https://www.sec.gov/Archives/edgar/data/1101239/000101287001001327/0001012870-01-001327.txt)
-states that its AC UPS and DC battery systems "are configured to operate a fully occupied IBX
-center for a minimum of fifteen minutes" and that generators come online "in less than eight
-seconds"; a 2016 colocation lease
-([Endurance International 10-Q exhibit 10.11](https://www.sec.gov/Archives/edgar/data/1237746/000119312516583991/d164126dex1011.htm))
-specifies "at least 6 minutes of UPS power under full load".
+??? note "Evidence: transfer itself is seconds, not hours"
+
+    **This is not the electrical transfer time.** Transfer itself is seconds: Equinix's
+    [Form 10-K405 for FY2000](https://www.sec.gov/Archives/edgar/data/1101239/000101287001001327/0001012870-01-001327.txt)
+    states that its AC UPS and DC battery systems "are configured to operate a fully occupied IBX
+    center for a minimum of fifteen minutes" and that generators come online "in less than eight
+    seconds"; a 2016 colocation lease
+    ([Endurance International 10-Q exhibit 10.11](https://www.sec.gov/Archives/edgar/data/1237746/000119312516583991/d164126dex1011.htm))
+    specifies "at least 6 minutes of UPS power under full load".
 
 The **4-hour** value is Uptime Institute's measured constant for IT service recovery after a power
 event: white paper TUI3026F (2008), based on the measured performance of 16 data centres over up
@@ -639,38 +803,42 @@ environment only for want of `pdftotext`. **This is the most tractable open item
 Source: **Uptime Institute, *Data Center Site Infrastructure Tier Standard: Topology***
 ([official page](https://uptimeinstitute.com/resources/asset/tier-standard-topology)).
 
-**Three corrections to widely held beliefs, all from the primary standard:**
+??? note "Three corrections to widely held beliefs about the Uptime tiers"
 
-1. **The 12-hour on-site fuel minimum applies to all four Tiers, not just III/IV.** §2.1.1(b),
-   §2.2.1(b), §2.3.1(c) and §2.4.1(e) each require "twelve hours of on-site fuel storage" — Tier I
-   for the engine generator(s), Tiers II–IV for "N" capacity — effective 1 May 2010. For Tier
-   III/IV the 12 hours must be available **with a fuel-system component out of service**, so
-   nameplate storage over-states it
-   ([Uptime Journal](https://journal.uptimeinstitute.com/fuel-system-design-reliability/)). The
-   "72 hours for Tier III" figure repeated in trade press is **not Uptime's** — it is ANSI/TIA-942,
-   whose Rated levels are Rated-1 belly tank at 80 %, **Rated-2 24 h, Rated-3 72 h, Rated-4 96 h**.
-   (TIA-942 itself is paywalled and TIA's public brochure carries no fuel hours; treat as
-   well-corroborated secondary.)
-2. **Uptime nowhere says "2N" or "2N+1".** Table 1 gives active capacity components of N (I),
-   N+1 (II), N+1 (III), and "N after any failure" (IV), with distribution paths 1 / 1 / 1 active +
-   1 alternate / 2 simultaneously active. Uptime states that Tier IV can be reached with only N+1
-   components depending on configuration.
-3. **The 99.671 / 99.741 / 99.982 / 99.995 % availabilities are not design figures.** They come
-   from Uptime white paper TUI 705 (Turner & Brill, 2001) and were drawn from the **top decile** of
-   benchmarked sites. Uptime removed all "expected downtime per year" references from the Tier
-   Standard in 2009, stating they "were never a part of the Tier definitions"
-   ([Uptime Journal](https://journal.uptimeinstitute.com/explaining-uptime-institutes-tier-classification-system/)).
+    **Three corrections to widely held beliefs, all from the primary standard:**
 
-**Fuel hours above are market practice, not the Uptime minimum.** Evidence:
+    1. **The 12-hour on-site fuel minimum applies to all four Tiers, not just III/IV.** §2.1.1(b),
+       §2.2.1(b), §2.3.1(c) and §2.4.1(e) each require "twelve hours of on-site fuel storage" — Tier I
+       for the engine generator(s), Tiers II–IV for "N" capacity — effective 1 May 2010. For Tier
+       III/IV the 12 hours must be available **with a fuel-system component out of service**, so
+       nameplate storage over-states it
+       ([Uptime Journal](https://journal.uptimeinstitute.com/fuel-system-design-reliability/)). The
+       "72 hours for Tier III" figure repeated in trade press is **not Uptime's** — it is ANSI/TIA-942,
+       whose Rated levels are Rated-1 belly tank at 80 %, **Rated-2 24 h, Rated-3 72 h, Rated-4 96 h**.
+       (TIA-942 itself is paywalled and TIA's public brochure carries no fuel hours; treat as
+       well-corroborated secondary.)
+    2. **Uptime nowhere says "2N" or "2N+1".** Table 1 gives active capacity components of N (I),
+       N+1 (II), N+1 (III), and "N after any failure" (IV), with distribution paths 1 / 1 / 1 active +
+       1 alternate / 2 simultaneously active. Uptime states that Tier IV can be reached with only N+1
+       components depending on configuration.
+    3. **The 99.671 / 99.741 / 99.982 / 99.995 % availabilities are not design figures.** They come
+       from Uptime white paper TUI 705 (Turner & Brill, 2001) and were drawn from the **top decile** of
+       benchmarked sites. Uptime removed all "expected downtime per year" references from the Tier
+       Standard in 2009, stating they "were never a part of the Tier definitions"
+       ([Uptime Journal](https://journal.uptimeinstitute.com/explaining-uptime-institutes-tier-classification-system/)).
 
-| Source | Fuel autonomy | Configuration |
-|---|---|---|
-| Equinix Form 10-K405 FY2000 | "a minimum of 48 hours" | UPS ≥15 min; generators <8 s |
-| [Digi Power X 8-K ex. 10.1 (2026)](https://www.sec.gov/Archives/edgar/data/1854368/000121390026053566/ea028958501ex10-1.htm) | "not less than forty-eight (48) hours" | diesel N+1; UPS "minimum of Tier III redundancy" |
-| Endurance International 10-Q ex. 10.11 (2016) | "at least 24 hours" | 2N UPS, N+1 generator, camlok tap box |
-| [Constant Contact 10-K ex. 10.41 (2011)](https://www.sec.gov/Archives/edgar/data/1405277/000095012311023683/b84112exv10w41.htm) | "at least 24 hours" | — |
-| AWS Manassas VA (trade press) | "up to 96 hours" | 93 × 2.5 MW |
-| Digital Realty Erskine Park | 80,000 L, "minimum of 24 hours at full load" | 6 × Cummins C2250D5, 9.6 MW, N+1 |
+??? note "Evidence: fuel autonomy stated in operator filings and leases"
+
+    **Fuel hours above are market practice, not the Uptime minimum.** Evidence:
+
+    | Source | Fuel autonomy | Configuration |
+    |---|---|---|
+    | Equinix Form 10-K405 FY2000 | "a minimum of 48 hours" | UPS ≥15 min; generators <8 s |
+    | [Digi Power X 8-K ex. 10.1 (2026)](https://www.sec.gov/Archives/edgar/data/1854368/000121390026053566/ea028958501ex10-1.htm) | "not less than forty-eight (48) hours" | diesel N+1; UPS "minimum of Tier III redundancy" |
+    | Endurance International 10-Q ex. 10.11 (2016) | "at least 24 hours" | 2N UPS, N+1 generator, camlok tap box |
+    | [Constant Contact 10-K ex. 10.41 (2011)](https://www.sec.gov/Archives/edgar/data/1405277/000095012311023683/b84112exv10w41.htm) | "at least 24 hours" | — |
+    | AWS Manassas VA (trade press) | "up to 96 hours" | 93 × 2.5 MW |
+    | Digital Realty Erskine Park | 80,000 L, "minimum of 24 hours at full load" | 6 × Cummins C2250D5, 9.6 MW, N+1 |
 
 **Capacity fraction.** Tier I is set to 0.70 rather than 0 because the current Topology standard
 makes an engine generator mandatory even at Tier I — but Uptime's 2001 paper notes a Tier I site
@@ -692,127 +860,137 @@ occur between the UPS and the computer load"**.
 
 ---
 
-## 8. Mobile and temporary gas turbines
+## 9. Mobile and temporary gas turbines
 
 Sites bridging to grid capacity with temporary or trailer-mounted turbines should **not** inherit
 the `DC_me_yard` curve unmodified. Recommended: `v50` shifted down 15 kt to **97 kt**, `scale`
 raised to **0.90**, `threshold` lowered to **40 kt**, `k` unchanged at 0.075. Fuel treated as
 unlimited (pipeline natural gas), but gated on the pipeline itself.
 
-### The key finding is a negative one
+??? note "The key finding is a negative one: no published wind rating exists"
 
-**No manufacturer publishes a wind speed rating, tie-down specification, or anchorage requirement
-for trailer-mounted gas turbines.** GE Vernova's TM2500 page and PROENERGY's PE6000 page were both
-fetched directly and carry no wind, seismic, weight or anchorage specification.
-[IEEE C37.121](https://standards.ieee.org/ieee/C37.121/10133/) (*Guide for Switchgear — Unit
-Substation*) explicitly **excludes** mobile unit substations. No published Aggreko or APR Energy
-wind rating or tie-down spec was found.
+    ### The key finding is a negative one
 
-This is in sharp contrast to **permanent** generator enclosures at the same kind of site, which
-carry explicit Miami-Dade ratings of 165–195 mph (§3 above). Hundreds of megawatts of
-trailer-mounted bridge power are being deployed at US data centres — including at
-inland-hurricane-exposed sites in Tennessee and Mississippi — with no published wind qualification
-at all. They should be modelled as a distinct, essentially unqualified vulnerability class: more
-exposed than an enclosed permanent genset (large flat-sided trailer packages, containerised
-balance of plant, exposed inlet filtration and exhaust stacks, temporary cabling and fuel
-headers), a higher asymptote because the whole package can be displaced rather than merely
-damaged, and a lower onset because unanchored ancillaries go first.
+    **No manufacturer publishes a wind speed rating, tie-down specification, or anchorage requirement
+    for trailer-mounted gas turbines.** GE Vernova's TM2500 page and PROENERGY's PE6000 page were both
+    fetched directly and carry no wind, seismic, weight or anchorage specification.
+    [IEEE C37.121](https://standards.ieee.org/ieee/C37.121/10133/) (*Guide for Switchgear — Unit
+    Substation*) explicitly **excludes** mobile unit substations. No published Aggreko or APR Energy
+    wind rating or tie-down spec was found.
 
-### Form factor
+    This is in sharp contrast to **permanent** generator enclosures at the same kind of site, which
+    carry explicit Miami-Dade ratings of 165–195 mph (§3 above). Hundreds of megawatts of
+    trailer-mounted bridge power are being deployed at US data centres — including at
+    inland-hurricane-exposed sites in Tennessee and Mississippi — with no published wind qualification
+    at all. They should be modelled as a distinct, essentially unqualified vulnerability class: more
+    exposed than an enclosed permanent genset (large flat-sided trailer packages, containerised
+    balance of plant, exposed inlet filtration and exhaust stacks, temporary cabling and fuel
+    headers), a higher asymptote because the whole package can be displaced rather than merely
+    damaged, and a lower onset because unanchored ancillaries go first.
 
-| Unit | Rating | Form | Notes |
-|---|---|---|---|
-| [GE Vernova TM2500](https://www.gevernova.com/gas-power/products/gas-turbines/tm2500) | 34.5 MW net | **trailer-mounted**, two-trailer system, containerised BoP; package 27.9 × 3.04 × 8.2 m | 5-min start, ~14 days install, >350 units installed |
-| [APR Energy TM2500 GEN8](https://www.aprenergy.com/wp-content/uploads/2017/10/TM2500TM-GEN8-Mobile-Gas-Turbine_APR-Energy.pdf) | 34.5 MW | 24 × 6.5 m footprint | ~14 days install |
-| [PROENERGY PE6000](https://www.proenergyservices.com/solutions/manufactured-equipment/pe6000/) | 50.2 MW gross | skid/trailer | overhauled GE CF6-80C2 aero cores; 5-min start; 99 % demonstrated start reliability |
+??? note "Form factor of the three common mobile turbine packages"
 
-### xAI Colossus, Memphis — the reference case
+    ### Form factor
 
-| | |
-|---|---|
-| Site | Former Electrolux plant, Paul R. Lowry Rd, South Memphis, TN |
-| Operating from | ~July 2024 |
-| Permanent fleet | **15 × Solar Turbines SMT-130 (Titan 130 class), ~16.5 MW each, 247.2 MW permitted** |
-| Peak observed | **35 units (~420 MW)** in aerial imagery 9 Apr 2025; thermal imagery 24 Apr 2025 showed >30 operating; 24 still on site later in 2025 despite a 15-unit permit |
-| Fuel | **pipeline natural gas** |
-| Permit | Shelby County Health Department minor-source permit approved 2 Jul 2025, valid to 2 Jan 2027; BACT required by 1 Sep 2025 |
-| Colossus 2, Southaven MS | Solar Titan 350 (SMT-360, 35–38 MW). MDEQ PSD permit 0680-00119 approved 10–11 Mar 2026 for 41 turbines (17 × Titan PGM-130, 16 × Titan 350, 8 × ProEnergy PE6000). A **temporary bridge fleet of up to 69 units** was on site, 58 running as of 31 Aug 2026, removal beginning Aug 2026 with a Jul 2027 deadline |
+    | Unit | Rating | Form | Notes |
+    |---|---|---|---|
+    | [GE Vernova TM2500](https://www.gevernova.com/gas-power/products/gas-turbines/tm2500) | 34.5 MW net | **trailer-mounted**, two-trailer system, containerised BoP; package 27.9 × 3.04 × 8.2 m | 5-min start, ~14 days install, >350 units installed |
+    | [APR Energy TM2500 GEN8](https://www.aprenergy.com/wp-content/uploads/2017/10/TM2500TM-GEN8-Mobile-Gas-Turbine_APR-Energy.pdf) | 34.5 MW | 24 × 6.5 m footprint | ~14 days install |
+    | [PROENERGY PE6000](https://www.proenergyservices.com/solutions/manufactured-equipment/pe6000/) | 50.2 MW gross | skid/trailer | overhauled GE CF6-80C2 aero cores; 5-min start; 99 % demonstrated start reliability |
 
-**Regulatory hook.** xAI asserted that trailer-mounted turbines not kept in one place for more
-than **364 days** are temporary mobile sources exempt from Clean Air Act permitting. EPA revised
-its NSPS on 9 January 2026 so that all turbines, including portable and temporary units, require
-permits. (There is no "351-day rule"; that number is a misquote.)
+??? note "xAI Colossus, Memphis - the reference case"
 
-Sources: [Global Energy Monitor, Colossus 1](https://www.gem.wiki/Colossus_1_power_station) and
-[Colossus 2](https://www.gem.wiki/Colossus_2_power_station);
-[SELC](https://www.selc.org/news/inside-memphis-fight-against-xai/);
-[Inside Climate News, 17 Jul 2025](https://insideclimatenews.org/news/17072025/elon-musk-xai-data-center-gas-turbines-memphis/);
-[SemiAnalysis, 16 Sep 2025](https://semianalysis.com/2025/09/16/xais-colossus-2-first-gigawatt-datacenter/).
-Turbine counts and models rest largely on curated aggregators (gem.wiki, compute-atlas.com)
-cross-checked against SELC's litigation record — **confidence medium**.
+    ### xAI Colossus, Memphis — the reference case
 
-Memphis is not coastal, but it is exposed to decayed inland tropical-cyclone wind and to severe
-convective wind; Southaven MS more so. Neither is a first-order US hurricane-wind location, which
-is why this class matters more as a **template** than as a current loss driver.
+    | | |
+    |---|---|
+    | Site | Former Electrolux plant, Paul R. Lowry Rd, South Memphis, TN |
+    | Operating from | ~July 2024 |
+    | Permanent fleet | **15 × Solar Turbines SMT-130 (Titan 130 class), ~16.5 MW each, 247.2 MW permitted** |
+    | Peak observed | **35 units (~420 MW)** in aerial imagery 9 Apr 2025; thermal imagery 24 Apr 2025 showed >30 operating; 24 still on site later in 2025 despite a 15-unit permit |
+    | Fuel | **pipeline natural gas** |
+    | Permit | Shelby County Health Department minor-source permit approved 2 Jul 2025, valid to 2 Jan 2027; BACT required by 1 Sep 2025 |
+    | Colossus 2, Southaven MS | Solar Titan 350 (SMT-360, 35–38 MW). MDEQ PSD permit 0680-00119 approved 10–11 Mar 2026 for 41 turbines (17 × Titan PGM-130, 16 × Titan 350, 8 × ProEnergy PE6000). A **temporary bridge fleet of up to 69 units** was on site, 58 running as of 31 Aug 2026, removal beginning Aug 2026 with a Jul 2027 deadline |
 
-### Other bridge-power deployments
+    **Regulatory hook.** xAI asserted that trailer-mounted turbines not kept in one place for more
+    than **364 days** are temporary mobile sources exempt from Clean Air Act permitting. EPA revised
+    its NSPS on 9 January 2026 so that all turbines, including portable and temporary units, require
+    permits. (There is no "351-day rule"; that number is a misquote.)
 
-- **Crusoe / Lancium, Abilene TX (Stargate Site 1)** — ~360.5 MW across 10 simple-cycle turbines
-  (5 × Solar Titan 350, 5 × GE LM2500); TCEQ approved Jan 2025, live Sep 2025.
-- **ProEnergy PE6000 fleet** — 21 turbines across two data-centre projects, >1 GW total, both
-  bridging for 5–7 years; Crusoe contract 13 × PE6000 = 650 MW.
-- **[Solaris Energy Infrastructure](https://www.sec.gov/Archives/edgar/data/1697500/000119312525110725/d806977d424b5.htm)**
-  — ~600 MW mobile turbine fleet with ~400 MW serving xAI; pro-forma ~3,200 MW by mid-2026.
-- **Chevron / Engine No. 1 / GE Vernova "power foundries"** — up to 4 GW behind-the-meter, 7 ×
-  GE 7HA, West Texas "Project Kilby" ~2.5–2.67 GW, in service from end-2027. **Permanent
-  large-frame plant, not mobile** — should use a permanent-plant curve.
-- **Homer City, PA** — up to 4.5 GW, 7 × GE 7HA.02 delivered 2026, first power 2027. Permanent
-  combined-cycle.
+    Sources: [Global Energy Monitor, Colossus 1](https://www.gem.wiki/Colossus_1_power_station) and
+    [Colossus 2](https://www.gem.wiki/Colossus_2_power_station);
+    [SELC](https://www.selc.org/news/inside-memphis-fight-against-xai/);
+    [Inside Climate News, 17 Jul 2025](https://insideclimatenews.org/news/17072025/elon-musk-xai-data-center-gas-turbines-memphis/);
+    [SemiAnalysis, 16 Sep 2025](https://semianalysis.com/2025/09/16/xais-colossus-2-first-gigawatt-datacenter/).
+    Turbine counts and models rest largely on curated aggregators (gem.wiki, compute-atlas.com)
+    cross-checked against SELC's litigation record — **confidence medium**.
 
-### Wind design of outdoor mechanical equipment
+    Memphis is not coastal, but it is exposed to decayed inland tropical-cyclone wind and to severe
+    convective wind; Southaven MS more so. Neither is a first-order US hurricane-wind location, which
+    is why this class matters more as a **template** than as a current loss driver.
 
-**ASCE 7-22 Chapter 29:**
+??? note "Other bridge-power deployments"
 
-- Rooftop equipment, lateral: `F_h = q_h · GC_r · A_f`, with **GC_r = 1.9** for `A_f < 0.1Bh`,
-  reducing linearly 1.9 → 1.0 as `A_f` grows to `Bh`.
-- Rooftop equipment, simultaneous uplift: `F_v = q_h · GC_r · A_r`, with **GC_r = 1.5** for
-  `A_f < 0.1BL`, reducing linearly 1.5 → 1.0.
-- ASCE 7-10 applied uplift only to buildings with mean roof height ≤ 60 ft; **7-16 and 7-22
-  require both lateral and uplift for buildings of any height**.
-- `K_d = 0.85` for rooftop equipment.
-- **Equipment screens get no shielding credit** — screens and the equipment behind them must both
-  be designed for the full §29.4.1 load unless wind-tunnel tested.
-- Other structures (chimneys, tanks, cooling towers): `F = q_z · G · C_f · A_f` (Eq. 29.4-1),
-  `C_f` from Figure 29.4-1 by cross-section and `h/D`; natural frequency < 1 Hz means flexible;
-  minimum design load not less than 16 lb/ft² (0.77 kN/m²) × `A_f`.
+    ### Other bridge-power deployments
 
-**Florida HVHZ is materially stricter.** Florida Building Code §1620.6 uses a lateral `GC_f` of
-**3.1** against ASCE 7's 1.9 — a 63 % higher coefficient — reducible linearly 3.1 → 1.1 with area,
-applying to buildings of all heights; uplift `GC_f` 1.5. Miami-Dade design wind speed is
-**175 mph** 3-second gust at Risk Category II, and every exterior component needs a Notice of
-Acceptance. **This is the strongest argument for a regional modifier on `DC_me_yard`:** Florida
-HVHZ equipment is qualified to a materially higher load than the same equipment elsewhere on the
-Gulf or Atlantic coast.
+    - **Crusoe / Lancium, Abilene TX (Stargate Site 1)** — ~360.5 MW across 10 simple-cycle turbines
+      (5 × Solar Titan 350, 5 × GE LM2500); TCEQ approved Jan 2025, live Sep 2025.
+    - **ProEnergy PE6000 fleet** — 21 turbines across two data-centre projects, >1 GW total, both
+      bridging for 5–7 years; Crusoe contract 13 × PE6000 = 650 MW.
+    - **[Solaris Energy Infrastructure](https://www.sec.gov/Archives/edgar/data/1697500/000119312525110725/d806977d424b5.htm)**
+      — ~600 MW mobile turbine fleet with ~400 MW serving xAI; pro-forma ~3,200 MW by mid-2026.
+    - **Chevron / Engine No. 1 / GE Vernova "power foundries"** — up to 4 GW behind-the-meter, 7 ×
+      GE 7HA, West Texas "Project Kilby" ~2.5–2.67 GW, in service from end-2027. **Permanent
+      large-frame plant, not mobile** — should use a permanent-plant curve.
+    - **Homer City, PA** — up to 4.5 GW, 7 × GE 7HA.02 delivered 2026, first power 2027. Permanent
+      combined-cycle.
 
-**FEMA guidance.** For rooftop equipment exceeding 30 inches above the curb, attachment design
-must follow calculated ASCE 7 loads. Within 3,000 ft of saltwater, use nonferrous metals,
-stainless steel or G-90 hot-dip galvanized for equipment, stands and anchors.
-[FEMA Hurricane Michael Recovery Advisory FL-RA1 (June
-2019)](https://www.fema.gov/sites/default/files/2020-07/retrofitting-buildings-wind-resistance_hurricane-michael_florida.pdf)
-observed rooftop ductwork damage, equipment screens blown away and collapsed antennas and dishes,
-and notes that even modest envelope and rooftop-equipment damage leads to costly water
-infiltration.
+??? note "Wind design of outdoor mechanical equipment: ASCE 7, the Florida HVHZ and FEMA guidance"
 
-**Fuel tanks (flood, not wind).**
-[ASCE 24 requires tanks to resist 1.5 × the flood loads acting on an *empty*
-tank](https://basc.pnnl.gov/resource-guides/fuel-tanks-anchored-disaster-resistance), covering
-buoyant uplift and compressive crushing. This matters because fuel-tank flotation and flooded fuel
-systems are the mechanism by which a site with nominally adequate fuel hours loses them — see the
-Sandy 2012 rows in the case table.
+    ### Wind design of outdoor mechanical equipment
+
+    **ASCE 7-22 Chapter 29:**
+
+    - Rooftop equipment, lateral: `F_h = q_h · GC_r · A_f`, with **GC_r = 1.9** for `A_f < 0.1Bh`,
+      reducing linearly 1.9 → 1.0 as `A_f` grows to `Bh`.
+    - Rooftop equipment, simultaneous uplift: `F_v = q_h · GC_r · A_r`, with **GC_r = 1.5** for
+      `A_f < 0.1BL`, reducing linearly 1.5 → 1.0.
+    - ASCE 7-10 applied uplift only to buildings with mean roof height ≤ 60 ft; **7-16 and 7-22
+      require both lateral and uplift for buildings of any height**.
+    - `K_d = 0.85` for rooftop equipment.
+    - **Equipment screens get no shielding credit** — screens and the equipment behind them must both
+      be designed for the full §29.4.1 load unless wind-tunnel tested.
+    - Other structures (chimneys, tanks, cooling towers): `F = q_z · G · C_f · A_f` (Eq. 29.4-1),
+      `C_f` from Figure 29.4-1 by cross-section and `h/D`; natural frequency < 1 Hz means flexible;
+      minimum design load not less than 16 lb/ft² (0.77 kN/m²) × `A_f`.
+
+    **Florida HVHZ is materially stricter.** Florida Building Code §1620.6 uses a lateral `GC_f` of
+    **3.1** against ASCE 7's 1.9 — a 63 % higher coefficient — reducible linearly 3.1 → 1.1 with area,
+    applying to buildings of all heights; uplift `GC_f` 1.5. Miami-Dade design wind speed is
+    **175 mph** 3-second gust at Risk Category II, and every exterior component needs a Notice of
+    Acceptance. **This is the strongest argument for a regional modifier on `DC_me_yard`:** Florida
+    HVHZ equipment is qualified to a materially higher load than the same equipment elsewhere on the
+    Gulf or Atlantic coast.
+
+    **FEMA guidance.** For rooftop equipment exceeding 30 inches above the curb, attachment design
+    must follow calculated ASCE 7 loads. Within 3,000 ft of saltwater, use nonferrous metals,
+    stainless steel or G-90 hot-dip galvanized for equipment, stands and anchors.
+    [FEMA Hurricane Michael Recovery Advisory FL-RA1 (June
+    2019)](https://www.fema.gov/sites/default/files/2020-07/retrofitting-buildings-wind-resistance_hurricane-michael_florida.pdf)
+    observed rooftop ductwork damage, equipment screens blown away and collapsed antennas and dishes,
+    and notes that even modest envelope and rooftop-equipment damage leads to costly water
+    infiltration.
+
+    **Fuel tanks (flood, not wind).**
+    [ASCE 24 requires tanks to resist 1.5 × the flood loads acting on an *empty*
+    tank](https://basc.pnnl.gov/resource-guides/fuel-tanks-anchored-disaster-resistance), covering
+    buoyant uplift and compressive crushing. This matters because fuel-tank flotation and flooded fuel
+    systems are the mechanism by which a site with nominally adequate fuel hours loses them — see the
+    Sandy 2012 rows in the case table.
 
 ---
 
-## 9. Year-built modifier
+## 10. Year-built modifier
 
 Multiplicative factors applied to the **base (all-vintage-mean) damage ratio**. Derived from Hazus
 `huDamLossFun` by averaging the building loss ratio over the configuration subsets that correspond
@@ -873,6 +1051,10 @@ pre/post ratio of 3.8 at 80 kt falling to 2.1 at 120 kt, bracketing the recommen
 | poor metal roof deck quality | 1.24 |
 | good metal roof deck quality | 0.91 |
 
+**Number used:** the shipped modifier `wtc.mod.year_built.IND` maps poor deck quality onto
+`YearBuilt` 1–2001 (factor **1.24**) and good deck quality onto 2002 and later (factor **0.91**).
+That mapping is the NatCat proxy, not a research result.
+
 Raw Hazus, undamped — the spread is small enough that damping is unnecessary. The roof-deck
 *design pressure* attribute (rd100 vs rd110) makes almost no difference for SPMB (0.91 vs 0.92);
 deck **quality** dominates. Pre-engineered metal buildings therefore carry a much weaker
@@ -889,13 +1071,13 @@ Florida HVHZ. If a modifier is wanted, key it on jurisdiction, not on year built
 
 ---
 
-## 10. Case evidence
+## 11. Case evidence
 
 What actually happened to data centres, colocation facilities, telecom central offices and large
 server rooms in past US and Caribbean hurricanes. This is the evidence base behind the downtime
 model, and it is the section that most constrains the parameters above.
 
-### 10.1 Case table
+### 11.1 Case table
 
 | Event | Facility / region | Peak local wind (documented) | Outcome | Duration | Source |
 |---|---|---|---|---|---|
@@ -937,7 +1119,7 @@ model, and it is the section that most constrains the parameters above.
 | **Helene 2024** | Western NC networks | as above | **>1,700 miles of fibre destroyed**; ~$100M comms damage. Morris Broadband completely offline for almost 5 days | Most cell sites restored by day ~21 | as above |
 | **Milton 2024** | Flexential Tampa (×2), Jacksonville, Fort Lauderdale | Landfall Siesta Key Cat 3; 3.4M FL customers out | **Fully operational, no disruption.** T-Mobile ran ~400 fixed generators across the impacted area | No outage | [TechTarget](https://www.techtarget.com/searchDataCenter/news/366613474/Data-center-providers-design-for-severe-weather-surge) |
 
-### 10.2 What the case evidence establishes
+### 11.2 What the case evidence establishes
 
 **No purpose-built data centre is documented as having lost its shell to hurricane wind.** Not one,
 across twenty years and a dozen storms. Full-text searches of FEMA P-2077 (314 pp., the Hurricane
@@ -978,39 +1160,41 @@ rooftop condensers and dry-coolers are the weak envelope element, with an empiri
 **duration-and-logistics chain** — grid out, generator mission reliability over 24/72/168 hours,
 *usable* (not nameplate) fuel, and resupply access — rather than a direct wind damage ratio.
 
-### 10.3 Generator reliability
+### 11.3 Generator reliability
 
 **Not currently in the model.** The availability calculation assumes on-site plant works if it is
 undamaged; the evidence says otherwise. Recommended form: multiply `S_me` by
 `P_run(t) = p_start · exp(-λ · 24t)` with `t` in days, `p_start = 0.97`, `λ = 2.5e-3 /hour`.
 
-The two published rate sets bracket the answer, and the gap between them is the whole uncertainty:
+??? note "Derivation: the two published generator-reliability rate sets"
 
-| | Fail to start | Fail to run |
-|---|---|---|
-| **NRC/INL nuclear EDGs** ([INL/RPT-23-73954](https://nrcoe.inl.gov/publicdocs/CompPerf/edg-2022.pdf), 242 units, 1998–2022) | 2.22e-3 /demand | 1.18e-3 /run-hour |
-| **IEEE Std 493-2007 "Gold Book"** Table 10-6 (commercial standby, 1980 survey) | 1.35e-2 /start | 5.36e-3 /run-hour |
+    The two published rate sets bracket the answer, and the gap between them is the whole uncertainty:
 
-Implied mission survival:
+    | | Fail to start | Fail to run |
+    |---|---|---|
+    | **NRC/INL nuclear EDGs** ([INL/RPT-23-73954](https://nrcoe.inl.gov/publicdocs/CompPerf/edg-2022.pdf), 242 units, 1998–2022) | 2.22e-3 /demand | 1.18e-3 /run-hour |
+    | **IEEE Std 493-2007 "Gold Book"** Table 10-6 (commercial standby, 1980 survey) | 1.35e-2 /start | 5.36e-3 /run-hour |
 
-| Run length | NRC rate | IEEE rate | adopted |
-|---|---|---|---|
-| 24 h | 97.2 % | 88.0 % | 91.4 % |
-| 72 h | 91.9 % | 68.0 % | 81.0 % |
-| 168 h | 82.0 % | 40.7 % | 63.7 % |
+    Implied mission survival:
 
-The ~4.5× gap is the nuclear-versus-commercial maintenance gap. NRC caveats that **over 95 % of
-its demands are test demands**, and that its dominant fail-to-run subcomponents are **cooling,
-engine and fuel oil**. IEEE 493 flags its own start-failure figure as a small sample (<8 failures)
-and warns in §6.2.3 that "some emergency or standby type generation may not be suitable for long
-periods of run time without extra maintenance and supervision".
+    | Run length | NRC rate | IEEE rate | adopted |
+    |---|---|---|---|
+    | 24 h | 97.2 % | 88.0 % | 91.4 % |
+    | 72 h | 91.9 % | 68.0 % | 81.0 % |
+    | 168 h | 82.0 % | 40.7 % | 63.7 % |
 
-**Real-demand field evidence is worse than either.** Of 172 hospitals in Sandy's declared disaster
-areas, 69 lost utility power, and for **28 of those 69 (≈41 %)** backup generators "were not a
-reliable power source" ([HHS OIG OEI-06-13-00260](https://oig.hhs.gov/oei/reports/oei-06-13-00260.pdf)).
-That bundles start failures, flooded pumps, capacity shortfalls and run failures, so it is a
-system-level upper bound rather than a clean rate — at NYU Langone only 1 of 8 generators actually
-failed, yet 300+ patients were evacuated because the *enabling* systems failed.
+    The ~4.5× gap is the nuclear-versus-commercial maintenance gap. NRC caveats that **over 95 % of
+    its demands are test demands**, and that its dominant fail-to-run subcomponents are **cooling,
+    engine and fuel oil**. IEEE 493 flags its own start-failure figure as a small sample (<8 failures)
+    and warns in §6.2.3 that "some emergency or standby type generation may not be suitable for long
+    periods of run time without extra maintenance and supervision".
+
+    **Real-demand field evidence is worse than either.** Of 172 hospitals in Sandy's declared disaster
+    areas, 69 lost utility power, and for **28 of those 69 (≈41 %)** backup generators "were not a
+    reliable power source" ([HHS OIG OEI-06-13-00260](https://oig.hhs.gov/oei/reports/oei-06-13-00260.pdf)).
+    That bundles start failures, flooded pumps, capacity shortfalls and run failures, so it is a
+    system-level upper bound rather than a clean rate — at NYU Langone only 1 of 8 generators actually
+    failed, yet 300+ patients were evacuated because the *enabling* systems failed.
 
 **The transfer switch is nearly as common a culprit as the generator and is not in the model at
 all.** Uptime Institute's operator survey, consistent across its 2023, 2025 and 2026 editions,
@@ -1019,7 +1203,7 @@ finds that among operators with a power-related outage in the prior three years:
 matching case: at the Bay County EOC, "one transfer switch failed, and one generator failed
 causing about half the building to momentarily lose power".
 
-### 10.4 Fuel: what actually binds
+### 11.4 Fuel: what actually binds
 
 **Nameplate is not usable.** Uptime's worked example: an owner claiming "48 hours" from two 24-hour
 tanks has 24 hours of Concurrently Maintainable fuel. In a flood the effective autonomy collapses
@@ -1055,10 +1239,10 @@ priority fuel contracts, nor any documented case of one being breached.
 - **Vendor contention** — the same fuel vendor is typically contracted to many sites in one
   footprint.
 
-### 10.5 Cooling and the municipal water dependency — a model gap
+### 11.5 Cooling and the municipal water dependency — a model gap
 
 Loss of the municipal water supply stops a water-cooled or evaporative-cooled data centre even
-with power and shell intact. Three documented cases, all in §10.1: the Asheville ERC (100 °F with
+with power and shell intact. Three documented cases, all in §11.1: the Asheville ERC (100 °F with
 ~4 hours to forced shutdown; fire trucks every 8 hours for three weeks), NOAA NCEI (offline, no
 data ingested for at least 15 days), and Jackson Hospital Marianna (evacuated because fire
 sprinklers became unserviceable).
@@ -1068,41 +1252,43 @@ sprinklers became unserviceable).
 failure mode is smuggled into `d_me_fail`. Note also that Helene was a rainfall and flood event at
 sub-hurricane wind, so a wind-only model cannot reach it at all.
 
-### 10.6 Uptime Institute outage statistics — and how not to misuse them
+### 11.6 Uptime Institute outage statistics — and how not to misuse them
 
-- **Uptime's root-cause taxonomy has no "weather" or "natural disaster" category** in any headline
-  chart from 2023 to 2026. Anyone quoting a "weather % of DC outages" from Uptime is
-  misattributing something. Weather appears only as a sub-cause of *network* outages: 7 % (2023
-  edition) and 5 % (2026 edition).
-- **Uptime books weather-driven grid failure that defeats a generator as a POWER outage, not a
-  weather outage** (2026 edition, p.7): "grid failures can still affect the availability of on-site
-  power. This may occur due to a failed power switchover or disruptions to diesel supply triggered
-  by a grid failure." That matters for mapping cat-model output onto their statistics.
-- **Power as root cause** of the most recent impactful outage: 37 % (2020) → 52 % (2023) → 54 %
-  (2024) → 45 % (2025). The 2025 breakdown (n=96): Power 45 %, Cooling 14 %, Network 11 %, IT
-  systems 9 %, Fire suppression 6 %, third-party 5 %.
-- **Duration.** Uptime publishes **no median or mean outage duration in any edition**. Durations
-  exist only for its publicly-reported outage tracker, which is biased toward large
-  consumer-visible and often non-DC events. 2025 counts (n=122): 0–4 h: 36; 4–12 h: 30; 12–24 h:
-  21; 24–48 h: 6; **>48 h: 28**. Uptime notes that "a majority of publicly reported incidents are
-  still resolved within 12 hours (55 %), [but] the share lasting more than 48 hours has increased
-  for the second consecutive year". These are **time to service recovery, not full business
-  recovery**.
-- **Cost:** 57 % of 2025 respondents' most recent major outage cost >$100k; **one in five >$1m**.
-  Uptime refuses to publish an average because outliers distort it.
-- **Extreme weather** (2020 climate survey): **45 %** of data-centre respondents had experienced an
-  extreme weather event that threatened continuous operation; **8.8 %** actually suffered an outage
-  or significant disruption from one.
-  ([Uptime](https://journal.uptimeinstitute.com/extreme-weather-affects-nearly-half-of-data-centers/))
-- **Human error** is a contributing factor in two-thirds to four-fifths of major outages across 25
-  years of Uptime data — a reminder that this peril model covers a small slice of real data-centre
-  downtime.
+??? note "The Uptime outage statistics in detail, and how not to misuse them"
 
-Full public PDFs:
-[2026 Annual Outage Analysis](https://datacenter.uptimeinstitute.com/rs/711-RIA-145/images/2026.AnnualOutageAnalysis.pdf) ·
-[2023](https://uptimeinstitute.com/uptime_assets/5f40588be8d57272f91e4526dc8f821521950b7bec7148f815b6612651d5a9b3-annual-outages-analysis-2023.pdf).
+    - **Uptime's root-cause taxonomy has no "weather" or "natural disaster" category** in any headline
+      chart from 2023 to 2026. Anyone quoting a "weather % of DC outages" from Uptime is
+      misattributing something. Weather appears only as a sub-cause of *network* outages: 7 % (2023
+      edition) and 5 % (2026 edition).
+    - **Uptime books weather-driven grid failure that defeats a generator as a POWER outage, not a
+      weather outage** (2026 edition, p.7): "grid failures can still affect the availability of on-site
+      power. This may occur due to a failed power switchover or disruptions to diesel supply triggered
+      by a grid failure." That matters for mapping cat-model output onto their statistics.
+    - **Power as root cause** of the most recent impactful outage: 37 % (2020) → 52 % (2023) → 54 %
+      (2024) → 45 % (2025). The 2025 breakdown (n=96): Power 45 %, Cooling 14 %, Network 11 %, IT
+      systems 9 %, Fire suppression 6 %, third-party 5 %.
+    - **Duration.** Uptime publishes **no median or mean outage duration in any edition**. Durations
+      exist only for its publicly-reported outage tracker, which is biased toward large
+      consumer-visible and often non-DC events. 2025 counts (n=122): 0–4 h: 36; 4–12 h: 30; 12–24 h:
+      21; 24–48 h: 6; **>48 h: 28**. Uptime notes that "a majority of publicly reported incidents are
+      still resolved within 12 hours (55 %), [but] the share lasting more than 48 hours has increased
+      for the second consecutive year". These are **time to service recovery, not full business
+      recovery**.
+    - **Cost:** 57 % of 2025 respondents' most recent major outage cost >$100k; **one in five >$1m**.
+      Uptime refuses to publish an average because outliers distort it.
+    - **Extreme weather** (2020 climate survey): **45 %** of data-centre respondents had experienced an
+      extreme weather event that threatened continuous operation; **8.8 %** actually suffered an outage
+      or significant disruption from one.
+      ([Uptime](https://journal.uptimeinstitute.com/extreme-weather-affects-nearly-half-of-data-centers/))
+    - **Human error** is a contributing factor in two-thirds to four-fifths of major outages across 25
+      years of Uptime data — a reminder that this peril model covers a small slice of real data-centre
+      downtime.
 
-### 10.7 Design-wind claims by operators — treat with caution
+    Full public PDFs:
+    [2026 Annual Outage Analysis](https://datacenter.uptimeinstitute.com/rs/711-RIA-145/images/2026.AnnualOutageAnalysis.pdf) ·
+    [2023](https://uptimeinstitute.com/uptime_assets/5f40588be8d57272f91e4526dc8f821521950b7bec7148f815b6612651d5a9b3-annual-outages-analysis-2023.pdf).
+
+### 11.7 Design-wind claims by operators — treat with caution
 
 | Operator / site | Claim | Verified? |
 |---|---|---|
@@ -1118,7 +1304,7 @@ not retrievable and remains the key open question here.
 
 ---
 
-## 11. Summary of confidence
+## 12. Summary of confidence
 
 | Parameter group | Confidence | Basis |
 |---|---|---|
@@ -1130,12 +1316,30 @@ not retrievable and remains the key open question here.
 | `switch_days` | medium | Uptime measured 4-hour IT recovery constant |
 | `resupply_days` | medium | DOE Sandy terminal-outflow data and Jones Act waiver timing |
 | Tier defaults (fuel hours, capacity) | medium | Uptime Tier Standard + TIA-942-B + six SEC-filed operator specifications |
-| `year_built_modifier` | medium | Hazus configuration bundles; **damping factor uncited** |
+| `year_built_modifier` RES / COM | medium | Hazus configuration bundles; **damping factor uncited** |
+| `year_built_modifier` IND | **low** | shipped at `0.5-low-confidence`: no year-built signal exists for metal buildings; deck *quality* dominates and the era mapping is a NatCat proxy |
 | DC_envelope curve | medium | Hazus attribute bundle; corroborated by the absence of any documented DC shell failure |
-| `DC_me_yard` curve | **low** | judgement, but now reproducing six FEMA MAT observations over 65–112 kt |
+| `DC_me_yard` curve | **low** | judgement, checked against six FEMA MAT observations over 49–109 kt |
 | `contents_from_building.DC_IT` | **low** | mechanism argument only; no claims data exists |
 | `restoration.me`, `restoration.it` | **low** | lead-time data discounted by judgement; no published restoration curve |
 | `d_me_fail`, `d_it_fail`, `v_noresupply` | **low** | judgement, no external support |
 | `grid_outage.k_grid` | **low** | two points; two other events disagree by 2× in opposite directions |
 | `generator_reliability` | **low** | NRC and IEEE rates differ by 4.5×; not currently in the model |
 | `mobile_gas_turbines` | **low** | no wind rating exists in the public record for any trailer-mounted turbine |
+| **`value_split` (shell vs M&E)** | **placeholder** | no public data-centre capex split was found; the only unsourced group in the parameter set |
+
+Everything in the table above is also machine-readable: `CurveLibrary.load().provenance()` for the
+curves and modifiers, `DataCentreModel().describe()` for the downtime parameters. Both carry the
+`source` and `notes` strings the YAML holds, so a stored `LossResult` can always be traced back to
+the evidence behind it.
+
+## Related pages
+
+- [Curve library](curve-library.md) — the YAML schema, the four curve forms, the fallback chain and
+  secondary uncertainty
+- [Data-centre model](data-centre.md) — the three components, the downtime model and a worked site
+- [Data-centre portfolios](../user-guide/data-centre-portfolio.md) — building one and running it
+- [Calibration](calibration.md) — how the `UNK` fallback curve was fitted (it does *not* touch
+  these parameters)
+- [Limitations & validation](limitations.md)
+- [Notebook 06 — Curve-library playground](../notebooks/06_curve_library_playground.ipynb)

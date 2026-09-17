@@ -395,6 +395,35 @@ def test_resupply_extends_the_run_below_the_wind_threshold(library: CurveLibrary
     assert downtime.bi_days[0] == pytest.approx(3.0)
 
 
+def test_an_empty_tank_gets_no_resupply_grant(library: CurveLibrary):
+    """A diesel site with zero fuel hours is as dark as one with no plant at all.
+
+    Regression: the resupply grant used to be added to every diesel location
+    below ``v_noresupply_kt``, so a site reporting ``NatCatFuelHours = 0`` ran
+    three days on an empty tank. The grant is conditional on there being fuel to
+    resupply, so row 0 (empty diesel) must now match row 1 (no standby plant),
+    while row 2 (12 h in the tank) still gets its three extra days.
+    """
+    params = params_with(grid={"T_max": 20.0, "k": 0.06, "v50": 100.0})
+    portfolio = make_portfolio(
+        3,
+        NatCatOnsitePowerType=["diesel", "none", "diesel"],
+        NatCatOnsiteCapacityFrac=[1.0, 1.0, 1.0],
+        NatCatFuelHours=[0.0, 0.0, 12.0],
+    )
+    model = DataCentreModel(library, params=params)
+    # 55 kt is below v_noresupply_kt = 64 kt, so the grant would otherwise apply.
+    downtime = model.downtime(zero_damage(3), np.full(3, 55.0), portfolio)
+
+    assert downtime.t_fuel[0] == 0.0
+    assert downtime.bi_days[0] == pytest.approx(downtime.bi_days[1])
+    assert downtime.bi_days[0] == pytest.approx(downtime.t_grid[0])
+    # 12 h of autonomy plus the 3-day resupply grant, and the site stays up.
+    assert downtime.t_fuel[2] == pytest.approx(0.5 + model.params.onsite.resupply_days)
+    assert downtime.bi_days[2] == pytest.approx(model.params.onsite.switch_days)
+    assert downtime.bi_days[2] < downtime.bi_days[0]
+
+
 def test_gas_turbine_never_runs_dry_while_diesel_does(library: CurveLibrary):
     params = params_with(grid={"T_max": 20.0, "k": 0.06, "v50": 100.0})
     portfolio = make_portfolio(
