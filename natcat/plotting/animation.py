@@ -18,27 +18,77 @@ import pandas as pd
 from natcat.plotting.maps import (
     DAMAGE_RATIO_FLOOR,
     _category_from_kt,
+    _category_key,
+    _category_segments,
+    _draw_exposure,
+    _format_usd,
+    _kpi_card,
     _require_cartopy,
+    _slim_colorbar,
     base_map,
+    damage_ratio_ceiling,
     tiling_marker_size,
 )
 from natcat.plotting.style import (
     PALETTE,
     SAFFIR_SIMPSON_COLORS,
-    SAFFIR_SIMPSON_ORDER,
+    add_header,
     damage_colormap,
+    default_theme,
     style_context,
+    wind_colormap,
 )
 
 __all__ = ["animate_footprint"]
 
-_VALUE_CMAPS = {"damage_ratio": damage_colormap(), "loss": "magma_r", "intensity": "YlOrRd"}
 _VALUE_FLOORS = {"damage_ratio": DAMAGE_RATIO_FLOOR, "loss": 0.0, "intensity": 0.0}
 _VALUE_LABELS = {
-    "damage_ratio": "Damage ratio",
+    "damage_ratio": "Damage ratio (share of value lost)",
     "loss": "Loss (USD)",
     "intensity": "Max wind speed (kt)",
 }
+_CATEGORY_NAMES = {
+    "TD": "Tropical depression",
+    "TS": "Tropical storm",
+    "C1": "Category 1",
+    "C2": "Category 2",
+    "C3": "Category 3",
+    "C4": "Category 4",
+    "C5": "Category 5",
+}
+
+#: Band edges (kt) of the wind overlay: the 34/50/64 kt wind radii the wind field
+#: is fitted to, then the Saffir-Simpson category 2-5 thresholds.
+WIND_OVERLAY_LEVELS: tuple[float, ...] = (34.0, 50.0, 64.0, 83.0, 96.0, 113.0, 137.0)
+#: Opacity of the filled wind bands: the damage layer still reads through, the bands
+#: stay distinct from one another.
+WIND_OVERLAY_ALPHA: float = 0.5
+#: Spacing (degrees) of the regular grid the overlay is evaluated on. The overlay is
+#: drawn as one banded raster rather than filled contours, whose translucent polygons
+#: overlap by a pixel and leave a darker ring at every band edge; the grid is
+#: therefore about as fine as a rendered pixel.
+WIND_OVERLAY_RESOLUTION: float = 0.01
+
+
+def _value_colormap(value: str, theme: str):
+    """Colormap of the animated layer in the given theme."""
+    if value == "damage_ratio":
+        return damage_colormap(theme)
+    if value == "loss":
+        return "magma" if theme == "dark" else "magma_r"
+    return "YlOrRd_r" if theme == "dark" else "YlOrRd"
+
+
+def _landfall_time(track: pd.DataFrame) -> pd.Timestamp | None:
+    """Time of the first water-to-land crossing of the storm centre, if any."""
+    try:
+        from natcat.stochastic.genesis import is_land
+
+        land = is_land(track["latitude"].to_numpy(), track["longitude"].to_numpy())
+    except Exception:  # noqa: BLE001 - the land mask is an optional nicety
+        return None
+    crossing = np.flatnonzero(land[1:] & ~land[:-1])
+    return pd.Timestamp(track["time"].iloc[crossing[0] + 1]) if crossing.size else None
 
 
 def _subsample_times(times: list[pd.Timestamp], step: str) -> list[pd.Timestamp]:
@@ -64,9 +114,19 @@ def animate_footprint(
     fps: int = 2,
     path: str | Path = "footprint.gif",
     title: str | None = None,
+    subtitle: str | None = None,
     dpi: int = 110,
+    hazard=None,
+    wind_levels: tuple[float, ...] = WIND_OVERLAY_LEVELS,
+    max_value: float | None = None,
+    theme: str | None = None,
 ) -> Path:
     """Animate the growth of a hazard/loss footprint alongside the storm track.
+
+    The frame is laid out like a product view rather than a plot: a header, a
+    live card with the cumulative loss, the time and the storm's intensity, the
+    track growing in Saffir-Simpson colours behind a haloed storm marker, a
+    progress timeline with the landfall marked, and slim legends under the map.
 
     Parameters
     ----------
@@ -75,10 +135,11 @@ def animate_footprint(
         portfolio columns and ``intensity``/``damage_ratio``/``loss``
         (as produced by ``LossCalculator.compute_history``).
     track : pandas.DataFrame, optional
-        Storm track, drawn incrementally up to the current frame time, with
-        a storm marker at the current position sized by category.
+        Storm track, drawn incrementally up to the current frame time and
+        coloured by Saffir-Simpson category, with a storm marker at the current
+        position.
     portfolio : pandas.DataFrame, optional
-        Full exposure drawn once as a static light-grey background layer.
+        Full exposure drawn once as a static background layer of faint dots.
     extent : sequence of float
         Map extent ``(lon_min, lon_max, lat_min, lat_max)``.
     value : {"damage_ratio", "loss", "intensity"}, default "damage_ratio"
@@ -89,10 +150,26 @@ def animate_footprint(
         Frames per second of the saved GIF.
     path : str or pathlib.Path, default "footprint.gif"
         Output path; parent directories are created as needed.
-    title : str, optional
-        Left-aligned bold title.
+    title, subtitle : str, optional
+        Header above the map (see :func:`~natcat.plotting.style.add_header`).
     dpi : int, default 110
         Render resolution; kept modest to bound file size (~8 MB target).
+    hazard : TropicalCycloneHazard, optional
+        When given, the storm's *instantaneous* wind field at each frame time
+        (``hazard.compute_intensity_snapshots``) is drawn as a see-through
+        overlay of filled wind-speed bands that moves with the storm, on top of
+        the accumulating ``value`` layer. Any object with that method works.
+    wind_levels : tuple of float, default WIND_OVERLAY_LEVELS
+        Ascending band edges (kt) of the wind overlay. Wind below the first
+        level is not drawn; the last band is open-ended.
+    max_value : float, optional
+        Upper end of the colour scale. Defaults to the largest value in
+        ``history``, for ``"damage_ratio"`` rounded up to the next 0.1
+        (:func:`~natcat.plotting.maps.damage_ratio_ceiling`), so the spatial
+        pattern uses the whole colour range. Pass ``1.0`` for a damage scale
+        that is comparable across storms.
+    theme : {"dark", "light"}, optional
+        Map theme; :data:`~natcat.plotting.style.MAP_THEME` (dark) by default.
 
     Returns
     -------
@@ -102,130 +179,228 @@ def animate_footprint(
     Examples
     --------
     >>> animate_footprint(history, track=track, extent=(-90, -78, 24, 34))  # doctest: +SKIP
+    >>> animate_footprint(history, track=track, hazard=hazard, extent=extent)  # doctest: +SKIP
     """
     ccrs, _ = _require_cartopy()
     from matplotlib.animation import FuncAnimation, PillowWriter
+    from matplotlib.collections import LineCollection
 
-    if value not in _VALUE_CMAPS:
-        raise ValueError(f"value must be one of {sorted(_VALUE_CMAPS)}, got {value!r}")
+    if value not in _VALUE_LABELS:
+        raise ValueError(f"value must be one of {sorted(_VALUE_LABELS)}, got {value!r}")
+    wind_levels = tuple(float(level) for level in wind_levels)
+    if hazard is not None and (len(wind_levels) < 2 or np.any(np.diff(wind_levels) <= 0)):
+        raise ValueError("wind_levels must hold at least two strictly ascending values")
+    theme = theme or default_theme("map")
+    dark = theme == "dark"
 
-    with style_context():
+    with style_context(theme):
         import matplotlib.pyplot as plt
 
         history = history.copy()
         history["time"] = pd.to_datetime(history["time"])
-        times = _subsample_times(sorted(history["time"].unique()), step)
+        times = [pd.Timestamp(t) for t in _subsample_times(sorted(history["time"].unique()), step)]
+        has_intensity = False
         if track is not None:
             track = track.copy()
             track["time"] = pd.to_datetime(track["time"])
+            has_intensity = "max_wind_speed_kt" in track.columns
 
-        fig, ax = base_map(extent, figsize=(8.0, 7.0), states=True)
-        fig.subplots_adjust(left=0.07, right=0.97, top=0.92, bottom=0.17)
+        fig, ax = base_map(extent, figsize=(8.4, 7.6), states=True, theme=theme)
+        fig.subplots_adjust(left=0.07, right=0.97, top=0.885, bottom=0.15)
 
         if portfolio is not None and len(portfolio):
-            tiv = portfolio["tiv"].clip(lower=1.0)
-            log_tiv = np.log10(tiv)
-            lo, hi = log_tiv.min(), log_tiv.max()
-            sizes = (
-                np.full(len(portfolio), 3.0)
-                if hi <= lo
-                else np.interp(log_tiv, (lo, hi), (1.0, 10.0))
-            )
-            ax.scatter(
-                portfolio["longitude"],
-                portfolio["latitude"],
-                s=sizes,
-                color=PALETTE["muted"],
-                alpha=0.3,
-                linewidth=0,
-                transform=ccrs.PlateCarree(),
-                zorder=2,
-            )
+            _draw_exposure(ax, portfolio, ccrs, zorder=2)
 
-        vmax = (
-            1.0 if value == "damage_ratio" else float(np.nanmax(history[value].to_numpy()) or 1.0)
-        )
+        if max_value is not None:
+            vmax = float(max_value)
+        elif value == "damage_ratio":
+            vmax = damage_ratio_ceiling(history[value])
+        else:
+            vmax = float(np.nanmax(history[value].to_numpy()) or 1.0)
+        cmap = _value_colormap(value, theme)
         locations = history[["longitude", "latitude"]].drop_duplicates()
         marker_size = tiling_marker_size(ax, locations["longitude"], locations["latitude"])
         damage_scatter = ax.scatter(
             [],
             [],
             s=marker_size,
-            cmap=_VALUE_CMAPS[value],
+            marker="s",
+            cmap=cmap,
             vmin=0.0,
             vmax=vmax,
             linewidth=0,
-            alpha=0.9,
+            alpha=0.95,
             transform=ccrs.PlateCarree(),
             zorder=4,
         )
         # An empty scatter ignores the cmap keyword (no colour data yet), so pin it here.
-        damage_scatter.set_cmap(_VALUE_CMAPS[value])
+        damage_scatter.set_cmap(cmap)
         damage_scatter.set_clim(0.0, vmax)
-        (track_line,) = ax.plot(
-            [], [], color=PALETTE["ink"], linewidth=1.3, transform=ccrs.PlateCarree(), zorder=5
+
+        # -- storm track: a soft halo under a line coloured by category, grown frame by frame
+        (track_halo,) = ax.plot(
+            [],
+            [],
+            color="#FFFFFF" if dark else PALETTE["surface"],
+            linewidth=4.2 if dark else 3.6,
+            alpha=0.16 if dark else 0.9,
+            solid_capstyle="round",
+            transform=ccrs.PlateCarree(),
+            zorder=5,
         )
+        track_line = LineCollection(
+            [], linewidths=2.0, capstyle="round", transform=ccrs.PlateCarree(), zorder=5.1
+        )
+        ax.add_collection(track_line)
+        segments = colors = None
+        if track is not None and len(track) > 1:
+            if has_intensity:
+                segments, colors = _category_segments(track)
+            else:
+                points = track[["longitude", "latitude"]].to_numpy(dtype=float)
+                segments = np.stack([points[:-1], points[1:]], axis=1)
+                colors = [PALETTE["track"]] * len(segments)
+        track_times = track["time"].to_numpy() if track is not None else None
+
+        marker_kw = {"transform": ccrs.PlateCarree(), "linewidth": 0}
+        storm_halo = ax.scatter([], [], s=520, color="#FFFFFF", alpha=0.14, zorder=6, **marker_kw)
         storm_marker = ax.scatter(
             [],
             [],
-            s=60,
+            s=64,
             color=PALETTE["red"],
-            edgecolor="white",
-            linewidth=0.8,
-            zorder=6,
+            edgecolor="#FFFFFF" if dark else PALETTE["ink"],
+            linewidths=1.3,
+            zorder=6.1,
             transform=ccrs.PlateCarree(),
         )
-        info_box = ax.text(
-            0.02,
-            0.98,
-            "",
-            transform=ax.transAxes,
-            fontsize=8.5,
-            va="top",
-            ha="left",
-            bbox={
-                "boxstyle": "round,pad=0.3",
-                "fc": "white",
-                "ec": PALETTE["coast"],
-                "lw": 0.5,
-                "alpha": 0.9,
-            },
-            zorder=10,
+
+        # -- live card
+        rows = [("Cumulative modelled loss", "$0.00M"), ("Time (UTC)", "")]
+        if has_intensity:
+            rows.append(("Storm intensity", ""))
+        avoid = [history.loc[history[value] > _VALUE_FLOORS[value], ["longitude", "latitude"]]]
+        if track is not None:
+            avoid.append(track[["longitude", "latitude"]])
+        card = _kpi_card(
+            ax,
+            rows,
+            loc="best",
+            width=0.36,
+            avoid=pd.concat(avoid).to_numpy(dtype=float),
         )
+        has_loss = "loss" in history.columns
+        if not has_loss:
+            card[0].set_text("n/a")
 
-        cax = ax.inset_axes([0.12, -0.13, 0.76, 0.03])
-        cbar = fig.colorbar(damage_scatter, cax=cax, orientation="horizontal")
-        cbar.set_label(_VALUE_LABELS[value], fontsize=9)
-        cbar.ax.tick_params(labelsize=8)
+        # -- legends under the map
+        saturates = value == "damage_ratio" and vmax < 1.0
+        wide = hazard is None
+        _slim_colorbar(
+            fig,
+            ax,
+            damage_scatter,
+            _VALUE_LABELS[value],
+            rect=(0.0, -0.125, 0.46 if wide else 0.29, 0.018),
+            extend="max" if saturates else "neither",
+        )
+        if has_intensity:
+            _category_key(ax)
 
-        category_handles = [
-            plt.Line2D(
-                [0],
-                [0],
-                marker="o",
-                linestyle="none",
-                markerfacecolor=SAFFIR_SIMPSON_COLORS[c],
-                markeredgecolor="none",
-                markersize=6,
-                label=c,
+        wind_image = None
+        if hazard is not None:
+            from matplotlib.cm import ScalarMappable
+            from matplotlib.colors import BoundaryNorm
+
+            lon_min, lon_max, lat_min, lat_max = extent
+            spacing = WIND_OVERLAY_RESOLUTION
+            grid_lon = np.arange(lon_min, lon_max + spacing, spacing)
+            grid_lat = np.arange(lat_min, lat_max + spacing, spacing)
+            mesh_lon, mesh_lat = np.meshgrid(grid_lon, grid_lat)
+            grid_coords = np.c_[mesh_lat.ravel(), mesh_lon.ravel()]
+
+            # The last band is open-ended; give it an upper edge no wind speed reaches.
+            band_edges = [*wind_levels, 1.0e4]
+            wind_cmap = wind_colormap(len(wind_levels), theme)
+            wind_norm = BoundaryNorm(band_edges, wind_cmap.N)
+
+            half = 0.5 * spacing
+            wind_image = ax.imshow(
+                np.zeros((*mesh_lon.shape, 4)),
+                extent=(
+                    grid_lon[0] - half,
+                    grid_lon[-1] + half,
+                    grid_lat[0] - half,
+                    grid_lat[-1] + half,
+                ),
+                origin="lower",
+                interpolation="nearest",
+                transform=ccrs.PlateCarree(),
+                zorder=4.5,
             )
-            for c in SAFFIR_SIMPSON_ORDER
-        ]
-        ax.legend(
-            handles=category_handles,
-            loc="lower right",
-            ncol=1,
-            fontsize=7,
-            handlelength=0.8,
-            frameon=True,
-            framealpha=0.9,
-            edgecolor="none",
-            title="Category",
-            title_fontsize=7,
+            ax.set_extent(extent, crs=ccrs.PlateCarree())
+
+            wind_cbar = _slim_colorbar(
+                fig,
+                ax,
+                ScalarMappable(norm=wind_norm, cmap=wind_cmap),
+                "Wind speed now (kt)",
+                rect=(0.345, -0.125, 0.29, 0.018),
+                extend="max",
+                spacing="uniform",
+                ticks=list(wind_levels),
+            )
+            wind_cbar.solids.set_alpha(min(1.0, WIND_OVERLAY_ALPHA + 0.35))
+            wind_cbar.ax.set_xticklabels([f"{level:g}" for level in wind_levels])
+
+        # -- progress timeline along the bottom edge of the map, landfall marked
+        ax.plot(
+            [0, 1],
+            [0, 0],
+            transform=ax.transAxes,
+            color=PALETTE["grid"],
+            lw=5,
+            zorder=15,
+            solid_capstyle="butt",
+            clip_on=False,
         )
+        (progress,) = ax.plot(
+            [0, 0],
+            [0, 0],
+            transform=ax.transAxes,
+            color=PALETTE["accent"],
+            lw=5,
+            zorder=16,
+            solid_capstyle="butt",
+            clip_on=False,
+        )
+        span = max((times[-1] - times[0]) / pd.Timedelta("1s"), 1.0)
+        landfall = _landfall_time(track) if track is not None else None
+        if landfall is not None and times[0] < landfall < times[-1]:
+            where = ((landfall - times[0]) / pd.Timedelta("1s")) / span
+            ax.plot(
+                [where, where],
+                [0.0, 0.016],
+                transform=ax.transAxes,
+                color=PALETTE["ink"],
+                lw=1.2,
+                zorder=17,
+                clip_on=False,
+            )
+            ax.text(
+                where,
+                0.022,
+                "Landfall",
+                transform=ax.transAxes,
+                fontsize=7.5,
+                color=PALETTE["ink"],
+                ha="center",
+                va="bottom",
+                zorder=17,
+            )
 
         if title:
-            ax.set_title(title, loc="left", fontweight="bold")
+            add_header(ax, title, subtitle)
 
         def _update(frame_index: int):
             current_time = times[frame_index]
@@ -236,30 +411,88 @@ def animate_footprint(
                 damage_scatter.set_offsets(np.c_[damaged["longitude"], damaged["latitude"]])
                 damage_scatter.set_array(damaged[value].to_numpy())
 
-            total_loss = np.nan
-            if "loss" in snapshot.columns:
-                total_loss = snapshot.groupby(["latitude", "longitude"])["loss"].max().sum()
+            if has_loss:
+                total = snapshot.groupby(["latitude", "longitude"])["loss"].max().sum()
+                card[0].set_text(_format_usd(float(total)) if total >= 1e3 else "$0")
+            card[1].set_text(f"{pd.Timestamp(current_time):%d %b %Y · %H:%M}")
 
-            if track is not None:
-                track_now = track[track["time"] <= current_time]
-                if len(track_now):
-                    track_line.set_data(track_now["longitude"], track_now["latitude"])
-                    last = track_now.iloc[-1]
-                    category = _category_from_kt([last["max_wind_speed_kt"]])[0]
-                    storm_marker.set_offsets([[last["longitude"], last["latitude"]]])
-                    storm_marker.set_color(SAFFIR_SIMPSON_COLORS[category])
-                    storm_marker.set_sizes([40 + 15 * SAFFIR_SIMPSON_ORDER.index(category)])
+            if track is not None and segments is not None:
+                n_fixes = int(np.searchsorted(track_times, np.datetime64(current_time), "right"))
+                if n_fixes >= 1:
+                    last = track.iloc[n_fixes - 1]
+                    shown = max(n_fixes - 1, 0)
+                    track_line.set_segments(segments[:shown])
+                    track_line.set_color(colors[:shown])
+                    track_halo.set_data(
+                        track["longitude"].to_numpy()[:n_fixes],
+                        track["latitude"].to_numpy()[:n_fixes],
+                    )
+                    position = [[last["longitude"], last["latitude"]]]
+                    storm_halo.set_offsets(position)
+                    storm_marker.set_offsets(position)
+                    if has_intensity:
+                        category = _category_from_kt([last["max_wind_speed_kt"]])[0]
+                        storm_marker.set_facecolor(SAFFIR_SIMPSON_COLORS[category])
+                        card[2].set_text(
+                            f"{_CATEGORY_NAMES[category]} · {last['max_wind_speed_kt']:.0f} kt"
+                        )
 
-            label = f"{current_time:%Y-%m-%d %HZ}"
-            if np.isfinite(total_loss):
-                label += f"\nCumulative loss: ${total_loss / 1e9:.2f}B"
-            info_box.set_text(label)
-            return damage_scatter, track_line, storm_marker, info_box
+            if wind_image is not None:
+                # One snapshot per frame: the fine grid is too large to hold for all frames.
+                winds = hazard.compute_intensity_snapshots(grid_coords, [current_time])
+                winds = winds.reshape(mesh_lon.shape)
+                rgba = wind_cmap(wind_norm(winds))
+                rgba[..., 3] = np.where(winds >= wind_levels[0], WIND_OVERLAY_ALPHA, 0.0)
+                wind_image.set_data(rgba)
+
+            elapsed = ((pd.Timestamp(current_time) - times[0]) / pd.Timedelta("1s")) / span
+            progress.set_data([0.0, float(elapsed)], [0.0, 0.0])
+            return damage_scatter, track_line, storm_marker
+
+        class _SharedPaletteWriter(PillowWriter):
+            """GIF writer that quantises every frame to one palette, without dithering.
+
+            Pillow otherwise picks an adaptive palette per frame, which bands the
+            colour bars and shifts the legend colours from frame to frame.
+            """
+
+            def finish(self):
+                from PIL import Image
+
+                frames = [frame.convert("RGB") for frame in self._frames]
+                # Palette from frames spread over the whole animation, so the blends of
+                # wind overlay and damage at landfall are represented as well.
+                picks = sorted({*np.linspace(0, len(frames) - 1, 12).astype(int).tolist()})
+                width, height = frames[0].size
+                sample = Image.new("RGB", (width * len(picks), height))
+                for slot, index in enumerate(picks):
+                    sample.paste(frames[index], (slot * width, 0))
+                # Octree keeps small but distinct colour patches (legend, colour bars)
+                # that median cut spends on the large grey and blue map areas.
+                palette = sample.quantize(
+                    colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE
+                )
+                indexed = [
+                    frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames
+                ]
+                indexed[0].save(
+                    self.outfile,
+                    save_all=True,
+                    append_images=indexed[1:],
+                    duration=int(1000 / self.fps),
+                    loop=0,
+                    optimize=False,
+                )
 
         anim = FuncAnimation(fig, _update, frames=len(times), blit=False)
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        anim.save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
+        anim.save(
+            out_path,
+            writer=_SharedPaletteWriter(fps=fps),
+            dpi=dpi,
+            savefig_kwargs={"facecolor": fig.get_facecolor()},
+        )
         plt.close(fig)
 
     return out_path

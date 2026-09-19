@@ -10,8 +10,9 @@ exceedance-probability curves and average annual loss (AAL).
 
 **Hazard**
 
-Vectorised parametric wind field (Rankine vortex + motion asymmetry) computes maximum sustained
-wind speed at any set of coordinates from a processed storm track.
+Vectorised parametric wind field (modified Rankine vortex + motion asymmetry, fitted to observed
+NHC wind radii) computes maximum sustained wind speed at any set of coordinates from a processed
+storm track.
 
 </div>
 
@@ -64,7 +65,7 @@ financial metrics; the stochastic path calibrates on historical tracks to genera
 ```python
 from natcat.tracks import load_best_track
 from natcat.hazards import TropicalCycloneHazard
-from natcat.vulnerability import WindVulnerability
+from natcat.vulnerability import EmanuelVulnerability
 from natcat.exposure import synthetic_portfolio
 from natcat.loss import LossCalculator
 from natcat import plotting
@@ -73,8 +74,7 @@ from natcat import plotting
 track = load_best_track(2018, "al", "14")
 
 hazard = TropicalCycloneHazard(track)
-vulnerability = WindVulnerability("Masonry")
-# Or use the observed-loss-calibrated model: ValueDependentVulnerability.calibrated()
+vulnerability = EmanuelVulnerability.calibrated()   # the calibrated aggregate damage curve
 portfolio = synthetic_portfolio(n=500, bounds=(28.0, 31.5, -87.5, -83.5), seed=42)
 
 result = LossCalculator(hazard, vulnerability).compute(portfolio)
@@ -96,6 +96,10 @@ plotting.plot_footprint(
   references and a candid limitations page.
 - **[Data centres](methodology/data-centre.md)** &#8212; the three-component model, the downtime
   formulas and the [research](methodology/data-centre-assumptions.md) behind every parameter.
+- **[Land surface](methodology/land-surface.md)** &#8212; the opt-in conversion of the over-water
+  wind to an over-land sustained wind or 3-second gust, from land cover and wind direction, with its
+  *level* validated against 3,570 station observations and its spatial pattern honestly marked as
+  not yet validated.
 - **[Examples](notebooks/01_single_event_loss.ipynb)** &#8212; runnable end-to-end notebooks.
 - **[API reference](api/data.md)** &#8212; full signatures for every public class and function.
 

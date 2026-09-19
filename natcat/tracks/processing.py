@@ -49,6 +49,13 @@ INTERPOLATED_COLUMNS: tuple[str, ...] = (
     "min_pressure_mb",
 )
 
+#: Interpolation methods of :func:`interpolate_track`.
+INTERPOLATION_METHODS: tuple[str, ...] = ("linear", "cubic", "spline")
+
+#: Columns that ``method="spline"`` runs a smooth (C2) cubic spline through. Every
+#: other numeric column gets a shape-preserving interpolant instead.
+_POSITION_COLUMNS: tuple[str, ...] = ("latitude", "longitude")
+
 #: (Vmax upper bound in kt, heuristic RMW in nm) pairs, ascending in Vmax.
 _RMW_HEURISTIC: tuple[tuple[float, float], ...] = (
     (35.0, 80.0),
@@ -84,10 +91,28 @@ def interpolate_track(
 ) -> pd.DataFrame:
     """Resample a track onto a regular time grid.
 
-    Numeric columns are interpolated with :func:`scipy.interpolate.interp1d` on
-    the integer nanosecond representation of ``time``; non-numeric columns
+    Numeric columns are interpolated in time; non-numeric columns
     (``storm_type``, ``storm_id``, ...) are carried forward from the most recent
     original fix.
+
+    Best tracks are six-hourly, so the choice of interpolant decides what the
+    storm does between fixes:
+
+    ``'linear'``
+        Straight segments between fixes. The path has a kink, and the heading and
+        translation speed a jump, at every fix.
+    ``'spline'``
+        A smooth curve through the fixes. Latitude and longitude follow a natural
+        cubic spline (continuous heading and curvature), with longitude unwrapped
+        so a track may cross the antimeridian. Every other numeric column
+        (maximum wind, radius of maximum wind, pressure, ...) follows a monotone
+        PCHIP interpolant (Fritsch & Carlson 1980), which is smooth but never
+        overshoots the observed values, so the interpolated peak wind cannot
+        exceed the best-track peak and a radius cannot turn negative.
+    ``'cubic'``
+        A not-a-knot cubic spline through *every* numeric column. Kept for
+        backward compatibility; it overshoots rapidly changing intensities, so
+        prefer ``'spline'``.
 
     Parameters
     ----------
@@ -96,9 +121,10 @@ def interpolate_track(
         and ``longitude``. Never mutated.
     freq : str, default DEFAULT_TRACK_FREQ ('5min')
         Pandas frequency string for the output grid, e.g. ``'30min'``.
-    method : {'linear', 'cubic'}, default 'linear'
-        Interpolation kind. ``'cubic'`` silently degrades to ``'linear'`` when
-        fewer than four fixes are available.
+    method : {'linear', 'spline', 'cubic'}, default 'linear'
+        Interpolation kind, see above. ``'spline'`` and ``'cubic'`` degrade to
+        ``'linear'`` (with a logged warning) when fewer than four fixes are
+        available.
 
     Returns
     -------
@@ -126,12 +152,14 @@ def interpolate_track(
     >>> len(interpolate_track(df, freq="12h"))
     3
     """
-    from scipy.interpolate import interp1d
+    from scipy.interpolate import CubicSpline, PchipInterpolator, interp1d
 
     if "time" not in df.columns:
         raise KeyError("interpolate_track requires a 'time' column")
-    if method not in ("linear", "cubic"):
-        raise ValueError(f"Unknown interpolation method {method!r}; use 'linear' or 'cubic'")
+    if method not in INTERPOLATION_METHODS:
+        raise ValueError(
+            f"Unknown interpolation method {method!r}; use one of {INTERPOLATION_METHODS}"
+        )
 
     out = df.copy()
     out["time"] = pd.to_datetime(out["time"])
@@ -148,8 +176,8 @@ def interpolate_track(
         return out.reset_index(drop=True)
 
     kind = method
-    if kind == "cubic" and len(out) < 4:
-        logger.warning("Cubic interpolation needs >= 4 fixes; falling back to linear.")
+    if kind in ("cubic", "spline") and len(out) < 4:
+        logger.warning("%s interpolation needs >= 4 fixes; falling back to linear.", kind)
         kind = "linear"
 
     x_old = out["time"].to_numpy(dtype="datetime64[ns]").astype(np.int64)
@@ -163,6 +191,11 @@ def interpolate_track(
         series = out[column]
         if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
             values = series.to_numpy(dtype=np.float64)
+            if kind == "spline":
+                data[column] = _spline_column(
+                    column, x_old, values, x_new, CubicSpline, PchipInterpolator
+                )
+                continue
             interpolator = interp1d(
                 x_old, values, kind=kind, fill_value="extrapolate", bounds_error=False
             )
@@ -179,6 +212,32 @@ def interpolate_track(
             result[column] = out[column].to_numpy()[idx]
 
     return result[["time", *[c for c in out.columns if c != "time"]]].reset_index(drop=True)
+
+
+def _spline_column(column, x_old, values, x_new, cubic_spline, pchip) -> np.ndarray:
+    """Interpolate one numeric column for ``method="spline"``.
+
+    Positions get a natural cubic spline, everything else a monotone PCHIP
+    interpolant. Knots with missing values are skipped; a column with fewer
+    than two finite knots comes back as NaN.
+    """
+    # Hours since the first fix: nanosecond integers are badly conditioned for a spline.
+    t_old = (x_old - x_old[0]) / 3.6e12
+    t_new = (x_new - x_old[0]) / 3.6e12
+    finite = np.isfinite(values)
+    if finite.sum() < 2:
+        return np.full(t_new.shape, np.nan)
+    t_knots, knots = t_old[finite], values[finite]
+
+    if column == "longitude":
+        unwrapped = np.degrees(np.unwrap(np.radians(knots)))
+        smooth = cubic_spline(t_knots, unwrapped, bc_type="natural")(t_new)
+        if np.allclose(unwrapped, knots):
+            return smooth  # no antimeridian crossing: keep the input convention untouched
+        return (smooth + 180.0) % 360.0 - 180.0
+    if column in _POSITION_COLUMNS:
+        return cubic_spline(t_knots, knots, bc_type="natural")(t_new)
+    return pchip(t_knots, knots, extrapolate=False)(t_new)
 
 
 def add_translation_velocity(df: pd.DataFrame) -> pd.DataFrame:
@@ -363,10 +422,12 @@ def truncate_after_hurricane(df: pd.DataFrame) -> pd.DataFrame:
 
     Once a landfalling storm has decayed below hurricane strength, best tracks
     describe a broad, weak circulation (radius of maximum wind of 100 nm and
-    more) that a Rankine vortex cannot represent: it spreads near-threshold
-    winds, and therefore trace damage, over a wide area far from the track.
-    This filter stops the track at the last fix classified as a hurricane so
-    that only the tropical-cyclone phase enters the hazard model. Fixes
+    more). Paired with a damage function that starts at tropical-storm force,
+    a Rankine vortex turns that into trace damage over a wide area far from
+    the track. This filter stops the track at the last fix classified as a
+    hurricane. It is an opt-in since natcat 0.2: with a 50 kt damage threshold
+    the weak phase produces no spurious damage, and cutting it removes real
+    wind loss. Fixes
     *before* the storm reaches hurricane strength are kept, as are weaker
     fixes between two hurricane phases (re-intensification).
 
@@ -414,7 +475,7 @@ def prepare_track(
     *,
     freq: str = DEFAULT_TRACK_FREQ,
     method: str = "linear",
-    truncate_after_hurricane: bool = True,
+    truncate_after_hurricane: bool = False,
     rmw_method: str = "willoughby",
 ) -> pd.DataFrame:
     """Turn a raw best track into a processed track.
@@ -433,12 +494,16 @@ def prepare_track(
         time the storm needs to travel one radius of maximum wind produces a
         "string of pearls" footprint and under-estimates loss (see
         :data:`DEFAULT_TRACK_FREQ`).
-    method : {'linear', 'cubic'}, default 'linear'
-        Interpolation kind.
-    truncate_after_hurricane : bool, default True
+    method : {'linear', 'spline', 'cubic'}, default 'linear'
+        Interpolation kind, see :func:`interpolate_track`. ``'spline'`` gives a
+        smooth path with a continuously turning heading.
+    truncate_after_hurricane : bool, default False
         Drop every fix after the last hurricane-strength fix (see
-        :func:`truncate_after_hurricane`), so the decaying post-landfall phase
-        with its very large radius of maximum wind does not enter the hazard.
+        :func:`truncate_after_hurricane`). Off by default since natcat 0.2:
+        the decaying phase still carries winds above the damage threshold
+        (Isaias 2020 did most of its damage as a tropical storm), and a damage
+        function with a 50 kt threshold no longer turns its broad, weak wind
+        field into trace damage.
     rmw_method : {"willoughby", "step"}, default "willoughby"
         Relation used by :func:`fill_missing_rmw` for fixes without an
         observed radius of maximum wind.

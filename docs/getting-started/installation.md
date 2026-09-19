@@ -27,17 +27,20 @@ without reinstalling.
 
 The core install is enough for track processing, hazard, vulnerability, loss and financial
 calculations on a synthetic portfolio &#8212; including the stochastic genesis model's land/sea
-rejection, which uses the core `global-land-mask` and `scikit-learn` dependencies. Two families
-of functionality need optional extras:
+rejection, which uses the core `global-land-mask` and `scikit-learn` dependencies. A few
+families of functionality need optional extras:
 
 | Extra    | Installs                                   | Needed for |
 |----------|---------------------------------------------|------------|
 | `geo`    | `cartopy`, `climada`                        | Real exposure via LitPop (`natcat.exposure.litpop`), basemap plotting (`natcat.plotting.maps`) |
+| `land`   | `rasterio`                                  | Reading ESA WorldCover land cover for the opt-in [land surface](../methodology/land-surface.md) (`natcat.hazards.roughness`) |
+| `elt`    | `pyarrow`                                   | Streaming event loss tables (`natcat.loss.sink`) |
 | `docs`   | `mkdocs-material`, `mkdocstrings[python]`, `mkdocs-jupyter` | Building this documentation site |
 | `dev`    | `pytest`, `ruff`                            | Running the test suite and linting |
 
 ```bash
 pip install -e ".[geo]"
+pip install -e ".[land]"
 pip install -e ".[docs]"
 pip install -e ".[dev]"
 ```
@@ -48,7 +51,9 @@ pip install -e ".[dev]"
     functions that need them &#8212; `natcat.exposure.litpop.load_litpop_exposure`,
     `natcat.plotting.maps`, and the land-mask/KNN checks in `natcat.stochastic.genesis`. If you
     only work with
-    synthetic portfolios and best-track data, you can skip the `geo` extra entirely.
+    synthetic portfolios and best-track data, you can skip the `geo` extra entirely. The same holds
+    for `rasterio`: it is imported inside `natcat.hazards.roughness.load_roughness` only, so a
+    coefficient grid someone else built loads and runs without the `land` extra.
 
 ## Verify the install
 

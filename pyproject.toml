@@ -32,6 +32,7 @@ dependencies = [
 
 [project.optional-dependencies]
 geo = ["cartopy", "climada"]
+land = ["rasterio"]
 elt = ["pyarrow"]
 dev = ["pytest", "ruff"]
 docs = ["mkdocs-material", "mkdocstrings[python]", "mkdocs-jupyter"]
@@ -41,7 +42,13 @@ notebooks = ["jupyterlab", "ipywidgets"]
 include = ["natcat*"]
 
 [tool.setuptools.package-data]
-natcat = ["calibration/data/*.csv", "exposure/data/*.yaml", "vulnerability/library/*.yaml"]
+natcat = [
+    "calibration/data/*.csv",
+    "exposure/data/*.yaml",
+    "vulnerability/library/*.yaml",
+    "plotting/fonts/*.ttf",
+    "plotting/fonts/*.txt",
+]
 
 [tool.ruff]
 line-length = 100

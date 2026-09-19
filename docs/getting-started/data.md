@@ -88,3 +88,18 @@ Requires the `geo` extra (`pip install -e ".[geo]"`).
     `natcat.exposure.synthetic_portfolio` generates a random portfolio inside a bounding box with
     no external dependencies &#8212; the fastest way to get a runnable example, and what the
     quickstart and most of the user guide use.
+
+## Land cover and station winds (opt-in land surface)
+
+The [land surface](../methodology/land-surface.md) uses two more open datasets, both downloaded on
+demand and cached under the data directory. Neither is needed unless you opt in.
+
+| Dataset | Source | Cache | Licence / attribution |
+|---|---|---|---|
+| ESA WorldCover 10 m v200 (2021) land cover | public AWS bucket, read as cloud-optimised GeoTIFF windows (`natcat.hazards.roughness.load_roughness`; needs the `land` extra) | `<data dir>/raw/worldcover/` | CC-BY 4.0: "&copy; ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium" |
+| ASOS/AWOS station winds (METAR/SPECI) | Iowa Environmental Mesonet, Iowa State University (`natcat.calibration.load_station_peaks`) | `<data dir>/raw/station_winds/` | Open; credit the IEM ASOS archive |
+
+The derived per-sector coefficient grids that `scripts/build_site_coefficients.py` writes live in
+`<data dir>/processed/site_coefficients/`. Building them for the whole US Gulf and East coast is
+about 500 MB of WorldCover reads once and 8&#8211;12 minutes; a repeat run touches no network, and
+loading an existing `.npz` needs neither the network nor `rasterio`.

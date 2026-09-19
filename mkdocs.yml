@@ -90,6 +90,7 @@ nav:
       - Configuration: user-guide/configuration.md
   - Methodology:
       - Wind field: methodology/wind-field.md
+      - Land surface: methodology/land-surface.md
       - Vulnerability: methodology/vulnerability.md
       - Curve library: methodology/curve-library.md
       - Data-centre model: methodology/data-centre.md

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -15,6 +17,7 @@ from natcat.calibration import (
     save_cases,
     storm_region,
 )
+from natcat.hazards import TropicalCycloneHazard
 from natcat.loss import LossCalculator
 from natcat.vulnerability import ValueDependentVulnerability, WindVulnerability
 
@@ -277,6 +280,77 @@ def test_inputs_round_trip_and_build_cases_reuse(tmp_path, tiny_processed):
     cases = build_cases(pd.DataFrame(), inputs=loaded)
     assert cases[0].storm_id == "S0" and cases[0].n_locations == 50
     assert cases[0].observed_loss == 5.0
+
+
+def test_cached_cases_builds_once_and_refreshes_the_observed_loss(tmp_path, tiny_processed):
+    from natcat.calibration import CaseInput, cached_cases
+    from natcat.exposure import synthetic_portfolio
+
+    portfolio = synthetic_portfolio(40, bounds=(25.0, 28.0, -80.6, -79.4), seed=1)
+    inputs = [CaseInput("S0", "s0", 5.0, tiny_processed, portfolio, (25, 28, -81, -79))]
+    path = tmp_path / "cases.pkl"
+    built = cached_cases(inputs, path=path)
+    assert path.exists() and built[0].n_locations == 40
+
+    calls = []
+
+    def _fail(track):
+        calls.append(track)
+        raise AssertionError("cached_cases must not rebuild when the cache exists")
+
+    inputs[0].observed_loss = 9.0  # the loss table may change without invalidating footprints
+    inputs[0].meta["damage_driver"] = "wind"
+    reused = cached_cases(inputs, _fail, path=path)
+    assert not calls
+    assert reused[0].observed_loss == 9.0
+    assert reused[0].meta["damage_driver"] == "wind"
+    np.testing.assert_array_equal(reused[0].intensity, built[0].intensity)
+
+    with pytest.raises(AssertionError):
+        cached_cases(inputs, _fail, path=path, refresh=True)
+
+
+def test_cached_cases_rebuilds_when_the_fingerprint_changes(tmp_path, tiny_processed):
+    """A coefficient grid rebuilt under the same name must invalidate the cache."""
+    from natcat.calibration import CaseInput, cached_cases
+    from natcat.exposure import synthetic_portfolio
+
+    portfolio = synthetic_portfolio(40, bounds=(25.0, 28.0, -80.6, -79.4), seed=1)
+    inputs = [CaseInput("S0", "s0", 5.0, tiny_processed, portfolio, (25, 28, -81, -79))]
+    path = tmp_path / "cases.pkl"
+    sidecar = tmp_path / "cases.pkl.fingerprint.json"
+
+    cached_cases(inputs, path=path, fingerprint="grid-v1")
+    assert json.loads(sidecar.read_text())["fingerprint"] == "grid-v1"
+
+    calls = []
+
+    def _count(track):
+        calls.append(track)
+        return TropicalCycloneHazard(track)
+
+    cached_cases(inputs, _count, path=path, fingerprint="grid-v1")
+    assert not calls  # same fingerprint: reused
+
+    cached_cases(inputs, _count, path=path, fingerprint="grid-v2")
+    assert len(calls) == 1  # contents changed: rebuilt
+    assert json.loads(sidecar.read_text())["fingerprint"] == "grid-v2"
+
+    sidecar.unlink()
+    cached_cases(inputs, _count, path=path, fingerprint="grid-v2")
+    assert len(calls) == 2  # unrecorded provenance is not trusted either
+
+
+def test_file_fingerprint_follows_the_contents(tmp_path):
+    from natcat.calibration import file_fingerprint
+
+    first = tmp_path / "a.npz"
+    first.write_bytes(b"one")
+    same = tmp_path / "b.npz"
+    same.write_bytes(b"one")
+    assert file_fingerprint(first) == file_fingerprint(same)
+    first.write_bytes(b"two")
+    assert file_fingerprint(first) != file_fingerprint(same)
 
 
 def test_implied_decay_exponents_from_bdeck(tmp_path):

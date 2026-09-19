@@ -1335,7 +1335,7 @@ the evidence behind it.
 
 ## Related pages
 
-- [Curve library](curve-library.md) — the YAML schema, the four curve forms, the fallback chain and
+- [Curve library](curve-library.md) — the YAML schema, the curve forms, the fallback chain and
   secondary uncertainty
 - [Data-centre model](data-centre.md) — the three components, the downtime model and a worked site
 - [Data-centre portfolios](../user-guide/data-centre-portfolio.md) — building one and running it

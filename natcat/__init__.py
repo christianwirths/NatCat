@@ -25,13 +25,14 @@ from .exposure import (
     synthetic_portfolio,
 )
 from .financial import EPCurve, ExceedanceProbability
-from .hazards import TropicalCycloneHazard
+from .hazards import SiteCoefficients, TropicalCycloneHazard
 from .loss import LossCalculator, LossEngine, LossResult, LossSimulator, SimulationResults
 from .stochastic import SyntheticTCCatalog
 from .tracks import load_best_track
 from .vulnerability import (
     CurveLibrary,
     DataCentreModel,
+    EmanuelVulnerability,
     LibraryVulnerability,
     UncertaintyConfig,
     ValueDependentVulnerability,
@@ -45,6 +46,7 @@ __all__ = [
     "CurveLibrary",
     "DataCentreModel",
     "EPCurve",
+    "EmanuelVulnerability",
     "ExceedanceProbability",
     "LibraryVulnerability",
     "Portfolio",
@@ -54,6 +56,7 @@ __all__ = [
     "LossResult",
     "LossSimulator",
     "SimulationResults",
+    "SiteCoefficients",
     "SyntheticTCCatalog",
     "TropicalCycloneHazard",
     "WindVulnerability",

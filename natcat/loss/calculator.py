@@ -13,7 +13,7 @@ from ..hazards.base import HazardModel
 from ..vulnerability.base import VulnerabilityModel
 from ..vulnerability.curve_library import LibraryVulnerability
 from ..vulnerability.datacentre import DataCentreModel
-from .engine import LossEngine, LossResult
+from .engine import LossEngine, LossResult, warn_on_intensity_basis_mismatch
 
 __all__ = ["LossCalculator"]
 
@@ -116,6 +116,13 @@ class LossCalculator:
             :class:`~natcat.loss.engine.LossResult`. Either way :attr:`results`
             holds the legacy-shaped frame.
 
+        Warns
+        -----
+        UserWarning
+            If the vulnerability model knows which wind basis it was
+            calibrated on and the hazard produces another one; see
+            :func:`~natcat.loss.engine.warn_on_intensity_basis_mismatch`.
+
         Raises
         ------
         KeyError
@@ -134,6 +141,7 @@ class LossCalculator:
 
         self._last_result = None
         self._check_portfolio(portfolio)
+        warn_on_intensity_basis_mismatch(self.vulnerability, self.hazard)
 
         coordinates = portfolio[["latitude", "longitude"]].to_numpy(dtype=np.float64)
         intensity = self.hazard.compute_intensity(coordinates)
@@ -171,6 +179,11 @@ class LossCalculator:
             Long-format frame: the portfolio columns repeated per timestamp,
             plus ``time``, ``intensity``, ``damage_ratio`` and ``loss``.
 
+        Warns
+        -----
+        UserWarning
+            On a hazard/vulnerability wind-basis mismatch, as :meth:`compute`.
+
         Raises
         ------
         KeyError
@@ -189,6 +202,7 @@ class LossCalculator:
                 "compute() for the full OED result."
             )
         self._check_portfolio(portfolio)
+        warn_on_intensity_basis_mismatch(self.vulnerability, self.hazard)
 
         stamps = pd.to_datetime(pd.Series(np.asarray(times).ravel())).sort_values()
         stamps = stamps.reset_index(drop=True)

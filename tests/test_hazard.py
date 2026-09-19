@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from natcat.hazards import HazardModel, TropicalCycloneHazard
-from natcat.hazards.wind_field import max_wind_footprint
+from natcat.hazards.wind_field import max_wind_footprint, max_wind_history, wind_snapshots
 
 
 def test_peril_type(tiny_processed):
@@ -70,6 +70,20 @@ def test_compute_intensity_history_ends_at_footprint(michael_track, random_coord
     assert np.allclose(history[-1], hazard.compute_intensity(random_coords))
 
 
+def test_compute_intensity_snapshots_use_the_hazard_settings(tiny_processed, random_coords):
+    from natcat.hazards import wind_snapshots
+
+    hazard = TropicalCycloneHazard(tiny_processed, asymmetry_factor=0.2, decay_exponent=0.7)
+    times = tiny_processed["time"].to_numpy()[::3]
+    snapshots = hazard.compute_intensity_snapshots(random_coords, times)
+    expected = wind_snapshots(
+        tiny_processed, random_coords, times, asymmetry_factor=0.2, exponent=0.7
+    )
+    assert snapshots.shape == (len(times), len(random_coords))
+    assert np.array_equal(snapshots, expected)
+    assert np.all(snapshots <= hazard.compute_intensity_history(random_coords, times) + 1e-9)
+
+
 def test_hazard_does_not_mutate_track(tiny_processed, random_coords):
     before = tiny_processed.copy(deep=True)
     hazard = TropicalCycloneHazard(tiny_processed)
@@ -84,6 +98,17 @@ def test_times_property(tiny_processed):
 
 def test_repr(tiny_processed):
     assert "TropicalCycloneHazard" in repr(TropicalCycloneHazard(tiny_processed))
+
+
+def test_repr_names_the_intensity_measure_without_a_land_surface(tiny_processed):
+    """The measure is part of the configuration whether or not a surface is set."""
+    assert repr(TropicalCycloneHazard(tiny_processed)) == (
+        f"TropicalCycloneHazard(n_points={len(tiny_processed)}, vortex='rankine', "
+        "asymmetry_factor=0.35, decay_exponent=None, intensity_measure='sustained_1min')"
+    )
+    assert "intensity_measure='gust_3s'" in repr(
+        TropicalCycloneHazard(tiny_processed, intensity_measure="gust_3s")
+    )
 
 
 def test_default_track_step_does_not_alias_compact_storm():
@@ -112,3 +137,69 @@ def test_default_track_step_does_not_alias_compact_storm():
 
     assert fine.min() > 0.9 * 100.0
     assert coarse.min() < 0.8 * 100.0
+
+
+# -- land surface -------------------------------------------------------------
+class StubSurface:
+    """Minimal stand-in for :class:`natcat.hazards.land_surface.SiteCoefficients`."""
+
+    def __init__(self, table):
+        self.table = np.asarray(table, dtype=float)
+        self.n_sectors = self.table.shape[1]
+
+    def at(self, coords, measure="sustained_1min"):
+        return self.table
+
+
+def test_land_surface_reaches_every_compute_method(tiny_processed, random_coords):
+    rng = np.random.default_rng(41)
+    surface = StubSurface(rng.uniform(0.4, 1.0, size=(len(random_coords), 8)))
+    hazard = TropicalCycloneHazard(tiny_processed, land_surface=surface)
+    times = tiny_processed["time"].to_numpy()[::3]
+
+    assert np.array_equal(
+        hazard.compute_intensity(random_coords),
+        max_wind_footprint(tiny_processed, random_coords, land_surface=surface),
+    )
+    assert np.array_equal(
+        hazard.compute_intensity_history(random_coords, times),
+        max_wind_history(tiny_processed, random_coords, times, land_surface=surface),
+    )
+    assert np.array_equal(
+        hazard.compute_intensity_snapshots(random_coords, times),
+        wind_snapshots(tiny_processed, random_coords, times, land_surface=surface),
+    )
+
+
+def test_a_land_surface_only_ever_lowers_the_wind_when_its_coefficients_do(
+    michael_track, random_coords
+):
+    surface = StubSurface(np.full((len(random_coords), 8), 0.75))
+    sheltered = TropicalCycloneHazard(michael_track, land_surface=surface)
+    marine = TropicalCycloneHazard(michael_track)
+    assert np.allclose(
+        sheltered.compute_intensity(random_coords), 0.75 * marine.compute_intensity(random_coords)
+    )
+
+
+def test_default_hazard_ignores_the_land_surface_machinery(tiny_processed, random_coords):
+    hazard = TropicalCycloneHazard(tiny_processed)
+    assert hazard.land_surface is None
+    assert hazard.intensity_measure == "sustained_1min"
+    assert np.array_equal(
+        hazard.compute_intensity(random_coords),
+        max_wind_footprint(tiny_processed, random_coords),
+    )
+
+
+def test_gust_measure_without_a_land_surface_is_refused(tiny_processed, random_coords):
+    hazard = TropicalCycloneHazard(tiny_processed, intensity_measure="gust_3s")
+    with pytest.raises(ValueError, match="needs a land_surface"):
+        hazard.compute_intensity(random_coords)
+
+
+def test_repr_reports_a_land_surface(tiny_processed, random_coords):
+    surface = StubSurface(np.ones((len(random_coords), 8)))
+    text = repr(TropicalCycloneHazard(tiny_processed, land_surface=surface))
+    assert "land_surface=StubSurface" in text
+    assert "intensity_measure='sustained_1min'" in text

@@ -6,7 +6,7 @@ An end-to-end run from a historical best track to a mapped loss footprint, in ab
 import natcat
 from natcat.tracks import load_best_track
 from natcat.hazards import TropicalCycloneHazard
-from natcat.vulnerability import WindVulnerability
+from natcat.vulnerability import EmanuelVulnerability
 from natcat.exposure import synthetic_portfolio
 from natcat.loss import LossCalculator
 from natcat import plotting
@@ -17,13 +17,15 @@ from natcat import plotting
 track = load_best_track(2018, "al", "14")
 
 # 2. Build the hazard: a parametric wind field driven by the processed track.
+#    Defaults are fitted to observed NHC wind radii (intensity-dependent decay exponent,
+#    asymmetry factor 0.35).
 hazard = TropicalCycloneHazard(track)
 
-# 3. Choose a vulnerability function for the exposure's construction type.
-vulnerability = WindVulnerability(construction_type="Masonry")
-# For calibrated parameters instead, use:
-#   from natcat.vulnerability import ValueDependentVulnerability
-#   vulnerability = ValueDependentVulnerability.calibrated()
+# 3. Choose a vulnerability function. The calibrated aggregate curve is the default choice;
+#    for the uncalibrated per-construction sigmoid instead, use:
+#      from natcat.vulnerability import WindVulnerability
+#      vulnerability = WindVulnerability(construction_type="Masonry")
+vulnerability = EmanuelVulnerability.calibrated()
 
 # 4. Build (or load) an exposure portfolio.
 #    synthetic_portfolio scatters `n` locations with random TIV inside a lat/lon bounding box.

@@ -24,9 +24,9 @@ from natcat.hazards.base import HazardModel
 from natcat.loss import LossCalculator, LossEngine, LossResult
 from natcat.vulnerability import (
     DataCentreModel,
+    EmanuelVulnerability,
     LibraryVulnerability,
     UncertaintyConfig,
-    ValueDependentVulnerability,
 )
 
 #: A box the tiny track passes through, so the footprint is damaging.
@@ -373,11 +373,11 @@ def test_engine_uncertainty_reconfigures_the_model_without_mutating_it(hazard, o
 
 def test_uncertainty_with_a_legacy_vulnerability_raises():
     with pytest.raises(TypeError, match="LibraryVulnerability"):
-        LossEngine(ValueDependentVulnerability.calibrated(), uncertainty=UncertaintyConfig(seed=1))
+        LossEngine(EmanuelVulnerability.calibrated(), uncertainty=UncertaintyConfig(seed=1))
 
 
 def test_legacy_vulnerability_without_uncertainty_never_draws(hazard, oed_portfolio):
-    engine = LossEngine(ValueDependentVulnerability.calibrated())
+    engine = LossEngine(EmanuelVulnerability.calibrated())
     assert engine.uncertainty is None
     assert engine._sampling is False
     assert engine._rng is None
@@ -567,11 +567,12 @@ def test_calculator_compute_history_rejects_a_portfolio(hazard, oed_portfolio):
 
 
 # -- legacy equivalence (task 4.5) ------------------------------------------
-def test_engine_reproduces_the_legacy_loss(hazard, legacy_frame, oed_portfolio, engine):
-    legacy = LossCalculator(hazard, ValueDependentVulnerability.calibrated()).compute(legacy_frame)
-    assert legacy["loss"].sum() > 0.0
+def test_engine_reproduces_the_aggregate_model_loss(hazard, legacy_frame, oed_portfolio, engine):
+    """The library fallback is the calibrated aggregate curve, to the last digit."""
+    aggregate = LossCalculator(hazard, EmanuelVulnerability.calibrated()).compute(legacy_frame)
+    assert aggregate["loss"].sum() > 0.0
     assert engine.compute(hazard, oed_portfolio).ground_up == pytest.approx(
-        legacy["loss"].sum(), rel=1e-12
+        aggregate["loss"].sum(), rel=1e-12
     )
 
 

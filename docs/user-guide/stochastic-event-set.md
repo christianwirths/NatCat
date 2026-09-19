@@ -103,9 +103,11 @@ LitPop portfolio, 50 simulated years with the same seed give:
 
 Use `freq="1h"` for quick exploration and the default for any number you intend to quote.
 
-`truncate_after_hurricane` (default `True`) cuts each synthetic track after its last fix at or
-above 64 kt before the wind field is evaluated, the same rule `prepare_track` applies to best
-tracks. Synthetic storms that never reach hurricane strength are evaluated in full.
+`truncate_after_hurricane` (**default `False` since 0.2**) cuts each synthetic track after its last
+fix at or above 64 kt before the wind field is evaluated, the same rule `prepare_track` applies to
+best tracks. It is now off because the calibrated damage function is exactly zero below 50 kt, so
+the decaying post-landfall phase no longer produces spurious trace damage, while truncating it
+discards real tropical-storm wind loss. Set it to `True` to restore the natcat 0.1 behaviour.
 
 ## `SimulationResults`
 
@@ -138,7 +140,8 @@ and `max_event_losses` &#8212; and therefore the AEP/OEP curves &#8212; are **gr
 is kept as an alias of `gross` so code written against natcat < 0.2 keeps running (on a portfolio
 without terms the two perspectives are identical). `hazard_params` is forwarded to every
 `TropicalCycloneHazard` the run builds, which is how wind-field sensitivities are run
-(`hazard_params={"decay_exponent": 0.7}`). Only per-event totals are held in memory; the
+(`hazard_params={"decay_exponent": 0.7}` forces a single exponent for every storm instead of the
+fitted intensity-dependent relation). Only per-event totals are held in memory; the
 per-location, per-coverage rows go to an optional `sink`, of which `ParquetELTSink` writes one
 row group per event and needs `pip install "natcat[elt]"`.
 
@@ -148,7 +151,7 @@ from natcat.loss import LossSimulator, ParquetELTSink, read_elt
 with ParquetELTSink("elt.parquet") as sink:
     results = LossSimulator(
         catalog, portfolio, vulnerability, seed=7, sink=sink,
-        hazard_params={"decay_exponent": 0.5},
+        hazard_params={"asymmetry_factor": 0.35},
     ).run(n_years=1000, progress=True)
 
 elt = read_elt("elt.parquet")   # year, storm_id, event_id, LocNumber, coverage, ground_up, gross
@@ -166,7 +169,7 @@ curves, return periods and AAL.
 | `catalog.fit(data_dir)` | `self` |
 | `catalog.generate(n_storms=None, n_years=None)` | catalog DataFrame |
 | `catalog.save(path)` / `SyntheticTCCatalog.load(path)` | pickle round-trip |
-| `LossSimulator(catalog, portfolio, vulnerability, *, buffer_deg=5.0, freq="5min", truncate_after_hurricane=True, seed=None, hazard_params=None, datacentre=None, uncertainty=None, sink=None, apply_terms=True)` | simulator instance |
+| `LossSimulator(catalog, portfolio, vulnerability, *, buffer_deg=5.0, freq="5min", truncate_after_hurricane=False, seed=None, hazard_params=None, datacentre=None, uncertainty=None, sink=None, apply_terms=True)` | simulator instance |
 | `simulator.run(n_years, *, progress=True)` | `SimulationResults` |
 | `ParquetELTSink(path, *, compression="zstd", location_major=False)` | ELT sink |
 | `read_elt(path)` | event loss table `DataFrame` |

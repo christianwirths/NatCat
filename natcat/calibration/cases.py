@@ -9,6 +9,8 @@ optimiser with hundreds of evaluations run in seconds.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import pickle
 from collections.abc import Callable, Sequence
@@ -27,7 +29,9 @@ __all__ = [
     "CaseInput",
     "StormCase",
     "build_cases",
+    "cached_cases",
     "cases_from_inputs",
+    "file_fingerprint",
     "load_cases",
     "load_inputs",
     "prepare_inputs",
@@ -228,7 +232,11 @@ def prepare_inputs(
                 portfolio=portfolio,
                 bounds=bounds,
                 weight=float(getattr(row, "weight", 1.0)),
-                meta={"year": int(row.year), "n_track_points": int(len(track))},
+                meta={
+                    "year": int(row.year),
+                    "n_track_points": int(len(track)),
+                    "damage_driver": str(getattr(row, "damage_driver", "")),
+                },
             )
         )
     return inputs
@@ -276,6 +284,132 @@ def cases_from_inputs(
                 meta=dict(item.meta),
             )
         )
+    return cases
+
+
+def file_fingerprint(path: str | Path, *, chunk_bytes: int = 1 << 22) -> str:
+    """Short content hash of a file, for cache keys.
+
+    Reads the file in chunks, so a 20 MB coefficient grid costs a few
+    milliseconds and nothing is held in memory twice.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        File to hash.
+    chunk_bytes : int, default 4 MiB
+        Read size.
+
+    Returns
+    -------
+    str
+        32 hexadecimal characters.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the file does not exist.
+    """
+    digest = hashlib.blake2b(digest_size=16)
+    with Path(path).open("rb") as handle:
+        while block := handle.read(chunk_bytes):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _fingerprint_path(path: Path) -> Path:
+    """Sidecar file recording what a case cache was built from."""
+    return path.with_suffix(path.suffix + ".fingerprint.json")
+
+
+def cached_cases(
+    inputs: Sequence[CaseInput],
+    hazard_factory: Callable[[pd.DataFrame], TropicalCycloneHazard] = TropicalCycloneHazard,
+    *,
+    path: str | Path,
+    refresh: bool = False,
+    fingerprint: str | None = None,
+) -> list[StormCase]:
+    """:func:`cases_from_inputs` with the footprints cached on disk.
+
+    Footprints are minutes of work per hazard configuration and do not depend on
+    any vulnerability parameter, so a calibration that compares several hazard
+    configurations (for instance the marine wind against the two over-land
+    intensity measures) pays for them once.
+
+    Parameters
+    ----------
+    inputs : sequence of CaseInput
+        From :func:`prepare_inputs`.
+    hazard_factory : callable, default TropicalCycloneHazard
+        Builds the hazard from a processed track.
+    path : str or pathlib.Path
+        Pickle to read from, or to write once the cases are built.
+    refresh : bool, default False
+        Rebuild and overwrite even when the cache exists.
+    fingerprint : str, optional
+        What the cached footprints were built from, beyond the path: the
+        caller's own description of the hazard configuration, including the
+        *contents* of anything it reads off disk. A cache whose sidecar
+        fingerprint differs from this one, or that has no sidecar at all, is
+        rebuilt rather than reused. Rebuilding a land-surface coefficient grid
+        with a different roughness table, fetch or aggregation leaves the file
+        name unchanged, so keying on the path alone silently reused stale
+        footprints; use :func:`file_fingerprint` on the grid plus whatever
+        settings the factory carries. ``None`` skips the check and restores the
+        pre-0.2 behaviour, where the caller is wholly responsible for using one
+        path per configuration.
+
+    Returns
+    -------
+    list of StormCase
+
+    Notes
+    -----
+    The observed losses of the cached cases come from ``inputs`` when the cache
+    is built. They are refreshed from ``inputs`` on every load, so the loss table
+    may change without invalidating the cache; the footprints may not.
+    """
+    path = Path(path)
+    if path.exists() and not refresh and fingerprint is not None:
+        sidecar = _fingerprint_path(path)
+        stored = None
+        if sidecar.exists():
+            try:
+                stored = str(json.loads(sidecar.read_text())["fingerprint"])
+            except (ValueError, KeyError, OSError):
+                stored = None
+        if stored != fingerprint:
+            logger.info(
+                "Cached cases in %s were built from %s, not %s; rebuilding",
+                path,
+                stored if stored is not None else "an unrecorded configuration",
+                fingerprint,
+            )
+            refresh = True
+    if path.exists() and not refresh:
+        cases = load_cases(path)
+        targets = {item.storm_id: item for item in inputs}
+        for case in cases:
+            item = targets.get(case.storm_id)
+            if item is not None:
+                case.observed_loss = float(item.observed_loss)
+                case.meta = dict(item.meta)
+        logger.info("Loaded %d cached storm cases from %s", len(cases), path)
+        return cases
+    cases = cases_from_inputs(inputs, hazard_factory)
+    save_cases(cases, path)
+    sidecar = _fingerprint_path(path)
+    if fingerprint is None:
+        sidecar.unlink(missing_ok=True)
+    else:
+        sidecar.write_text(
+            json.dumps(
+                {"fingerprint": fingerprint, "storm_ids": [case.storm_id for case in cases]},
+                indent=2,
+            )
+        )
+    logger.info("Built and cached %d storm cases in %s", len(cases), path)
     return cases
 
 

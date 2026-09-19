@@ -34,7 +34,7 @@ and how the damage ratio is spread around its mean.
 
 | Object | What it is |
 |---|---|
-| `Curve` | One damage function, in one of four forms |
+| `Curve` | One damage function, in one of five forms |
 | `ModifierTable` | A multiplicative adjustment keyed on an exposure column, applied to the curves whose id matches a pattern |
 | `CurveLibrary` | The loaded set, with an index, load-time validation and a fallback chain |
 | `LibraryVulnerability` | The `VulnerabilityModel` that evaluates a library over a [`Portfolio`](../user-guide/data-model.md#portfolio-oed) |
@@ -91,23 +91,28 @@ curve specific to one construction class; `derived_from` names the parent of a `
     `DataCentreParams.from_library` without the curve loader knowing anything about data centres.
     It is also how a future work package can add a block without touching the loader.
 
-## 3. The four curve forms
+## 3. The curve forms
 
 ### The idea
 
 A damage function has to do three jobs: stay at zero in weather that does nothing, rise steeply
 through the range where buildings actually fail, and flatten out below a total loss, because wind
 cannot destroy a concrete slab or a buried conduit. A **logistic** curve with a threshold and an
-asymptote does all three with four numbers. The other three forms exist for cases the logistic
-cannot cover: a curve whose midpoint depends on the value at risk, a curve read off a table of
-observations, and a curve that follows another curve rather than the wind.
+asymptote does all three with four numbers. The other forms exist for cases the logistic cannot
+cover: the calibrated aggregate curve, a curve whose midpoint depends on the value at risk, a curve
+read off a table of observations, and a curve that follows another curve rather than the wind.
 
 | Form | Damage ratio | Used for |
 |---|---|---|
 | `logistic` | \(0\) below `threshold`, else \(\text{scale} \big/ \big(1 + e^{-k(v - v_{50})}\big)\) | Every building and M&E curve |
-| `value_logistic` | The same shape, with \(v_{50}\) rising with the \(\log_{10}\) of location value | The `UNK` fallback only |
+| `emanuel` | \(v_n^3 / (1 + v_n^3)\) with \(v_n = \max(v - v_{\text{thresh}}, 0) / (v_{\text{half}} - v_{\text{thresh}})\) | The `UNK` fallback |
+| `value_logistic` | The `logistic` shape, with \(v_{50}\) rising with the \(\log_{10}\) of location value | The legacy natcat 0.1 fallback; none shipped |
 | `table` | Linear interpolation through \((x, y)\), clamped at both ends | Empirical curves; none shipped |
 | `derived` | \(\min\big(\text{cap},\; a \cdot \mathrm{MDR}_{\text{parent}}^{\,b}\big)\) | Contents following the building envelope |
+
+`emanuel` and `value_logistic` are the **aggregate** forms (`AGGREGATE_CURVE_FORMS`): curves fitted
+on whole-storm losses over gridded exposure rather than on one building archetype. The library
+treats them specially &#8212; no modifier may touch them, and they may only be fed `BuildingTIV`.
 
 ### Worked: the residential building curve
 
@@ -124,30 +129,33 @@ its building value. Across the range that matters:
 |---|---|---|---|---|---|
 | `wtc.building.RES` (logistic, cov 1) | 0.011 | 0.072 | 0.347 | 0.769 | 0.933 |
 | `wtc.contents.RES` (derived, cov 3) | 0.004 | 0.040 | 0.286 | 0.777 | 0.989 |
-| `wtc.fallback.UNK` (value_logistic, TIV 10 M) | 0.044 | 0.164 | 0.366 | 0.486 | 0.521 |
-| `wtc.fallback.UNK` (value_logistic, TIV 1 bn) | 0.005 | 0.022 | 0.093 | 0.271 | 0.445 |
+| `wtc.fallback.UNK` (emanuel, any TIV) | 0.001 | 0.018 | 0.080 | 0.192 | 0.336 |
 
 Three things to read off that table. The logistic is **steep**: residential damage goes from 7 % to
 77 % between 80 and 120 kt, which is why a 10 kt error in the hazard matters more than a 10 % error
 in the TIV. The derived contents curve **starts below and ends above** its parent, because the
 Hazus contents model admits no contents damage until 20 % of the roof cover has gone, then catches
-up fast once water is inside. And the calibrated fallback is **much flatter** than any of them,
-because it is fitted on aggregate landfall losses over gridded exposure, where a single grid cell
-holds a mixture of stock, most of which is not in the eyewall.
+up fast once water is inside. And the calibrated fallback is **much flatter** than either, because
+it is fitted on aggregate landfall losses over gridded exposure, where a single grid cell holds a
+mixture of stock, most of which is not in the eyewall.
 
-### `value_logistic`: why the fallback depends on value
+### `emanuel`: the calibrated aggregate fallback
 
-The [calibrated fallback curve](calibration.md) sets
+The [calibrated fallback curve](calibration.md) is the cubic sigmoid of Emanuel (2011):
 
 \[
-v_{50}(\text{TIV}) = \mathrm{clip}\big(v_{50,\text{ref}} + s \cdot (\log_{10}\text{TIV} - \log_{10}\text{TIV}_{\text{ref}}),\; 90,\; 250\big)
+v_n = \frac{\max(v - v_{\text{thresh}},\, 0)}{v_{\text{half}} - v_{\text{thresh}}},
+\qquad
+\mathrm{MDR}(v) = \frac{v_n^{3}}{1 + v_n^{3}}
 \]
 
-with \(v_{50,\text{ref}}\) 80 kt, slope \(s\) 19.7 kt per decade and \(\text{TIV}_{\text{ref}}\)
-10 M USD. A more valuable cell is a denser, better-built, more commercial cell, and it survives
-more wind: \(v_{50}\) is 90 kt (the lower clip) up to about 10 M USD, 99.7 kt at 100 M and 119.4 kt
-at 1 bn. That is the value dependence the calibration found, and it is why the bottom two rows of
-the table above differ so much.
+with \(v_{\text{thresh}}\) fixed at the literature 50 kt and \(v_{\text{half}}\) fitted to
+163 kt. It is zero and continuous at the threshold, cubic in the wind excess, and saturates at 1.
+The optional `v_half_slope` would let \(v_{\text{half}}\) rise with the \(\log_{10}\) of
+location value, as `value_logistic` does; it is shipped at zero, so the curve does not depend on
+tile value. Version `2.0` of this entry replaces the natcat 0.1 `value_logistic` curve, whose
+parameters were fitted against a wind field that no longer exists; see
+[Calibration](calibration.md#legacy-the-value-dependent-logistic).
 
 ### `derived`: contents that follow the building
 
@@ -210,7 +218,8 @@ Modifier keys starting with `NatCat` are read through `Portfolio.ext()`; everyth
 `Portfolio.column()`.
 
 !!! warning "No modifier may touch the calibrated fallback"
-    The loader raises if a modifier's patterns match a `value_logistic` curve. That curve is fitted
+    The loader raises if a modifier's patterns match an aggregate curve (`emanuel` or
+    `value_logistic`). That curve is fitted
     on aggregate losses over gridded LitPop exposure, so it already contains an implicit occupancy,
     construction and vintage mix. Adjusting it would double-count, and legacy losses would drift
     away from the [calibration](calibration.md) result.
@@ -433,7 +442,7 @@ kind.
 | `wtc.building.DC.envelope` | DC | 1 | envelope | logistic | 1.0 | 0.50 | **Medium.** Hazus blend of hardened concrete/steel low-rise archetypes; no Hazus data-centre class exists. Dominant sensitivity is opening protection (5× at 100 kt) |
 | `wtc.me.DC.yard` | DC | 2 | me_yard | logistic | 0.5-low-confidence | 0.60 | **Low** — the weakest curve in the library. Judgement between Hazus SPMB and the DC shell, checked against six FEMA MAT rooftop-HVAC observations; probably over-states yard damage |
 | `wtc.contents.DC.it` | DC | 3 | it | derived | 0.5-low-confidence | 0.60 | **Low.** Judgement, raised above the Hazus contents relation because an energised IT hall is far less water-tolerant. The parameter most in need of claims data |
-| `wtc.fallback.UNK` | UNK | 1 | — | value_logistic | 1.0 | 0.50 | `CALIBRATED_PARAMS`, fitted 2026-09-09 against 19 US landfalls. A **building** curve: it stands in for coverages 1 and 2 only, never contents or BI. No modifier may apply |
+| `wtc.fallback.UNK` | UNK | 1 | — | emanuel | 2.0 | 0.50 | `EMANUEL_CALIBRATED_PARAMS`, fitted 2026-09-18: Emanuel (2011) cubic sigmoid, `v_thresh` fixed at 50 kt and `v_half` fitted to 163 kt on the seven wind-driven US landfalls. A **building** curve: it stands in for coverages 1 and 2 only, never contents or BI. No modifier may apply |
 | `wtc.contents.UNK` | UNK | 3 | contents | derived | 0.5-low-confidence | 0.80 | **Low, by construction.** The Hazus commercial contents relation reused for an unknown occupancy, so that contents of an unknown risk are not charged the calibrated *building* curve |
 
 ### Modifiers shipped at `2026.09.2`

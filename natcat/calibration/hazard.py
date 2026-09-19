@@ -1,10 +1,17 @@
-"""Outer loop over hazard parameters around the vulnerability calibration.
+"""Diagnostic outer loop over hazard parameters around the vulnerability fit.
 
-The wind-field parameters (Rankine decay exponent, motion-asymmetry factor)
-change every footprint, so they cannot be folded into the fast inner
-optimisation. Instead the footprints are recomputed for each point of a small
-grid, the vulnerability is calibrated at each point, and the combination with
-the lowest calibrated objective wins.
+.. note::
+   This grid no longer chooses natcat's wind-field defaults. Picking the decay
+   exponent by loss fit lets a too-wide wind field and a too-flat damage curve
+   cancel, which storm totals cannot detect (natcat 0.1 ended up with Category
+   4-5 wind fields 1.5-1.9 times too wide). The defaults are now fitted to
+   observed wind radii in :mod:`natcat.calibration.wind_radii`. The grid stays
+   as a diagnostic: it shows how much of a loss misfit a different footprint
+   shape could absorb.
+
+The footprints are recomputed for each point of a small grid of decay exponent
+and motion-asymmetry factor, the vulnerability is calibrated at each point, and
+the combination with the lowest calibrated objective is reported.
 """
 
 from __future__ import annotations

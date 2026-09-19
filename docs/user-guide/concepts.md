@@ -9,7 +9,7 @@ metrics.
 | Component | Question it answers | NatCat class/function |
 |-----------|----------------------|------------------------|
 | Hazard | How intense is the peril at this location? | `natcat.hazards.TropicalCycloneHazard` |
-| Vulnerability | Given intensity, what fraction of value is damaged? | `natcat.vulnerability.LibraryVulnerability` (the [curve library](../methodology/curve-library.md)), `DataCentreModel`, `WindVulnerability` |
+| Vulnerability | Given intensity, what fraction of value is damaged? | `natcat.vulnerability.EmanuelVulnerability` (the [calibrated aggregate curve](../methodology/vulnerability.md#the-emanuel-damage-function)), `LibraryVulnerability` (the [curve library](../methodology/curve-library.md)), `DataCentreModel`, `WindVulnerability` |
 | Exposure | What value is at risk, and where? | `natcat.exposure.Portfolio` (OED), `synthetic_portfolio`, `load_litpop_exposure` |
 | Loss | Combine the three into ground-up loss | `natcat.loss.LossEngine` (per coverage), `LossCalculator` |
 | Financial terms | What does the policy actually pay? | `natcat.financial.apply_location_terms` |
@@ -54,9 +54,13 @@ deductibles and limits, and data-centre locations are routed to their own model 
 ## Design principles
 
 - **Peril-agnostic base classes.** `HazardModel` and `VulnerabilityModel` are abstract base
-  classes; `TropicalCycloneHazard` and `WindVulnerability` are the TC implementations. The public
-  API is shaped so that a second peril could be added without changing how `LossCalculator` is
-  used.
+  classes; `TropicalCycloneHazard` and the vulnerability models above are the TC implementations.
+  The public API is shaped so that a second peril could be added without changing how
+  `LossCalculator` is used.
+- **Each component is calibrated against observations of that component.** The wind field is fitted
+  to observed NHC wind radii, never to losses; only the damage function is fitted to losses, and
+  with a single free parameter. See
+  [Calibration methodology](../methodology/calibration.md).
 - **Pure, vectorised functions.** Track processing and wind-field functions never mutate their
   input DataFrame and operate on full arrays rather than looping over rows &#8212; important once a
   simulation calls them for thousands of synthetic storms.

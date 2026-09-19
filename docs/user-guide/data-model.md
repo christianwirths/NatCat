@@ -17,7 +17,7 @@ expects.
 | `max_wind_speed_kt` | `float` | kt | 1-minute sustained wind |
 | `radius_max_wind_nm` | `float` | nm | Filled by `fill_missing_rmw` if missing |
 | `min_pressure_mb` | `float`, optional | hPa | |
-| `storm_type` | `str`, optional | ATCF `TY` code | e.g. `HU`, `TS`, `EX`; `HU` drives `truncate_after_hurricane` |
+| `storm_type` | `str`, optional | ATCF `TY` code | e.g. `HU`, `TS`, `EX`; `EX` broadens the filled RMW, `HU` drives the opt-in `truncate_after_hurricane` |
 | `translation_speed_kt` | `float` | kt | Storm motion speed; added by `add_translation_velocity` |
 | `heading_deg` | `float` | deg, 0=N clockwise | Storm motion direction; added by `add_heading` |
 | `storm_id` | `str`, optional | | Present on stochastic-catalog and multi-storm tracks |
@@ -100,7 +100,7 @@ Portfolio.from_dataframe(synthetic_portfolio(50))   # legacy frame -> OED
 passed through untouched, otherwise `location_id`/`latitude`/`longitude`/`tiv` are renamed to their
 OED equivalents, the free-text `construction` strings are mapped to OED codes
 (`Frame`&#8594;5050, `Masonry`&#8594;5100, ...), `OccupancyCode` is set from the `occupancy_code`
-argument (default 1000 = Unknown, which routes to the calibrated fallback curve), and all other
+argument (default 1000 = Unknown, which routes to the calibrated aggregate fallback curve), and all other
 columns are carried through. `to_legacy_frame()` returns the five legacy columns: `tiv` is `BuildingTIV` only,
 construction names are canonicalised per class (`Wood`&#8594;`Frame`, `Concrete`&#8594;`RC`, `UNK`&#8594;NaN), and
 non-legacy columns are dropped.

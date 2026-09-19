@@ -17,9 +17,9 @@ from natcat.exposure import Portfolio, synthetic_portfolio
 from natcat.loss import LossSimulator, NullSink, SimulationResults
 from natcat.loss.sink import ELT_COLUMNS
 from natcat.vulnerability import (
+    EmanuelVulnerability,
     LibraryVulnerability,
     UncertaintyConfig,
-    ValueDependentVulnerability,
     WindVulnerability,
 )
 
@@ -101,8 +101,8 @@ def legacy_frame() -> pd.DataFrame:
 
 
 @pytest.fixture
-def vulnerability() -> ValueDependentVulnerability:
-    return ValueDependentVulnerability.calibrated()
+def vulnerability() -> EmanuelVulnerability:
+    return EmanuelVulnerability.calibrated()
 
 
 @pytest.fixture
@@ -218,8 +218,8 @@ def test_exceedance_probability_reads_gross(catalog, legacy_frame, vulnerability
 # -- portfolio inputs -------------------------------------------------------
 @pytest.mark.parametrize(
     "make_model",
-    [ValueDependentVulnerability.calibrated, WindVulnerability],
-    ids=["value_dependent", "wind"],
+    [EmanuelVulnerability.calibrated, WindVulnerability],
+    ids=["emanuel", "wind"],
 )
 def test_portfolio_and_legacy_frame_agree(catalog, legacy_frame, make_model):
     """A legacy frame and the Portfolio built from it give identical losses.

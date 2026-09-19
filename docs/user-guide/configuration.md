@@ -31,8 +31,15 @@ overridable keyword arguments on the relevant class or function:
 
 | Where | Parameter | Default | Meaning |
 |-------|-----------|---------|---------|
-| `TropicalCycloneHazard` | `decay_exponent` | `2.0` | Rankine vortex outer-decay exponent |
-| `TropicalCycloneHazard` | `asymmetry_factor` | `0.5` | Fraction of translation speed added asymmetrically |
+| `TropicalCycloneHazard` | `decay_exponent` | `None` | Rankine outer-decay exponent; `None` uses the fitted intensity-dependent relation, a float forces one value |
+| `TropicalCycloneHazard` | `asymmetry_factor` | `0.35` | Fraction of translation speed added asymmetrically (fitted to observed wind radii) |
+| `TropicalCycloneHazard` | `vmax_includes_motion` | `True` | Treat the best-track `vmax` as already containing the motion term |
+| `TropicalCycloneHazard` | `land_surface` | `None` | Opt-in [land-surface](../methodology/land-surface.md) `SiteCoefficients`; `None` keeps the over-water wind |
+| `TropicalCycloneHazard` | `intensity_measure` | `"sustained_1min"` | `"gust_3s"` gives the over-land 3-second gust; needs a `land_surface` |
+| `TropicalCycloneHazard` | `inflow_angle_deg` | `22.6` | Near-surface inflow angle used for the wind direction (Zhang & Uhlhorn 2012); only affects a run with a land surface |
+| `SiteCoefficients.from_roughness` | `n_sectors` / `fetch_km` / `aggregate` | `8` / `3.0` / `"built_up"` | Wind-direction sectors, upwind fetch, and how fine-grid coefficients are reduced to an exposure tile |
+| `load_roughness` | `dataset` / `resolution_deg` | `"esa_worldcover"` / `0.002` | Land-cover roughness table (Hazus Table 4-13 crosswalk; `"esa_worldcover_davenport"` is the sensitivity) and working cell size |
+| `EmanuelVulnerability` | `v_thresh_kt` / `v_half_kt` | `50.0` / `145.2` | Damage threshold (literature constant) and half-damage wind speed; `.calibrated()` ships `v_half_kt=163.0` |
 | `WindVulnerability` | `threshold_kt` | `40.0` | Wind speed below which damage ratio is 0 |
 | `WindVulnerability` | `CONSTRUCTION_PARAMS` | `{"Frame": {...}, "Masonry": {...}}` | `v_50`/`k` per construction type |
 | `SyntheticTCCatalog` | `grid_size` | `2.0` | Degrees per Markov state-grid cell |

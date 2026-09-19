@@ -49,6 +49,22 @@ MICHAEL_STORM_NUMBER = "14"
 MICHAEL_TRACK_EXTENT = (-92, -72, 16, 38)
 MICHAEL_FOOTPRINT_EXTENT = (-89, -79, 24.3, 33.2)
 
+# Land-surface figures. The site-coefficient grid is built once by
+# scripts/build_site_coefficients.py (ESA WorldCover 10 m -> effective upwind
+# roughness -> per-sector coefficients) and cached under data/processed; the
+# land figures are skipped with an explanatory error when it is absent.
+SITE_COEFFICIENTS_PATH = (
+    Path("processed") / "site_coefficients" / "all_esa_worldcover_s8_f3_built_up_r0.002_t150.npz"
+)
+# (lat_min, lat_max, lon_min, lon_max) around Michael's landfall swath.
+MICHAEL_LAND_BOUNDS = (28.6, 33.2, -87.5, -82.5)
+#: Extent ``(lon_min, lon_max, lat_min, lat_max)`` of the Michael damage comparison.
+MICHAEL_LAND_DAMAGE_EXTENT = (-87.2, -83.0, 29.4, 32.6)
+ESA_ATTRIBUTION_NOTE = (
+    "Land cover: ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) "
+    "processed by the ESA WorldCover consortium, CC-BY 4.0"
+)
+
 # LitPop USA bounds: (lat_min, lat_max, lon_min, lon_max).
 LITPOP_USA_BOUNDS = (24.5, 32.0, -87.6, -80.0)
 SYNTHETIC_PORTFOLIO_N = 3000
@@ -80,6 +96,8 @@ class FigureCache:
 
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
+        self._site_coefficients = None
+        self._michael_coefficients = None
         self._michael_track = None
         self._portfolio = None
         self._catalog_model = None
@@ -93,8 +111,50 @@ class FigureCache:
         if self._michael_track is None:
             from natcat.tracks import load_best_track
 
-            self._michael_track = load_best_track(MICHAEL_YEAR, MICHAEL_BASIN, MICHAEL_STORM_NUMBER)
+            # Spline interpolation between the six-hourly fixes: a smooth path with a
+            # continuously turning heading instead of a kink at every fix. The package
+            # default (and everything calibrated) is linear; for Michael the modelled
+            # loss differs by less than half a percent.
+            self._michael_track = load_best_track(
+                MICHAEL_YEAR, MICHAEL_BASIN, MICHAEL_STORM_NUMBER, method="spline"
+            )
         return self._michael_track
+
+    @property
+    def site_coefficients(self):
+        """Cached land-surface ``SiteCoefficients`` for the calibration region."""
+        if self._site_coefficients is None:
+            from natcat.config import get_data_dir
+            from natcat.hazards import SiteCoefficients
+
+            path = get_data_dir() / SITE_COEFFICIENTS_PATH
+            if not path.exists():
+                raise FileNotFoundError(
+                    f"{path} is missing; build it once with "
+                    "`python scripts/build_site_coefficients.py --storms all` "
+                    "(needs the rasterio extra and about 500 MB of ESA WorldCover downloads)"
+                )
+            self._site_coefficients = SiteCoefficients.load(path)
+        return self._site_coefficients
+
+    @property
+    def michael_coefficients(self):
+        """``SiteCoefficients`` cropped to ``MICHAEL_LAND_BOUNDS``."""
+        if self._michael_coefficients is None:
+            from natcat.hazards import SiteCoefficients
+
+            full = self.site_coefficients
+            lat_min, lat_max, lon_min, lon_max = MICHAEL_LAND_BOUNDS
+            rows = (full.lat >= lat_min) & (full.lat <= lat_max)
+            cols = (full.lon >= lon_min) & (full.lon <= lon_max)
+            self._michael_coefficients = SiteCoefficients(
+                lat=full.lat[rows],
+                lon=full.lon[cols],
+                sustained=full.sustained[:, rows][:, :, cols],
+                gust=full.gust[:, rows][:, :, cols],
+                source=full.source,
+            )
+        return self._michael_coefficients
 
     @property
     def portfolio(self) -> pd.DataFrame:
@@ -141,7 +201,7 @@ class FigureCache:
             import pickle
 
             from natcat.loss import LossSimulator
-            from natcat.vulnerability import ValueDependentVulnerability
+            from natcat.vulnerability import EmanuelVulnerability
 
             cache = Path(self.args.cache) if self.args.cache else None
             if cache is not None and cache.exists():
@@ -161,7 +221,7 @@ class FigureCache:
             simulator = LossSimulator(
                 self.catalog_model,
                 self.portfolio,
-                ValueDependentVulnerability.calibrated(),
+                EmanuelVulnerability.calibrated(),
                 seed=42,
             )
             self._simulation_results = simulator.run(self.args.years, progress=True)
@@ -190,6 +250,7 @@ def fig_michael_track(ctx: FigureCache) -> None:
         ctx.michael_track,
         extent=MICHAEL_TRACK_EXTENT,
         title="Hurricane Michael (2018) — best track",
+        subtitle="NHC best track · colour is the Saffir-Simpson category at each fix",
     )
     add_source_note(fig, "Source: NHC ATCF best track (AL142018)")
     save(fig, FIGURES_DIR / "michael_track.png")
@@ -200,10 +261,10 @@ def fig_michael_footprint(ctx: FigureCache) -> None:
     from natcat.hazards import TropicalCycloneHazard
     from natcat.loss import LossCalculator
     from natcat.plotting import add_source_note, plot_footprint, save
-    from natcat.vulnerability import ValueDependentVulnerability
+    from natcat.vulnerability import EmanuelVulnerability
 
     hazard = TropicalCycloneHazard(ctx.michael_track)
-    calculator = LossCalculator(hazard, ValueDependentVulnerability.calibrated())
+    calculator = LossCalculator(hazard, EmanuelVulnerability.calibrated())
     results = calculator.compute(ctx.portfolio)
 
     fig, _ = plot_footprint(
@@ -212,11 +273,29 @@ def fig_michael_footprint(ctx: FigureCache) -> None:
         value="damage_ratio",
         portfolio=ctx.portfolio,
         track=ctx.michael_track,
-        title="Hurricane Michael (2018) — modelled damage ratio",
+        title="Hurricane Michael, 10 October 2018",
+        subtitle="Modelled wind damage on LitPop exposure · track coloured by storm intensity",
     )
     exposure_source = "Synthetic exposure" if ctx.args.skip_litpop else "LitPop exposure (CLIMADA)"
     add_source_note(fig, f"Source: NHC ATCF best track; {exposure_source}")
     save(fig, FIGURES_DIR / "michael_footprint.png")
+
+
+def _michael_animation_times(track: pd.DataFrame) -> pd.DatetimeIndex:
+    """Frame times of the Michael animations: hourly while the storm is on the map."""
+    # The full track spends days outside the map before and after landfall. Show the
+    # storm from six hours before its centre enters the plotted extent (its wind field
+    # arrives first) until six hours after the centre leaves it.
+    lon_min, lon_max, lat_min, lat_max = MICHAEL_FOOTPRINT_EXTENT
+    on_map = track["longitude"].between(lon_min, lon_max) & track["latitude"].between(
+        lat_min, lat_max
+    )
+    on_map_times = pd.to_datetime(track.loc[on_map, "time"])
+    start = (on_map_times.min() - pd.Timedelta("6h")).floor("h")
+    end = (on_map_times.max() + pd.Timedelta("6h")).ceil("h")
+    # Hourly frames at four per second: the storm and its wind overlay move smoothly
+    # and slowly enough to follow.
+    return pd.date_range(start, end, freq="1h")
 
 
 @figure("michael_animation")
@@ -224,51 +303,183 @@ def fig_michael_animation(ctx: FigureCache) -> None:
     from natcat.hazards import TropicalCycloneHazard
     from natcat.loss import LossCalculator
     from natcat.plotting import animate_footprint
-    from natcat.vulnerability import ValueDependentVulnerability
+    from natcat.vulnerability import EmanuelVulnerability
 
     track = ctx.michael_track
-    start = pd.Timestamp("2018-10-07")
-    end = pd.to_datetime(track["time"]).max()
-    times = pd.date_range(start, end, freq="6h")
+    times = _michael_animation_times(track)
 
     hazard = TropicalCycloneHazard(track)
-    calculator = LossCalculator(hazard, ValueDependentVulnerability.calibrated())
+    calculator = LossCalculator(hazard, EmanuelVulnerability.calibrated())
     history = calculator.compute_history(ctx.portfolio, times)
 
     animate_footprint(
         history,
         track=track,
         portfolio=ctx.portfolio,
+        hazard=hazard,
         extent=MICHAEL_FOOTPRINT_EXTENT,
         value="damage_ratio",
-        step="6h",
-        fps=2,
+        step="1h",
+        fps=4,
         path=ANIMATIONS_DIR / "michael_damage_evolution.gif",
-        title="Hurricane Michael (2018) — damage evolution",
+        title="Hurricane Michael, October 2018",
+        subtitle="Modelled wind damage building up as the storm crosses LitPop exposure",
+    )
+
+
+@figure("michael_land_surface")
+def fig_michael_land_surface(ctx: FigureCache) -> None:
+    from natcat.hazards import max_wind_footprint
+    from natcat.plotting import add_source_note, plot_wind_field_panels, save
+
+    coefficients = ctx.michael_coefficients
+    lat, lon = coefficients.lat, coefficients.lon
+    grid_lat, grid_lon = np.meshgrid(lat, lon, indexing="ij")
+    coords = np.column_stack([grid_lat.ravel(), grid_lon.ravel()])
+    track = ctx.michael_track
+
+    fields = {
+        "Marine 1-minute sustained (package default)": max_wind_footprint(track, coords),
+        "Over-land 1-minute sustained": max_wind_footprint(
+            track, coords, land_surface=coefficients
+        ),
+        "Over-land 3-second gust": max_wind_footprint(
+            track, coords, land_surface=coefficients, intensity_measure="gust_3s"
+        ),
+    }
+    fig, _ = plot_wind_field_panels(
+        {name: values.reshape(grid_lat.shape) for name, values in fields.items()},
+        lat=lat,
+        lon=lon,
+        track=track,
+        title="Hurricane Michael, the same storm on three wind bases",
+        subtitle=(
+            "Peak 1-minute sustained wind and 3-second gust over the whole storm, "
+            "one shared colour scale"
+        ),
+    )
+    add_source_note(fig, f"Source: NHC ATCF best track (AL142018). {ESA_ATTRIBUTION_NOTE}.")
+    save(fig, FIGURES_DIR / "michael_land_surface.png")
+
+
+@figure("site_coefficient_map")
+def fig_site_coefficient_map(ctx: FigureCache) -> None:
+    from natcat.plotting import add_source_note, plot_site_coefficient_map, save
+
+    coefficients = ctx.michael_coefficients
+    fig, _ = plot_site_coefficient_map(
+        coefficients,
+        sector=0,
+        title="How much the land slows the wind, Florida Panhandle and Georgia",
+        subtitle=(
+            "Site coefficient for wind from the north (sector 0): over-land wind "
+            "divided by over-water wind"
+        ),
+    )
+    add_source_note(
+        fig,
+        "8 wind-direction sectors, 3 km upwind fetch.\n"
+        "Land cover: ESA WorldCover project 2021 / Contains modified Copernicus Sentinel "
+        "data (2021)\nprocessed by the ESA WorldCover consortium, CC-BY 4.0.",
+    )
+    save(fig, FIGURES_DIR / "site_coefficient_map.png")
+
+
+@figure("michael_land_damage")
+def fig_michael_land_damage(ctx: FigureCache) -> None:
+    """Michael's damage ratio on the default and the over-land wind, and their ratio."""
+    from natcat.hazards import TropicalCycloneHazard
+    from natcat.loss import LossCalculator
+    from natcat.plotting import add_source_note, plot_damage_comparison, save
+    from natcat.vulnerability import EmanuelVulnerability
+
+    track = ctx.michael_track
+    marine = TropicalCycloneHazard(track)
+    land = TropicalCycloneHazard(
+        track, land_surface=ctx.site_coefficients, intensity_measure="sustained_1min"
+    )
+    reference = LossCalculator(marine, EmanuelVulnerability.calibrated()).compute(ctx.portfolio)
+    over_land = LossCalculator(land, EmanuelVulnerability.for_hazard(land)).compute(ctx.portfolio)
+
+    fig, _ = plot_damage_comparison(
+        reference,
+        over_land,
+        extent=MICHAEL_LAND_DAMAGE_EXTENT,
+        track=track,
+        title="Hurricane Michael: what the land surface does to the damage",
+        subtitle=(
+            "Modelled damage ratio per exposure tile, each wind basis on its own "
+            "calibrated damage curve"
+        ),
+    )
+    exposure_source = "synthetic exposure" if ctx.args.skip_litpop else "LitPop exposure (CLIMADA)"
+    add_source_note(
+        fig,
+        f"Source: NHC ATCF best track (AL142018); {exposure_source}. {ESA_ATTRIBUTION_NOTE}.",
+    )
+    save(fig, FIGURES_DIR / "michael_land_damage.png")
+
+
+@figure("michael_animation_land")
+def fig_michael_animation_land(ctx: FigureCache) -> None:
+    """The marine animation's twin, on the opt-in over-land sustained wind."""
+    from natcat.hazards import TropicalCycloneHazard
+    from natcat.loss import LossCalculator
+    from natcat.plotting import animate_footprint
+    from natcat.vulnerability import EmanuelVulnerability
+
+    track = ctx.michael_track
+    times = _michael_animation_times(track)
+
+    hazard = TropicalCycloneHazard(
+        track, land_surface=ctx.site_coefficients, intensity_measure="sustained_1min"
+    )
+    # The curve has to be the one fitted on this wind basis, or the losses are
+    # wrong by a large factor; for_hazard reads the basis off the hazard.
+    calculator = LossCalculator(hazard, EmanuelVulnerability.for_hazard(hazard))
+    history = calculator.compute_history(ctx.portfolio, times)
+
+    animate_footprint(
+        history,
+        track=track,
+        portfolio=ctx.portfolio,
+        hazard=hazard,
+        extent=MICHAEL_FOOTPRINT_EXTENT,
+        value="damage_ratio",
+        step="1h",
+        fps=4,
+        path=ANIMATIONS_DIR / "michael_damage_evolution_land.gif",
+        title="Hurricane Michael, October 2018 · land-surface wind",
+        subtitle="Wind reduced by land cover and upwind roughness (ESA WorldCover, CC-BY 4.0)",
     )
 
 
 @figure("wind_profile")
 def fig_wind_profile(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_wind_profile, save
+    from natcat.plotting import add_source_note, plot_wind_profile, save
 
     fig, _ = plot_wind_profile()
+    add_source_note(fig, "Source: natcat parametric wind field (modified Rankine vortex)")
     save(fig, FIGURES_DIR / "wind_profile.png")
 
 
 @figure("vulnerability_curves")
 def fig_vulnerability_curves(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_vulnerability, save
+    from natcat.plotting import add_source_note, plot_vulnerability, save
 
     fig, _ = plot_vulnerability()
+    add_source_note(fig, "Source: natcat logistic wind vulnerability curves")
     save(fig, FIGURES_DIR / "vulnerability_curves.png")
 
 
 @figure("rmw_heuristic")
 def fig_rmw_heuristic(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_rmw_heuristic, save
+    from natcat.plotting import add_source_note, plot_rmw_heuristic, save
 
     fig, _ = plot_rmw_heuristic()
+    add_source_note(
+        fig, "Source: Willoughby, Darling & Rahn (2006), eq. 7a; natcat legacy step table"
+    )
     save(fig, FIGURES_DIR / "rmw_heuristic.png")
 
 
@@ -278,7 +489,7 @@ def fig_genesis_points(ctx: FigureCache) -> None:
     # `.sample(n, rng=None) -> pd.DataFrame` method returning latitude/longitude
     # columns, and a `.kde` attribute holding the fitted scipy.stats.gaussian_kde
     # (fit on stacked [latitude, longitude], matching plot_genesis's expectation).
-    from natcat.plotting import plot_genesis, save
+    from natcat.plotting import add_source_note, plot_genesis, save
     from natcat.stochastic.genesis import extract_genesis_points
 
     model = ctx.catalog_model
@@ -290,27 +501,33 @@ def fig_genesis_points(ctx: FigureCache) -> None:
         synthetic,
         kde=getattr(model.genesis, "kde", None),
         title="Storm genesis — historical record vs. KDE samples",
+        subtitle="Where each storm first appears in the record, and where the fitted "
+        "kernel density puts them",
     )
+    add_source_note(fig, "Source: NHC HURDAT2 / ATCF best tracks; natcat genesis model")
     save(fig, FIGURES_DIR / "genesis_points.png")
 
 
 @figure("land_decay")
 def fig_land_decay(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_land_decay, save
+    from natcat.plotting import add_source_note, plot_land_decay, save
     from natcat.stochastic import extract_landfall_segments
 
     model = ctx.catalog_model
     fig, _ = plot_land_decay(
         model.land_decay,
         extract_landfall_segments(model.tracks),
-        title="Inland decay: historical landfalls vs. fitted model",
+        title="Storms weaken inland towards a floor, not to nothing",
+        subtitle="Median observed wind per 3-hour bin with its inter-quartile band, "
+        "against the fitted decay model",
     )
+    add_source_note(fig, "Source: NHC ATCF best tracks, landfalling North Atlantic storms")
     save(fig, FIGURES_DIR / "land_decay.png")
 
 
 @figure("synthetic_tracks")
 def fig_synthetic_tracks(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_catalog_comparison, save
+    from natcat.plotting import add_source_note, plot_catalog_comparison, save
 
     historical = ctx.catalog_model.tracks
     rng = np.random.default_rng(42)
@@ -324,23 +541,40 @@ def fig_synthetic_tracks(ctx: FigureCache) -> None:
         extent=CATALOG_EXTENT,
         max_storms=150,
         title="Tropical cyclone tracks — historical sample vs. synthetic event set",
+        subtitle=f"Equal-sized samples of {sample_size} storms, North Atlantic basin · "
+        f"synthetic set drawn from {ctx.args.years:,} simulated years",
+    )
+    add_source_note(
+        fig, "Source: NHC HURDAT2 / ATCF best tracks; natcat stochastic track generator"
     )
     save(fig, FIGURES_DIR / "synthetic_tracks.png")
 
 
+def _simulation_source(ctx: FigureCache) -> str:
+    """Source line shared by the figures drawn from the loss simulation."""
+    exposure = "synthetic exposure" if ctx.args.skip_litpop else "LitPop exposure (CLIMADA)"
+    years = ctx.simulation_results.n_years
+    return (
+        f"Source: natcat stochastic event set fitted to NHC ATCF best tracks, "
+        f"{years:,} simulated years on {exposure}"
+    )
+
+
 @figure("annual_loss_distribution")
 def fig_annual_loss_distribution(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_annual_loss_distribution, save
+    from natcat.plotting import add_source_note, plot_annual_loss_distribution, save
 
     fig, _ = plot_annual_loss_distribution(ctx.simulation_results.annual_losses)
+    add_source_note(fig, _simulation_source(ctx))
     save(fig, FIGURES_DIR / "annual_loss_distribution.png")
 
 
 @figure("ep_curves")
 def fig_ep_curves(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_ep_curve, save
+    from natcat.plotting import add_source_note, plot_ep_curve, save
 
     fig, _ = plot_ep_curve(ctx.ep, highlight_rps=RETURN_PERIODS)
+    add_source_note(fig, _simulation_source(ctx))
     save(fig, FIGURES_DIR / "ep_curves.png")
 
 
@@ -393,6 +627,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help=f"Comma-separated figure names to generate. Known: {', '.join(sorted(FIGURES))}",
     )
+    parser.add_argument(
+        "--theme",
+        choices=("dark", "light", "default"),
+        default="dark",
+        help="Theme of every figure: 'dark' (published look), 'light' (print), or 'default' "
+        "(the package defaults: light charts, dark maps)",
+    )
     args = parser.parse_args(argv)
     if args.quick:
         args.years = min(args.years, 200)
@@ -416,6 +657,10 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         logger.error("Unknown figure name(s): %s. Known: %s", unknown, sorted(FIGURES))
         return 1
+
+    from natcat.plotting.style import set_theme
+
+    set_theme(None if args.theme == "default" else args.theme)
 
     ctx = FigureCache(args)
     failures: list[str] = []

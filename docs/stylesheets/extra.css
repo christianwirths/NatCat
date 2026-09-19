@@ -70,3 +70,11 @@
   font-size: 0.7rem;
   color: var(--md-default-fg-color--light);
 }
+
+/* Published figures are dark cards: round their corners and give them a hairline
+   edge so they sit on a light page and do not dissolve into the dark one. */
+.md-typeset img[src*="assets/figures/"],
+.md-typeset img[src*="assets/animations/"] {
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.22), 0 6px 24px rgba(10, 16, 28, 0.18);
+}

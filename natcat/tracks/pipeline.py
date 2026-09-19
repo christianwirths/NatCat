@@ -23,7 +23,7 @@ def load_best_track(
     *,
     freq: str = DEFAULT_TRACK_FREQ,
     method: str = "linear",
-    truncate_after_hurricane: bool = True,
+    truncate_after_hurricane: bool = False,
     data_dir: str | Path | None = None,
     download: bool = True,
 ) -> pd.DataFrame:
@@ -43,11 +43,13 @@ def load_best_track(
     freq : str, default DEFAULT_TRACK_FREQ ('5min')
         Time step of the processed track (see :func:`natcat.tracks.prepare_track`
         for why a coarse step is a bad idea).
-    method : {'linear', 'cubic'}, default 'linear'
-        Interpolation kind.
-    truncate_after_hurricane : bool, default True
+    method : {'linear', 'spline', 'cubic'}, default 'linear'
+        Interpolation kind, see :func:`~natcat.tracks.processing.interpolate_track`.
+        ``'spline'`` gives a smooth path with a continuously turning heading.
+    truncate_after_hurricane : bool, default False
         Cut the track after its last hurricane-strength fix (see
-        :func:`natcat.tracks.truncate_after_hurricane`).
+        :func:`natcat.tracks.truncate_after_hurricane`). Off by default: the
+        tropical-storm phase after landfall carries real wind damage.
     data_dir : str or pathlib.Path, optional
         Root data directory. Defaults to :func:`natcat.config.get_data_dir`.
     download : bool, default True

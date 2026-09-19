@@ -229,7 +229,7 @@ class LossSimulator:
         losses low: on the Florida LitPop portfolio a 1-hour step gives about
         25 % less AAL than 5 minutes (and a thinner tail) for roughly one
         eighth of the run time. Use ``'1h'`` for quick exploration only.
-    truncate_after_hurricane : bool, default True
+    truncate_after_hurricane : bool, default False
         Cut each synthetic track after its last fix at or above hurricane
         strength (``max_wind_speed_kt >= 64``) before evaluating the wind
         field, mirroring :func:`natcat.tracks.prepare_track`. Storms that
@@ -300,7 +300,7 @@ class LossSimulator:
         *,
         buffer_deg: float = 5.0,
         freq: str = DEFAULT_TRACK_FREQ,
-        truncate_after_hurricane: bool = True,
+        truncate_after_hurricane: bool = False,
         seed: int | None = None,
         hazard_params: Mapping[str, Any] | None = None,
         datacentre: DataCentreModel | None = None,

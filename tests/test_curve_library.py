@@ -17,8 +17,10 @@ from natcat.hazards import TropicalCycloneHazard
 from natcat.loss import LossCalculator
 from natcat.vulnerability import (
     CALIBRATED_PARAMS,
+    EMANUEL_CALIBRATED_PARAMS,
     Curve,
     CurveLibrary,
+    EmanuelVulnerability,
     LibraryVulnerability,
     ModifierTable,
     ValueDependentVulnerability,
@@ -110,17 +112,51 @@ def test_logistic_scale_caps_the_curve():
     assert float(curve.mdr(1000.0)) == pytest.approx(0.8)
 
 
-def test_value_logistic_matches_calibrated_model(library: CurveLibrary):
+def test_emanuel_form_matches_the_calibrated_model(library: CurveLibrary):
     curve = library.get_by_id(FALLBACK_CURVE_ID)
+    assert curve.form == "emanuel"
     winds = np.linspace(0.0, 180.0, 37)
     tiv = np.logspace(4.0, 9.0, 37)
-    expected = ValueDependentVulnerability.calibrated().damage_ratio(winds, tiv=tiv)
+    expected = EmanuelVulnerability.calibrated().damage_ratio(winds, tiv=tiv)
     np.testing.assert_array_equal(curve.mdr(winds, tiv=tiv), expected)
 
 
-def test_value_logistic_params_are_the_calibrated_ones(library: CurveLibrary):
+def test_emanuel_form_is_the_cubic_sigmoid():
+    """The form is evaluated through EmanuelVulnerability, value dependence included."""
+    curve = Curve(
+        id="c",
+        model_class="UNK",
+        coverage=1,
+        form="emanuel",
+        params={"v_thresh_kt": 45.0, "v_half_kt": 150.0, "v_half_slope": 12.0},
+    )
+    winds = np.linspace(0.0, 250.0, 51)
+    tiv = np.logspace(4.0, 9.0, 51)
+    model = EmanuelVulnerability(v_thresh_kt=45.0, v_half_kt=150.0, v_half_slope=12.0)
+    np.testing.assert_array_equal(curve.mdr(winds, tiv=tiv), model.damage_ratio(winds, tiv=tiv))
+    # Zero up to the threshold, saturating at one.
+    assert float(curve.mdr(45.0, tiv=1e7)) == 0.0
+    assert float(curve.mdr(1e5, tiv=1e7)) == pytest.approx(1.0)
+
+
+def test_emanuel_params_are_the_calibrated_ones(library: CurveLibrary):
     params = library.get_by_id(FALLBACK_CURVE_ID).params
-    assert {k: float(v) for k, v in params.items()} == CALIBRATED_PARAMS
+    assert {k: float(v) for k, v in params.items()} == EMANUEL_CALIBRATED_PARAMS
+
+
+def test_value_logistic_matches_the_value_dependent_model():
+    """The legacy form stays fully supported, on its legacy parameters."""
+    curve = Curve(
+        id="legacy",
+        model_class="UNK",
+        coverage=1,
+        form="value_logistic",
+        params=dict(CALIBRATED_PARAMS),
+    )
+    winds = np.linspace(0.0, 180.0, 37)
+    tiv = np.logspace(4.0, 9.0, 37)
+    expected = ValueDependentVulnerability(**CALIBRATED_PARAMS).damage_ratio(winds, tiv=tiv)
+    np.testing.assert_array_equal(curve.mdr(winds, tiv=tiv), expected)
 
 
 def test_table_form_interpolates_and_clamps():
@@ -303,6 +339,42 @@ def test_modifier_on_a_value_logistic_curve_is_rejected(tmp_path):
         CurveLibrary.load(tmp_path)
 
 
+def test_modifier_on_an_emanuel_curve_is_rejected(tmp_path):
+    """The calibrated aggregate curve carries the effect already, whatever its form."""
+    text = textwrap.dedent(
+        """
+        schema_version: 1
+        library_version: "test-2"
+        peril: WTC
+        curves:
+          - id: wtc.fallback.UNK
+            model_class: UNK
+            coverage: 1
+            form: emanuel
+            params: {v_thresh_kt: 50.0, v_half_kt: 163.0, v_half_slope: 0.0}
+            source: "unit test"
+            version: "2.0"
+            notes: ""
+        modifiers:
+          - id: bad.mod
+            applies_to: ["wtc.*"]
+            key: YearBuilt
+            kind: piecewise
+            table: [{min: 1, max: 1994, factor: 1.25}]
+            source: "unit test"
+            version: "0.1-placeholder"
+            notes: ""
+        """
+    )
+    write_library(tmp_path, text)
+    with pytest.raises(ValueError, match="must not apply"):
+        CurveLibrary.load(tmp_path)
+
+
+def test_the_packaged_fallback_has_no_modifier(library: CurveLibrary):
+    assert library.modifiers_for(FALLBACK_CURVE_ID) == []
+
+
 def test_unknown_top_level_keys_survive_on_extra(tmp_path):
     text = MINIMAL_LIBRARY + textwrap.dedent(
         """
@@ -425,6 +497,19 @@ def test_a_value_logistic_curve_needs_its_five_parameters(tmp_path):
     write_library(tmp_path, text)
     with pytest.raises(ValueError, match="threshold_kt"):
         CurveLibrary.load(tmp_path)
+
+
+@pytest.mark.parametrize("dropped", ["v_thresh_kt", "v_half_kt", "v_half_slope"])
+def test_an_emanuel_curve_needs_its_three_parameters(tmp_path, dropped):
+    params = {"v_thresh_kt": 50.0, "v_half_kt": 163.0, "v_half_slope": 0.0}
+    params.pop(dropped)
+    text = MINIMAL_LIBRARY.replace("form: logistic", "form: emanuel").replace(
+        "params: {threshold: 40, v50: 100, k: 0.12, scale: 1.0}", f"params: {params}"
+    )
+    write_library(tmp_path, text)
+    with pytest.raises(ValueError, match="test.building.RES") as error:
+        CurveLibrary.load(tmp_path)
+    assert dropped in str(error.value)
 
 
 def derived_curve(params: str, derived_from: str = "test.building.RES") -> str:
@@ -824,19 +909,17 @@ def test_unknown_portfolio_matches_the_calibrated_model(model: LibraryVulnerabil
     portfolio = Portfolio.from_dataframe(legacy)
     assert set(portfolio.model_class) == {"UNK"}
     winds = np.linspace(20.0, 180.0, 100)
-    expected = ValueDependentVulnerability.calibrated().damage_ratio(
-        winds, tiv=legacy["tiv"].to_numpy()
-    )
+    expected = EmanuelVulnerability.calibrated().damage_ratio(winds, tiv=legacy["tiv"].to_numpy())
     np.testing.assert_array_equal(
         model.coverage_damage_ratio(winds, portfolio, Coverage.BUILDING), expected
     )
 
 
 def test_back_compat_damage_ratio_matches_the_calibrated_model(model: LibraryVulnerability):
-    """Bit-for-bit: the coverage-aware fallback chain must not move legacy losses."""
+    """Bit-for-bit: the fallback chain must agree with the calibrated aggregate model."""
     winds = np.linspace(0.0, 200.0, 61)
     tiv = np.logspace(3.0, 9.0, 61)
-    expected = ValueDependentVulnerability.calibrated().damage_ratio(winds, tiv=tiv)
+    expected = EmanuelVulnerability.calibrated().damage_ratio(winds, tiv=tiv)
     np.testing.assert_array_equal(model.damage_ratio(winds, None, tiv=tiv), expected)
     # Same through a fresh model with no library handed in, and with the
     # construction argument the legacy interface still accepts and ignores.
@@ -861,7 +944,7 @@ def test_a_modifier_cannot_push_a_curve_past_its_asymptote(model: LibraryVulnera
 def test_curve_upper_is_the_form_asymptote(library: CurveLibrary):
     assert library.get_by_id("wtc.building.COM").upper == 0.767
     assert library.get_by_id("wtc.contents.COM").upper == 0.88
-    # A value_logistic carries its own implicit ceiling and is never modified.
+    # An aggregate curve carries its own implicit ceiling and is never modified.
     assert library.get_by_id(FALLBACK_CURVE_ID).upper == 1.0
     assert Curve(id="c", model_class="RES", coverage=1, form="table", params={}).upper == 1.0
 
@@ -870,12 +953,10 @@ def test_inside_the_legacy_loss_calculator(tiny_processed, model: LibraryVulnera
     portfolio = synthetic_portfolio(50, bounds=(25.5, 27.5, -80.6, -79.6), seed=3)
     hazard = TropicalCycloneHazard(tiny_processed)
     library_losses = LossCalculator(hazard, model).compute(portfolio)
-    legacy_losses = LossCalculator(hazard, ValueDependentVulnerability.calibrated()).compute(
-        portfolio
-    )
+    aggregate_losses = LossCalculator(hazard, EmanuelVulnerability.calibrated()).compute(portfolio)
     assert library_losses["loss"].sum() > 0.0
     np.testing.assert_array_equal(
-        library_losses["loss"].to_numpy(), legacy_losses["loss"].to_numpy()
+        library_losses["loss"].to_numpy(), aggregate_losses["loss"].to_numpy()
     )
 
 
