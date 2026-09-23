@@ -24,7 +24,7 @@ Wind speeds are 1-minute sustained at 10 m in knots; times in days.
 | RES building curve | threshold 45, \(v_{50}\) 106.0, \(k\) 0.097, scale 0.967, cv 0.70 | Hazus WSF1+WSF2 | high |
 | COM building curve | 55, 114.6, 0.078, 0.767, cv 0.80 | Hazus MECBL+CECBL+SECBL | high |
 | IND building curve | 50, 102.1, 0.088, 0.863, cv 0.85 | Hazus SPMB | high |
-| RES / COM / IND contents | see [contents](#4-contents-from-building-damage) | Hazus `DamLossDescID` 6 vs 5 | high |
+| RES / COM / IND contents | see [contents](#contents-from-building-damage) | Hazus `DamLossDescID` 6 vs 5 | high |
 | `DC_envelope` curve | 55, 121.9, 0.082, 0.672, cv 0.50 | Hazus CECBL/SECBL hardened blend | medium |
 | `DC_me_yard` curve | 45, 112.0, 0.075, 0.750, cv 0.60 | judgement, bounded by Hazus SPMB and Miami-Dade NOAs | low |
 | `DC_IT` contents | \(a\) 1.60, \(b\) 1.05, cap 0.85, cv 0.60 | mechanism argument on Hazus §8.1.7.3 | low |
@@ -40,7 +40,7 @@ Wind speeds are 1-minute sustained at 10 m in knots; times in days.
 | `d_env_fail` | 0.30 | Hazus §8.1.8.2 | medium |
 | `d_me_fail`, `d_it_fail` | 0.45, 0.70 | judgement | low |
 | Tier defaults | see [tier defaults](#tier-defaults) | Uptime Tier Standard, TIA-942-B, SEC filings | medium |
-| Year-built modifier RES / COM | see [year built](#10-year-built-modifier) | Hazus configuration bundles; damping uncited | medium |
+| Year-built modifier RES / COM | see [year built](#year-built-modifier) | Hazus configuration bundles; damping uncited | medium |
 | Year-built modifier IND | 1.24 / 0.91 | Hazus deck quality; era mapping is a NatCat proxy | low |
 | Tier modifier on `DC_me_yard` | 1.15 / 1.05 / 0.95 / 0.85 (Tier I–IV) | none found | placeholder |
 | Generator reliability | recommended, not in the model | NRC/INL, IEEE 493 | low |
@@ -184,7 +184,7 @@ Dropping opening protection multiplies the 100 kt damage ratio by 5. The Hazus e
 classes were rejected: they land near generic COM (HUEF.EO: scale 0.84, \(k\) 0.078, \(v_{50}\)
 109 kt at z0 = 0.15 m) because they include weak variants. Confidence is medium: solid Hazus data,
 judgement in the mapping, corroborated by the absence of any documented data-centre shell failure
-([case evidence](#11-case-evidence)). A real shell's wind design basis or a post-storm assessment
+([case evidence](#case-evidence)). A real shell's wind design basis or a post-storm assessment
 would change it.
 
 ### DC_me_yard: the outdoor M&E yard
