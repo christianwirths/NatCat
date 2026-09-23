@@ -120,4 +120,5 @@ nav:
       - Utils: api/utils.md
   - Contributing: contributing.md
   - Changelog: changelog.md
+  - Roadmap: roadmap.md
   - Migration from src/: migration.md

@@ -1,6 +1,6 @@
 # Contributing
 
-NatCat is a personal, actively developed project; contributions and issue reports are welcome via
+NatCat is a personal project under active development. Issues and pull requests are welcome on
 GitHub.
 
 ## Development setup
@@ -16,16 +16,15 @@ pip install -e ".[dev,geo,docs]"
 ## Code standards
 
 - Python 3.10+, type hints on all public functions.
-- Docstrings in **numpy style** (`Parameters` / `Returns` / `Raises` / `Examples`) &#8212;
-  `mkdocstrings` renders these directly into the [API reference](api/data.md).
+- Numpy-style docstrings (`Parameters` / `Returns` / `Raises` / `Examples`), rendered by
+  `mkdocstrings` into the [API reference](api/data.md).
 - Every module has a module docstring and an explicit `__all__`; no wildcard imports.
-- Pure functions: never mutate an input DataFrame &#8212; copy first.
+- Pure functions: never mutate an input DataFrame; copy first.
 - No `print` in library code; use `logging.getLogger(__name__)`. Long-running loops accept a
   `progress: bool` argument controlling a `tqdm` bar.
-- Heavy dependencies (`climada`, `cartopy` &#8212; the optional `geo` extra &#8212; plus the core
-  `global_land_mask` and `scikit-learn`) are imported lazily inside the functions that need them,
-  so `import natcat` never pays their import cost and never requires `climada`/`cartopy` to be
-  installed.
+- Heavy dependencies (`climada` and `cartopy` from the `geo` extra, plus `global_land_mask` and
+  `scikit-learn`) are imported inside the functions that need them, so `import natcat` stays fast
+  and never requires the `geo` extra.
 - Any randomness takes a `seed` or an explicit `numpy.random.Generator`; never call the global
   `numpy.random` API from library code.
 
@@ -40,12 +39,12 @@ Configuration lives in `pyproject.toml`: line length 100, rule sets `E, F, I, W,
 ## Tests
 
 ```bash
-pytest
+pytest -q
 ```
 
-Tests must pass offline. Tests that require the historical archive
-(`data/raw/bal142018.dat`, the full `data/raw/bal*.dat` set) skip gracefully via `pytest.skip` when
-the fixture data is absent; tests that require network access are marked and skipped by default.
+Tests must pass offline. Tests that need the historical archive (`data/raw/bal142018.dat`, the
+full `data/raw/bal*.dat` set) skip when it is absent; tests that need network access are marked
+and skipped by default.
 
 ## Building the documentation
 
@@ -53,17 +52,13 @@ the fixture data is absent; tests that require network access are marked and ski
 mkdocs serve
 ```
 
-opens a live-reloading local copy of this site at `http://127.0.0.1:8000`. To build the static
-site (as CI does):
+serves a live-reloading copy at `http://127.0.0.1:8000`. CI builds the static site with
 
 ```bash
 mkdocs build --strict
 ```
 
-`--strict` treats warnings (broken internal links, missing nav targets) as errors. Missing
-`natcat.*` modules or missing example notebooks/figures are expected only while a given piece of
-the refactor is still in progress; a green `--strict` build is exit-criteria once `natcat/`,
-`notebooks/` and `docs/assets/` are all in place.
+which fails on warnings such as broken internal links or missing nav targets.
 
 ## Pull requests
 
