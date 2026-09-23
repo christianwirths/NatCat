@@ -178,15 +178,6 @@ python scripts/make_figures.py --quick   # regenerate figures (200-year simulati
 The repository holds `natcat/`, `tests/`, `docs/`, `notebooks/`, `scripts/` and `legacy/`
 (first-generation forecast code, unmaintained).
 
-## Roadmap
-
-- Intensity-conditioned RMW in the stochastic model (the current random walk makes the tail too heavy)
-- Holland (1980) wind profile
-- Per-occupancy curves fitted to claims (currently transferred Hazus analogues)
-- Storm surge; East and West Pacific basins
-- Reinsurance structures (excess-of-loss, quota share) on the event loss table
-- Data centres: cooling/make-up water, generator and transfer-switch reliability, ring-of-points grid outage
-
 ## References
 
 - Holland, G. J. (1980). An analytic model of the wind and pressure profiles in hurricanes. *Mon. Wea. Rev.*
