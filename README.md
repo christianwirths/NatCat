@@ -5,8 +5,8 @@
 <h1 align="center">NatCat</h1>
 
 <p align="center">
-  <em>An open tropical-cyclone catastrophe-modelling framework: from storm track to loss, and from
-  a century of historical tracks to a stochastic event set with exceedance-probability curves.</em>
+  <em>An open tropical-cyclone catastrophe model: from storm track to loss, and from a century of
+  historical tracks to a stochastic event set with exceedance-probability curves.</em>
 </p>
 
 <p align="center">
@@ -18,42 +18,32 @@
 
 ---
 
-NatCat implements the standard catastrophe-model chain used in (re)insurance for the tropical
-cyclone (TC) peril:
-
 | Component | What it does | Module |
 |---|---|---|
-| **Data** | Reads NHC ATCF best-track (B-deck) and forecast (A-deck) files, downloads the archive on demand | `natcat.data` |
-| **Tracks** | De-duplicates fixes, fills missing radius of maximum wind, interpolates to a fine time step, derives translation speed and heading | `natcat.tracks` |
-| **Hazard** | Vectorised parametric wind field (Rankine vortex with motion asymmetry) giving maximum sustained wind at every location | `natcat.hazards` |
-| **Vulnerability** | Versioned YAML curve library with per-entry provenance (Hazus-derived curves by occupancy, modifiers, beta secondary uncertainty), a three-component data-centre model with explicit downtime, and the original sigmoid curves | `natcat.vulnerability` |
-| **Exposure** | OED-native `Portfolio` (occupancy and construction codes, four coverages, policy terms), data-centre portfolios (synthetic or OpenStreetMap), legacy synthetic portfolios, LitPop via CLIMADA | `natcat.exposure` |
-| **Loss** | Per-coverage ground-up and gross loss engine, time-evolving loss, multi-year simulation with a streaming event loss table | `natcat.loss` |
-| **Stochastic** | Empirical Markov track generator calibrated on 1900–2020 Atlantic best tracks | `natcat.stochastic` |
-| **Financial** | Location deductibles and limits (ground-up → gross), AEP/OEP curves with a generalized-Pareto tail, return periods, average annual loss | `natcat.financial` |
-| **Plotting** | Publication-quality maps, curves and animations in a consistent house style | `natcat.plotting` |
+| **Data** | Reads NHC ATCF best-track and forecast files, downloads on demand | `natcat.data` |
+| **Tracks** | De-duplicates fixes, fills missing RMW, interpolates, derives storm motion | `natcat.tracks` |
+| **Hazard** | Vectorised Rankine wind field with motion asymmetry | `natcat.hazards` |
+| **Vulnerability** | Versioned YAML curve library with per-curve provenance; data-centre model with downtime | `natcat.vulnerability` |
+| **Exposure** | OED `Portfolio`, data-centre, synthetic and LitPop portfolios | `natcat.exposure` |
+| **Loss** | Per-coverage ground-up and gross loss, multi-year simulation, event loss table | `natcat.loss` |
+| **Stochastic** | Empirical Markov track generator fitted on 1900–2020 Atlantic tracks | `natcat.stochastic` |
+| **Financial** | Location terms, AEP/OEP with a GPD tail, return periods, AAL | `natcat.financial` |
+| **Plotting** | Maps, curves and animations in one house style | `natcat.plotting` |
 
-Full documentation, methodology and API reference: **https://christianwirths.github.io/NatCat/**
+Documentation, methodology and API reference: **https://christianwirths.github.io/NatCat/**
 
 ## Installation
 
 ```bash
 git clone https://github.com/christianwirths/NatCat.git
 cd NatCat
-conda env create -f environment.yml   # creates the "NatCat" env and installs natcat in editable mode
+conda env create -f environment.yml   # creates the "NatCat" env, installs natcat editable
 conda activate NatCat
 ```
 
-Or into an existing environment:
-
-```bash
-pip install -e .            # core: numpy, pandas, scipy, matplotlib, scikit-learn, ...
-pip install -e ".[geo]"     # + cartopy (maps) and climada (LitPop exposure)
-pip install -e ".[dev,docs]"
-```
-
-Track data is downloaded from the NHC archive on first use into `data/raw/` (override with the
-`NATCAT_DATA_DIR` environment variable).
+Or `pip install -e .` into an existing environment. Extras: `geo` (cartopy, CLIMADA), `elt`
+(pyarrow), `dev`, `docs`. Track data downloads into `data/raw/` on first use; set
+`NATCAT_DATA_DIR` to change the location.
 
 ## Quickstart: Hurricane Michael (2018)
 
@@ -63,7 +53,7 @@ from natcat import (
     load_best_track, synthetic_portfolio, plotting,
 )
 
-track = load_best_track(2018, "al", "14")                      # NHC id AL142018, 5-minute track
+track = load_best_track(2018, "al", "14")                      # AL142018, 5-minute steps
 portfolio = synthetic_portfolio(n=2000, bounds=(29.0, 31.0, -86.5, -84.5), seed=1)
 
 calc = LossCalculator(TropicalCycloneHazard(track), ValueDependentVulnerability.calibrated())
@@ -77,8 +67,7 @@ plotting.plot_footprint(result, extent=(-89, -79, 24.3, 33.2), portfolio=portfol
   <img src="docs/assets/figures/michael_footprint.png" alt="Modelled damage ratio for Hurricane Michael on LitPop exposure" width="72%">
 </p>
 
-The same pipeline evaluated at successive time steps gives the damage evolution as the storm
-crosses the portfolio:
+`calc.compute_history` evaluates the same chain at successive time steps:
 
 <p align="center">
   <img src="docs/assets/animations/michael_damage_evolution.gif" alt="Damage evolution of Hurricane Michael" width="72%">
@@ -86,13 +75,15 @@ crosses the portfolio:
 
 ## Stochastic event set and risk metrics
 
+Continuing from the quickstart:
+
 ```python
-from natcat import SyntheticTCCatalog, LossSimulator, ExceedanceProbability, load_litpop_exposure
+from natcat import ExceedanceProbability, LossSimulator, SyntheticTCCatalog, load_litpop_exposure
 
 catalog = SyntheticTCCatalog(seed=42).fit("data/raw")          # 1,495 historical Atlantic tracks
 portfolio = load_litpop_exposure("USA", bounds=(24.5, 32.0, -87.6, -80.0))
 
-vulnerability = ValueDependentVulnerability.calibrated()               # fitted to 19 US landfalls
+vulnerability = ValueDependentVulnerability.calibrated()
 results = LossSimulator(catalog, portfolio, vulnerability, seed=42).run(n_years=1000)
 ep = ExceedanceProbability.from_simulation(results)
 
@@ -110,7 +101,8 @@ plotting.plot_ep_curve(ep)
   </tr>
 </table>
 
-Reference run on the Florida / Gulf-coast LitPop portfolio above (12,201 locations, total insured value $5.1 T; 1,000 simulated years, seed 42):
+Reference run: Florida / Gulf-coast LitPop portfolio (12,201 locations, TIV $5.1 T), 1,000
+simulated years, seed 42, ground-up loss.
 
 | Metric | Value |
 |---|---|
@@ -120,104 +112,80 @@ Reference run on the Florida / Gulf-coast LitPop portfolio above (12,201 locatio
 | 1-in-100 AEP loss | $154 B |
 | 1-in-250 AEP loss | $262 B |
 
-These are ground-up losses from an uncalibrated research model. See the documentation's
-[limitations page](docs/methodology/limitations.md) before reading anything into the numbers.
+This is a research model. Read the [limitations page](docs/methodology/limitations.md) before
+using these numbers.
 
-### Data centres and OED portfolios
+## Data centres and OED portfolios
 
-Exposure can be an OED portfolio — occupancy and construction codes, four coverages, location
-deductibles and limits. Occupancy `2306` (data centre) is modelled as a hardened envelope, an
-outdoor mechanical/electrical yard and IT contents that follow the envelope, with business
-interruption from an explicit downtime model (grid outage, fuel autonomy, restoration):
+Exposure can be an OED portfolio with occupancy and construction codes, four coverages, and
+location deductibles and limits. Data centres (occupancy `2306`) get a three-component model
+(envelope, outdoor M&E yard, IT contents) and business interruption from an explicit downtime
+model.
 
 ```python
 from natcat.exposure import Portfolio, synthetic_datacentre_portfolio   # or Portfolio.from_oed("loc.csv")
 from natcat.loss import LossEngine
 from natcat.vulnerability import CurveLibrary, DataCentreModel, LibraryVulnerability
 
-library = CurveLibrary.load()                                  # versioned YAML, provenance per curve
+library = CurveLibrary.load()
 portfolio = synthetic_datacentre_portfolio(40, seed=7, bounds=(29.3, 31.2, -87.0, -84.0))
 
 engine = LossEngine(LibraryVulnerability(library), datacentre=DataCentreModel(library))
 result = engine.compute(TropicalCycloneHazard(track), portfolio, event_id="AL142018")
 
-print(result.by_coverage())          # Building / Other / Contents / BI, ground-up and gross
-print(result.locations["bi_days"].describe())     # modelled downtime per site
+print(result.by_coverage())                        # ground-up and gross per coverage
+print(result.locations["bi_days"].describe())      # modelled downtime per site
 ```
 
-The value splits and two of the three data-centre curves are placeholders or low confidence —
-see [Data-centre model](docs/methodology/data-centre.md),
-[Data-centre assumptions](docs/methodology/data-centre-assumptions.md) and
-[notebook 05](notebooks/05_data_centre_portfolio.ipynb).
+The value splits and two of the three data-centre curves are placeholders or low confidence. See
+[Data-centre portfolios](docs/user-guide/data-centre-portfolio.md), the
+[data-centre model](docs/methodology/data-centre.md) and its
+[assumptions](docs/methodology/data-centre-assumptions.md).
 
 ## Calibration
 
-`natcat.calibration` fits a value-dependent vulnerability model, and the Rankine wind-field
-parameters themselves, against observed US landfall losses (NHC Tropical Cyclone Reports,
-GDP-normalised) &#8212; the package's hazard defaults (`decay_exponent=0.5`, `asymmetry_factor=0.3`)
-and `ValueDependentVulnerability.calibrated()` are this calibration's result, with a typical factor
-error of 1.89x (down from 4.35x uncalibrated) against the bundled 19-storm set:
-
-```python
-from natcat.calibration import calibrate_hazard_grid, prepare_inputs, load_observed_losses, normalise_losses
-from natcat.vulnerability import ValueDependentVulnerability
-
-observed = normalise_losses(load_observed_losses(), reference_year=2018)   # GDP-normalised by default
-inputs = prepare_inputs(observed)                  # track + regional exposure per storm, once
-grid = calibrate_hazard_grid(inputs, ValueDependentVulnerability(), seed=0)
-print(grid.summary())
-```
+`natcat.calibration` fits the vulnerability curve and the wind-field parameters to GDP-normalised
+US landfall losses from NHC Tropical Cyclone Reports. The package defaults
+(`decay_exponent=0.5`, `asymmetry_factor=0.3`, `ValueDependentVulnerability.calibrated()`) are
+its result: a typical factor error of 1.89x on the bundled 19-storm set, against 4.35x
+uncalibrated. See [Calibration](docs/user-guide/calibration.md) and the
+[methodology](docs/methodology/calibration.md), which lists the caveats on the loss data.
 
 <p align="center">
   <img src="docs/assets/figures/calibration_scatter.png" alt="Modelled vs observed storm loss, before and after calibration" width="72%">
 </p>
 
-See [Calibration](docs/user-guide/calibration.md) and
-[Calibration methodology](docs/methodology/calibration.md) &#8212; including a frank list of
-caveats around the bundled loss data &#8212; before using a calibrated model for anything beyond
-exploration.
-
 ## Example notebooks
 
 | Notebook | Content |
 |---|---|
-| [`01_single_event_loss`](notebooks/01_single_event_loss.ipynb) | Best track to portfolio loss, footprint map, time-evolving damage |
-| [`02_stochastic_event_set`](notebooks/02_stochastic_event_set.ipynb) | Genesis sampling, Markov track walk, historical vs synthetic comparison |
-| [`03_portfolio_risk_metrics`](notebooks/03_portfolio_risk_metrics.ipynb) | Multi-year simulation, AAL, AEP/OEP, return periods, layer pricing |
-| [`04_calibration`](notebooks/04_calibration.ipynb) | Observed losses, cases, fitting `ValueDependentVulnerability`, applying it to Hurricane Michael |
-| [`05_data_centre_portfolio`](notebooks/05_data_centre_portfolio.ipynb) | OED data-centre portfolio, curve provenance, per-coverage loss, BI days, policy terms, secondary uncertainty |
-
-## Repository layout
-
-```
-natcat/        the package (see table above)
-tests/         pytest suite, runs offline (data-dependent tests skip on a clean clone)
-docs/          MkDocs Material site: user guide, methodology, API reference
-notebooks/     executed example notebooks
-scripts/       make_figures.py regenerates every figure in docs/assets
-legacy/        first-generation A-deck forecast notebooks and modules (unmaintained)
-```
+| [`01_single_event_loss`](notebooks/01_single_event_loss.ipynb) | Best track to loss, footprint map, time-evolving damage |
+| [`02_stochastic_event_set`](notebooks/02_stochastic_event_set.ipynb) | Genesis, Markov track walk, historical vs synthetic tracks |
+| [`03_portfolio_risk_metrics`](notebooks/03_portfolio_risk_metrics.ipynb) | Multi-year simulation, AAL, AEP/OEP, layer pricing |
+| [`04_calibration`](notebooks/04_calibration.ipynb) | Observed losses, fitting `ValueDependentVulnerability` |
+| [`05_data_centre_portfolio`](notebooks/05_data_centre_portfolio.ipynb) | OED data centres, per-coverage loss, BI days, terms, secondary uncertainty |
+| [`06_curve_library_playground`](notebooks/06_curve_library_playground.ipynb) | Interactive tour of the curve library |
 
 ## Development
 
 ```bash
-pytest -q                 # tests
-ruff check natcat tests   # lint
-mkdocs serve              # docs at http://127.0.0.1:8000
+pytest -q                                # tests; run offline, data-dependent tests skip
+ruff check natcat tests                  # lint
+mkdocs serve                             # docs at http://127.0.0.1:8000
 python scripts/make_figures.py --quick   # regenerate figures (200-year simulation)
 ```
 
+The repository holds `natcat/`, `tests/`, `docs/`, `notebooks/`, `scripts/` and `legacy/`
+(first-generation forecast code, unmaintained).
+
 ## Roadmap
 
-- Intensity-conditioned radius of maximum wind in the stochastic model (currently an unconstrained
-  random walk, which makes the loss tail too heavy)
-- Holland (1980) wind profile and Willoughby-type RMW relations
-- OED-native calibration cases: the curve library's per-occupancy curves are transferred Hazus
-  analogues, not fitted against claims
-- Storm-surge sub-peril; East Pacific and West Pacific basins
-- Reinsurance structures (excess-of-loss layers, quota share) on top of the event loss table
-- Data centres: a cooling/make-up-water term, generator and transfer-switch reliability, and a
-  ring-of-points grid-outage estimate
+- Intensity-conditioned RMW in the stochastic model (the current random walk makes the tail too heavy)
+- Holland (1980) wind profile
+- Per-occupancy curves fitted to claims (currently transferred Hazus analogues)
+- Storm surge; East and West Pacific basins
+- Reinsurance structures (excess-of-loss, quota share) on the event loss table
+- Data centres: cooling/make-up water, generator and transfer-switch reliability, ring-of-points grid outage
 
 ## References
 

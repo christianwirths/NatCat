@@ -1,13 +1,13 @@
 # Configuration
 
-NatCat keeps configuration minimal and explicit: a resolved data directory plus a handful of
-physical/statistical constants, all overridable per call rather than through global state.
+NatCat has no global settings object. It resolves one data directory, and every model parameter
+is a keyword argument on the class or function that uses it.
 
 ## Data directory
 
-`natcat.config` resolves the data directory once, in order of precedence:
+`natcat.config.get_data_dir()` returns the first of:
 
-1. `NATCAT_DATA_DIR` environment variable.
+1. the `NATCAT_DATA_DIR` environment variable;
 2. `<repository root>/data`.
 
 ```bash
@@ -19,52 +19,44 @@ from natcat.config import get_data_dir
 print(get_data_dir())
 ```
 
-Every function that touches disk (`download_best_track`, `load_best_track`,
-`SyntheticTCCatalog.fit`, ...) accepts an explicit `data_dir` argument that overrides this
-resolution for a single call, which is useful in tests and notebooks that point at a fixture
-directory.
+Download and load functions (`download_best_track`, `download_archive`, `load_best_track`,
+`prepare_inputs`) accept `data_dir=` to override this for one call. `SyntheticTCCatalog.fit`
+takes the directory as its first argument.
 
-## Constants and parameters
-
-Rather than a global settings object, NatCat exposes physical/statistical parameters as explicit,
-overridable keyword arguments on the relevant class or function:
+## Parameters
 
 | Where | Parameter | Default | Meaning |
-|-------|-----------|---------|---------|
-| `TropicalCycloneHazard` | `decay_exponent` | `2.0` | Rankine vortex outer-decay exponent |
-| `TropicalCycloneHazard` | `asymmetry_factor` | `0.5` | Fraction of translation speed added asymmetrically |
+|---|---|---|---|
+| `TropicalCycloneHazard` | `decay_exponent` | `0.5` | Rankine outer-decay exponent (calibrated) |
+| `TropicalCycloneHazard` | `asymmetry_factor` | `0.3` | Fraction of translation speed added asymmetrically (calibrated) |
+| `load_best_track`, `LossSimulator` | `freq` | `"5min"` | Track interpolation step |
 | `WindVulnerability` | `threshold_kt` | `40.0` | Wind speed below which damage ratio is 0 |
-| `WindVulnerability` | `CONSTRUCTION_PARAMS` | `{"Frame": {...}, "Masonry": {...}}` | `v_50`/`k` per construction type |
-| `SyntheticTCCatalog` | `grid_size` | `2.0` | Degrees per Markov state-grid cell |
-| `SyntheticTCCatalog` | `land_decay` / `land_rmw_growth` | `None` (fitted `LandDecayModel`) / `1.02` | Over-land wind decay/RMW growth |
-| `ExceedanceProbability` | `tail_quantile` | `0.95` | Empirical/GPD tail split point |
+| `WindVulnerability` | `params` | `CONSTRUCTION_PARAMS` | `v_50`/`k` per construction type |
+| `SyntheticTCCatalog` | `grid_size` | `2.0` | Degrees per Markov grid cell |
+| `SyntheticTCCatalog` | `land_decay` / `land_rmw_growth` | `None` (fitted `LandDecayModel`) / `1.02` | Inland wind decay and RMW growth |
+| `ExceedanceProbability` | `tail_quantile` | `0.95` | Split between empirical curve and GPD tail |
+| `CurveLibrary.load` | `path` | `$NATCAT_CURVES`, else the packaged library | Curve library location |
 
-This keeps every run fully reproducible from its call site &#8212; no hidden global mutation &#8212;
-and each parameter is documented in context in the [Methodology](../methodology/wind-field.md)
-pages rather than only here.
+Each parameter is explained on its [methodology](../methodology/wind-field.md) page.
 
 ## Reproducibility
 
-Every stochastic component takes a `seed` (or accepts an explicit `numpy.random.Generator`) and
-never touches the global `numpy.random` state:
+Stochastic components take a `seed` and never touch the global `numpy.random` state. The same
+seed and fit input give identical catalogs and loss arrays.
 
 ```python
 catalog = SyntheticTCCatalog(seed=42)
 simulator = LossSimulator(catalog, portfolio, vulnerability, seed=7)
 ```
 
-Two runs with the same seed and the same historical fit input produce byte-identical synthetic
-catalogs and simulated loss arrays.
-
 ## Logging
 
-Library code uses the standard `logging` module (`logger = logging.getLogger("natcat...")`)
-rather than `print`, so output is controllable by the caller:
+Library code logs through `logging.getLogger("natcat...")` and never prints:
 
 ```python
 import logging
 logging.basicConfig(level=logging.INFO)
 ```
 
-Long-running loops (`SyntheticTCCatalog.generate`, `LossSimulator.run`) additionally expose a
-`progress: bool` argument that toggles a `tqdm` progress bar, independent of the logging level.
+Long-running calls (`SyntheticTCCatalog.fit`, `SyntheticTCCatalog.generate`, `LossSimulator.run`)
+take a `progress: bool` argument for a `tqdm` bar.

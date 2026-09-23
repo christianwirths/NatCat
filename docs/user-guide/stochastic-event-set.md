@@ -1,125 +1,97 @@
 # Stochastic event set
 
-Calibrate the empirical Markov track model on the historical archive and generate a synthetic
-tropical-cyclone catalog for many simulated years.
+Fit the empirical Markov track model on the historical archive, generate a synthetic catalog, and
+simulate portfolio losses over many years.
 
-## Fit the catalog on historical tracks
+## Fit the catalog
 
 ```python
 from natcat.stochastic import SyntheticTCCatalog
 
-catalog = SyntheticTCCatalog(
-    basin="al",
-    grid_size=2.0,
-    time_step_h=3.0,
-    max_hours=720,
-    n_neighbors=5,
-    min_wind_kt=15.0,
-    land_decay=None,
-    land_remnant_hours=24.0,
-    remnant_wind_kt=34.0,
-    land_rmw_growth=1.02,
-    max_wind_kt=185.0,
-    max_rmw_nm=150.0,
-    seed=42,
-)
-catalog.fit("data/raw")   # loads every b<basin>*.dat via read_best_track + prepare_track(freq="3h")
+catalog = SyntheticTCCatalog(seed=42).fit("data/raw")   # every b<basin>*.dat, prepared at 3 h
 ```
 
-`fit` builds three sub-models from the historical set (exposed as attributes for inspection):
+`fit` builds four sub-models, exposed as attributes:
 
-- `catalog.genesis` &#8212; a `GenesisModel`: KDE over historical genesis (first-fix) points, with
-  land rejection and KNN(5) intensity/RMW assignment.
-- `catalog.transitions` &#8212; a `TransitionModel`: the empirical Markov transition table, keyed by
-  2&deg;&times;2&deg; grid cell.
-- `catalog.frequency` &#8212; a `PoissonFrequency`: storms/year calibrated to the historical mean.
-- `catalog.land_decay` &#8212; a `LandDecayModel`: inland wind decay, fitted by least squares to
-  the historical landfalls (`land_decay=None`, the default) unless a model or legacy factor was
-  given explicitly. Override it with `land_decay=LandDecayModel(rate_per_h=0.095, floor_kt=26.7)`
-  for a literature value (e.g. Kaplan & DeMaria 1995), or `land_decay=0.92` for the pre-fit legacy
-  rule (multiplicative, no background wind). See
-  [Inland decay](../methodology/stochastic-track-generator.md#inland-decay).
+| Attribute | Model |
+|---|---|
+| `catalog.genesis` | `GenesisModel`: KDE over historical first fixes, land rejection, KNN(5) intensity and RMW |
+| `catalog.transitions` | `TransitionModel`: empirical Markov transitions per 2°×2° grid cell |
+| `catalog.frequency` | `PoissonFrequency`: storms per year at the historical mean |
+| `catalog.land_decay` | `LandDecayModel`: inland decay fitted to historical landfalls |
+
+The constructor options (all keyword-only) and their defaults are in the [reference](#reference)
+below. `land_decay=None` fits the decay model. Pass
+`LandDecayModel(rate_per_h=0.095, floor_kt=26.7)` for a literature value (Kaplan & DeMaria 1995),
+or `land_decay=0.92` for the legacy multiplicative rule. See
+[inland decay](../methodology/stochastic-track-generator.md#inland-decay).
 
 ![Historical genesis points and the fitted KDE](../assets/figures/genesis_points.png){ width="100%" }
-*Figure: historical Atlantic genesis locations (1900&#8211;2020) used to fit the genesis KDE.*
+*Figure: historical Atlantic genesis locations (1900–2020) used to fit the genesis KDE.*
 
-!!! warning "One RNG for everything"
-    `SyntheticTCCatalog(seed=...)` creates a single `numpy.random.Generator`
-    (`self.rng = np.random.default_rng(seed)`) that is threaded through genesis sampling, KNN
-    neighbor selection, transition draws and Poisson frequency sampling. No global `np.random`
-    calls are made anywhere in the stochastic module, so a given seed reproduces the exact same
-    catalog run to run.
+`seed` creates one `numpy.random.Generator` that drives genesis, KNN selection, transitions and
+Poisson sampling. The stochastic module makes no global `np.random` calls, so a seed reproduces
+the catalog exactly.
 
-## Generate a synthetic catalog
+## Generate storms
 
 ```python
-# Either a fixed number of storms...
-events = catalog.generate(n_storms=5000)
-
-# ...or a number of synthetic years (storm count sampled from the fitted Poisson rate)
-events = catalog.generate(n_years=1000)
+events = catalog.generate(n_storms=5000)   # a fixed number of storms
+events = catalog.generate(n_years=1000)    # storm count per year drawn from the Poisson rate
 ```
 
-`generate` returns a single DataFrame with columns `storm_id`, `year` (if `n_years` was given),
-`time`, `latitude`, `longitude`, `max_wind_speed_kt`, `radius_max_wind_nm`,
-`translation_speed_kt`, `heading_deg`, `hour`. Requesting `n_storms=0` (or a Poisson draw of 0 for
-a given year) returns an empty DataFrame with the correct columns rather than raising.
+The result has columns `storm_id`, `year` (with `n_years`), `time`, `latitude`, `longitude`,
+`max_wind_speed_kt`, `radius_max_wind_nm`, `translation_speed_kt`, `heading_deg`, `hour`. Zero
+storms gives an empty frame with these columns.
 
 ![Sample of synthetic tropical cyclone tracks](../assets/figures/synthetic_tracks.png){ width="100%" }
-*Figure: synthetic Atlantic tracks generated by the empirical Markov walk.*
+*Figure: synthetic Atlantic tracks from the empirical Markov walk.*
 
-## Simulate losses over many years
-
-`natcat.loss.LossSimulator` drives the catalog against a portfolio, one simulated year at a time,
-and collects the results.
+## Simulate losses
 
 ```python
 from natcat.exposure import synthetic_portfolio
-from natcat.vulnerability import WindVulnerability
 from natcat.loss import LossSimulator
+from natcat.vulnerability import WindVulnerability
 
 portfolio = synthetic_portfolio(n=500, bounds=(28.0, 31.5, -87.5, -83.5), seed=1)
-vulnerability = WindVulnerability("Frame")
-
-simulator = LossSimulator(catalog, portfolio, vulnerability, buffer_deg=5.0, seed=7)
+simulator = LossSimulator(catalog, portfolio, WindVulnerability("Frame"), buffer_deg=5.0, seed=7)
 results = simulator.run(n_years=1000, progress=True)
 ```
 
-`buffer_deg` pads the portfolio's bounding box; only synthetic storms whose track passes within
-that buffer are processed through the (comparatively expensive) hazard/loss pipeline &#8212; the
-rest are skipped without ever building a `TropicalCycloneHazard` for them.
+| Option | Default | Effect |
+|---|---|---|
+| `buffer_deg` | `5.0` | Pads the portfolio bounding box; storms that never enter it are skipped before any hazard is built |
+| `freq` | `"5min"` | Step the 3-hourly synthetic tracks are interpolated to. Coarser steps under-sample compact storms and bias loss low ([temporal sampling](../methodology/wind-field.md#temporal-sampling)) |
+| `truncate_after_hurricane` | `True` | Cuts each track after its last fix ≥ 64 kt; storms that never reach 64 kt run in full |
+| `hazard_params` | `None` | Forwarded to every `TropicalCycloneHazard`, e.g. `{"decay_exponent": 0.7}` for sensitivities |
+| `apply_terms` | `True` | Apply location deductibles and limits to get gross loss |
+| `datacentre`, `uncertainty` | `None` | Data-centre model and secondary uncertainty for the loss engine |
+| `sink` | `None` | Destination for per-location, per-coverage rows (see below) |
+| `keep_tracks` | `True` | Keep every processed track in `results.tracks` |
 
-`freq` is the time step the 3-hourly synthetic tracks are interpolated to before the wind field is
-evaluated. Because the footprint is a maximum over discrete track positions, a coarse step
-under-samples compact storms and biases losses low (see
-[Wind field: temporal sampling](../methodology/wind-field.md#temporal-sampling)). On the Florida
-LitPop portfolio, 50 simulated years with the same seed give:
+Effect of `freq` on the Florida LitPop portfolio, 50 years, same seed:
 
-| `freq` | AAL | second-largest annual loss | run time |
+| `freq` | AAL | Second-largest annual loss | Run time |
 |---|---|---|---|
 | `"1h"` | $3.8 B | $41 B | 1x |
 | `"15min"` | $4.6 B | $56 B | 3x |
 | `"5min"` (default) | $4.9 B | $62 B | 8x |
 
-Use `freq="1h"` for quick exploration and the default for any number you intend to quote.
-
-`truncate_after_hurricane` (default `True`) cuts each synthetic track after its last fix at or
-above 64 kt before the wind field is evaluated, the same rule `prepare_track` applies to best
-tracks. Synthetic storms that never reach hurricane strength are evaluated in full.
+Use `"1h"` for exploration and the default for any number you quote.
 
 ## `SimulationResults`
 
 | Attribute | Type | Description |
-|-----------|------|--------------|
-| `annual_losses` | `NDArray (n_years,)` | Aggregate loss per simulated year |
-| `max_event_losses` | `NDArray (n_years,)` | Largest single-event loss per year (0 if none hit the portfolio) |
-| `events` | `pd.DataFrame` | Columns `year`, `storm_id`, `ground_up`, `gross`, `loss` &#8212; one row per event that reached the portfolio |
-| `tracks` | `dict[(year, storm_id)] -> DataFrame` | Processed track for every storm that reached the portfolio |
+|---|---|---|
+| `annual_losses` | `NDArray (n_years,)` | Aggregate gross loss per year |
+| `max_event_losses` | `NDArray (n_years,)` | Largest single-event gross loss per year (0 if none) |
+| `events` | `pd.DataFrame` | `year`, `storm_id`, `ground_up`, `gross`, `loss`; one row per event that reached the portfolio |
+| `tracks` | `dict[(year, storm_id)] -> DataFrame` | Processed track of every such storm (empty with `keep_tracks=False`) |
 | `n_years` | `int` | Number of simulated years |
 | `ground_up_annual_losses` | `NDArray (n_years,)` | Aggregate ground-up loss per year |
-| `aal` | `float` | Average annual loss across `annual_losses` |
-| `aal_ground_up` | `float` | Average annual ground-up loss |
-| `to_frame()` | `pd.DataFrame` | Tabular view of per-year results |
+| `aal`, `aal_ground_up` | `float` | Average annual gross and ground-up loss |
+| `to_frame()` | `pd.DataFrame` | Per-year table |
 
 ```python
 print(f"AAL: ${results.aal:,.0f}")
@@ -127,48 +99,42 @@ print(f"Years with a loss: {(results.annual_losses > 0).mean():.1%}")
 ```
 
 ![Distribution of simulated annual losses](../assets/figures/annual_loss_distribution.png){ width="100%" }
-*Figure: histogram of `annual_losses` across 1,000 simulated years.*
+*Figure: histogram of `annual_losses` over 1,000 simulated years.*
 
 ## Gross losses and the event loss table
 
-The simulator runs every storm through the [loss engine](financial-terms.md), so it accepts an OED
-`Portfolio` as well as a legacy frame and reports both loss perspectives: `events["ground_up"]`
-before policy terms and `events["gross"]` after the location deductibles and limits. `annual_losses`
-and `max_event_losses` &#8212; and therefore the AEP/OEP curves &#8212; are **gross**; `events["loss"]`
-is kept as an alias of `gross` so code written against natcat < 0.2 keeps running (on a portfolio
-without terms the two perspectives are identical). `hazard_params` is forwarded to every
-`TropicalCycloneHazard` the run builds, which is how wind-field sensitivities are run
-(`hazard_params={"decay_exponent": 0.7}`). Only per-event totals are held in memory; the
-per-location, per-coverage rows go to an optional `sink`, of which `ParquetELTSink` writes one
-row group per event and needs `pip install "natcat[elt]"`.
+The simulator runs every storm through the loss engine, so it accepts an OED `Portfolio` or a
+legacy frame. `events["ground_up"]` is before policy terms and `events["gross"]` after;
+`annual_losses`, `max_event_losses` and the EP curves are gross. `events["loss"]` is an alias of
+`gross` for natcat < 0.2 code. Without terms the two are identical. See
+[Financial terms](financial-terms.md).
+
+Only per-event totals stay in memory. Per-location, per-coverage rows go to an optional `sink`;
+`ParquetELTSink` writes one row group per event and needs `pip install "natcat[elt]"`.
 
 ```python
 from natcat.loss import LossSimulator, ParquetELTSink, read_elt
 
 with ParquetELTSink("elt.parquet") as sink:
-    results = LossSimulator(
-        catalog, portfolio, vulnerability, seed=7, sink=sink,
-        hazard_params={"decay_exponent": 0.5},
-    ).run(n_years=1000, progress=True)
+    results = LossSimulator(catalog, portfolio, vulnerability, seed=7, sink=sink).run(n_years=1000)
 
 elt = read_elt("elt.parquet")   # year, storm_id, event_id, LocNumber, coverage, ground_up, gross
 elt.groupby("coverage")["gross"].sum()
 ```
 
-Continue to [Financial metrics](financial-metrics.md) to turn `SimulationResults` into AEP/OEP
-curves, return periods and AAL.
+Continue to [Financial metrics](financial-metrics.md) for EP curves, return periods and AAL.
 
 ## Reference
 
 | Signature | Returns |
-|-----------|---------|
-| `SyntheticTCCatalog(*, basin="al", grid_size=2.0, time_step_h=3.0, max_hours=720, n_neighbors=5, min_wind_kt=15.0, land_decay=None, land_remnant_hours=24.0, remnant_wind_kt=34.0, land_rmw_growth=1.02, max_wind_kt=185.0, max_rmw_nm=150.0, seed=None)` | catalog instance |
-| `catalog.fit(data_dir)` | `self` |
-| `catalog.generate(n_storms=None, n_years=None)` | catalog DataFrame |
-| `catalog.save(path)` / `SyntheticTCCatalog.load(path)` | pickle round-trip |
-| `LossSimulator(catalog, portfolio, vulnerability, *, buffer_deg=5.0, freq="5min", truncate_after_hurricane=True, seed=None, hazard_params=None, datacentre=None, uncertainty=None, sink=None, apply_terms=True)` | simulator instance |
+|---|---|
+| `SyntheticTCCatalog(*, basin="al", grid_size=2.0, time_step_h=3.0, max_hours=720, n_neighbors=5, min_wind_kt=15.0, land_decay=None, land_remnant_hours=24.0, remnant_wind_kt=34.0, land_rmw_growth=1.02, max_wind_kt=185.0, max_rmw_nm=150.0, seed=None)` | catalog |
+| `catalog.fit(data_dir, *, progress=False, max_files=None)` | `self` |
+| `catalog.generate(n_storms=None, n_years=None, *, progress=False)` | catalog DataFrame |
+| `catalog.save(path)` / `SyntheticTCCatalog.load(path)` | pickle round trip |
+| `LossSimulator(catalog, portfolio, vulnerability, *, buffer_deg=5.0, freq="5min", truncate_after_hurricane=True, seed=None, hazard_params=None, datacentre=None, uncertainty=None, sink=None, apply_terms=True, keep_tracks=True)` | simulator |
 | `simulator.run(n_years, *, progress=True)` | `SimulationResults` |
 | `ParquetELTSink(path, *, compression="zstd", location_major=False)` | ELT sink |
-| `read_elt(path)` | event loss table `DataFrame` |
+| `read_elt(path)` | event loss table |
 
-See the full [API reference](../api/stochastic.md) for parameter and type details.
+Full signatures: [API reference](../api/stochastic.md).
