@@ -22,9 +22,11 @@ from natcat.plotting.maps import (
     _category_segments,
     _draw_exposure,
     _format_usd,
-    _kpi_card,
+    _free_corner_scale_bar,
+    _inset_table,
     _require_cartopy,
     _slim_colorbar,
+    _text_halo,
     base_map,
     damage_ratio_ceiling,
     tiling_marker_size,
@@ -43,9 +45,9 @@ __all__ = ["animate_footprint"]
 
 _VALUE_FLOORS = {"damage_ratio": DAMAGE_RATIO_FLOOR, "loss": 0.0, "intensity": 0.0}
 _VALUE_LABELS = {
-    "damage_ratio": "Damage ratio (share of value lost)",
-    "loss": "Loss (USD)",
-    "intensity": "Max wind speed (kt)",
+    "damage_ratio": "Damage ratio so far",
+    "loss": "Loss so far (USD)",
+    "intensity": "Peak 1-min wind so far (kt)",
 }
 _CATEGORY_NAMES = {
     "TD": "Tropical depression",
@@ -115,7 +117,7 @@ def animate_footprint(
     path: str | Path = "footprint.gif",
     title: str | None = None,
     subtitle: str | None = None,
-    dpi: int = 110,
+    dpi: int = 120,
     hazard=None,
     wind_levels: tuple[float, ...] = WIND_OVERLAY_LEVELS,
     max_value: float | None = None,
@@ -123,10 +125,13 @@ def animate_footprint(
 ) -> Path:
     """Animate the growth of a hazard/loss footprint alongside the storm track.
 
-    The frame is laid out like a product view rather than a plot: a header, a
-    live card with the cumulative loss, the time and the storm's intensity, the
-    track growing in Saffir-Simpson colours behind a haloed storm marker, a
-    progress timeline with the landfall marked, and slim legends under the map.
+    Each frame is a map in the house style: a two-level header, a small live
+    table with the time, the storm's intensity and the cumulative modelled
+    loss, the track growing in Saffir-Simpson colours behind the storm marker,
+    a progress timeline with the landfall marked, a kilometre scale bar and
+    slim legends under the map. The GIF has an opaque ground in the theme's
+    surface colour (``#FFFFFF`` light, ``#0D1117`` dark), because a GIF cannot
+    hold partial transparency.
 
     Parameters
     ----------
@@ -152,7 +157,7 @@ def animate_footprint(
         Output path; parent directories are created as needed.
     title, subtitle : str, optional
         Header above the map (see :func:`~natcat.plotting.style.add_header`).
-    dpi : int, default 110
+    dpi : int, default 120
         Render resolution; kept modest to bound file size (~8 MB target).
     hazard : TropicalCycloneHazard, optional
         When given, the storm's *instantaneous* wind field at each frame time
@@ -184,6 +189,7 @@ def animate_footprint(
     ccrs, _ = _require_cartopy()
     from matplotlib.animation import FuncAnimation, PillowWriter
     from matplotlib.collections import LineCollection
+    from matplotlib.colors import to_rgb
 
     if value not in _VALUE_LABELS:
         raise ValueError(f"value must be one of {sorted(_VALUE_LABELS)}, got {value!r}")
@@ -205,8 +211,9 @@ def animate_footprint(
             track["time"] = pd.to_datetime(track["time"])
             has_intensity = "max_wind_speed_kt" in track.columns
 
-        fig, ax = base_map(extent, figsize=(8.4, 7.6), states=True, theme=theme)
-        fig.subplots_adjust(left=0.07, right=0.97, top=0.885, bottom=0.15)
+        # Sized to the map: a GIF has an opaque ground, so empty margins would show.
+        fig, ax = base_map(extent, figsize=(7.4, 7.6), states=True, theme=theme)
+        fig.subplots_adjust(left=0.085, right=0.975, top=0.885, bottom=0.13)
 
         if portfolio is not None and len(portfolio):
             _draw_exposure(ax, portfolio, ccrs, zorder=2)
@@ -238,12 +245,14 @@ def animate_footprint(
         damage_scatter.set_clim(0.0, vmax)
 
         # -- storm track: a soft halo under a line coloured by category, grown frame by frame
+        # The same thin casing as the static maps: dark on both grounds, so the pale
+        # category colours stay visible over light land and over the damage layer.
         (track_halo,) = ax.plot(
             [],
             [],
-            color="#FFFFFF" if dark else PALETTE["surface"],
-            linewidth=4.2 if dark else 3.6,
-            alpha=0.16 if dark else 0.9,
+            color=PALETTE["surface"] if dark else PALETTE["ink"],
+            linewidth=3.8 if dark else 3.5,
+            alpha=0.85 if dark else 0.55,
             solid_capstyle="round",
             transform=ccrs.PlateCarree(),
             zorder=5,
@@ -263,35 +272,44 @@ def animate_footprint(
         track_times = track["time"].to_numpy() if track is not None else None
 
         marker_kw = {"transform": ccrs.PlateCarree(), "linewidth": 0}
-        storm_halo = ax.scatter([], [], s=520, color="#FFFFFF", alpha=0.14, zorder=6, **marker_kw)
+        storm_halo = ax.scatter(
+            [], [], s=520, color=PALETTE["ink"], alpha=0.14 if dark else 0.10, zorder=6, **marker_kw
+        )
         storm_marker = ax.scatter(
             [],
             [],
             s=64,
             color=PALETTE["red"],
-            edgecolor="#FFFFFF" if dark else PALETTE["ink"],
+            edgecolor=PALETTE["ink"],
             linewidths=1.3,
             zorder=6.1,
             transform=ccrs.PlateCarree(),
         )
 
-        # -- live card
-        rows = [("Cumulative modelled loss", "$0.00M"), ("Time (UTC)", "")]
+        # -- live table: small type, sized once for the widest value each row takes
+        rows = [("Time (UTC)", ""), ("Cumulative modelled loss", "")]
+        widest = ["00 Oct 0000 · 00:00", "$000.0M"]
         if has_intensity:
-            rows.append(("Storm intensity", ""))
+            rows.append(("Storm intensity (1-min)", ""))
+            widest.append("Tropical depression · 000 kt")
         avoid = [history.loc[history[value] > _VALUE_FLOORS[value], ["longitude", "latitude"]]]
         if track is not None:
             avoid.append(track[["longitude", "latitude"]])
-        card = _kpi_card(
+        card: list = []
+        corner = _inset_table(
             ax,
             rows,
             loc="best",
-            width=0.36,
             avoid=pd.concat(avoid).to_numpy(dtype=float),
+            widest=widest,
+            artists=card,
+            bottom_margin=30.0,
         )
         has_loss = "loss" in history.columns
         if not has_loss:
-            card[0].set_text("n/a")
+            card[1].set_text("n/a")
+        # Scale bar in the free bottom corner, clear of the progress timeline.
+        _free_corner_scale_bar(ax, corner, y=0.06)
 
         # -- legends under the map
         saturates = value == "damage_ratio" and vmax < 1.0
@@ -301,11 +319,11 @@ def animate_footprint(
             ax,
             damage_scatter,
             _VALUE_LABELS[value],
-            rect=(0.0, -0.125, 0.46 if wide else 0.29, 0.018),
+            rect=(0.0, -0.105, 0.46 if wide else 0.29, 0.018),
             extend="max" if saturates else "neither",
         )
         if has_intensity:
-            _category_key(ax)
+            _category_key(ax, anchor=(1.0, -0.105))
 
         wind_image = None
         if hazard is not None:
@@ -344,8 +362,8 @@ def animate_footprint(
                 fig,
                 ax,
                 ScalarMappable(norm=wind_norm, cmap=wind_cmap),
-                "Wind speed now (kt)",
-                rect=(0.345, -0.125, 0.29, 0.018),
+                "1-min wind now (kt)",
+                rect=(0.345, -0.105, 0.29, 0.018),
                 extend="max",
                 spacing="uniform",
                 ticks=list(wind_levels),
@@ -397,6 +415,7 @@ def animate_footprint(
                 ha="center",
                 va="bottom",
                 zorder=17,
+                path_effects=_text_halo(width=2.4, alpha=0.9),
             )
 
         if title:
@@ -413,8 +432,8 @@ def animate_footprint(
 
             if has_loss:
                 total = snapshot.groupby(["latitude", "longitude"])["loss"].max().sum()
-                card[0].set_text(_format_usd(float(total)) if total >= 1e3 else "$0")
-            card[1].set_text(f"{pd.Timestamp(current_time):%d %b %Y · %H:%M}")
+                card[1].set_text(_format_usd(float(total)) if total >= 1e3 else "$0")
+            card[0].set_text(f"{pd.Timestamp(current_time):%d %b %Y · %H:%M}")
 
             if track is not None and segments is not None:
                 n_fixes = int(np.searchsorted(track_times, np.datetime64(current_time), "right"))
@@ -449,6 +468,8 @@ def animate_footprint(
             progress.set_data([0.0, float(elapsed)], [0.0, 0.0])
             return damage_scatter, track_line, storm_marker
 
+        ground = [round(255 * c) for c in to_rgb(PALETTE["surface"])]
+
         class _SharedPaletteWriter(PillowWriter):
             """GIF writer that quantises every frame to one palette, without dithering.
 
@@ -472,6 +493,12 @@ def animate_footprint(
                 palette = sample.quantize(
                     colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE
                 )
+                # Snap the palette entry nearest the ground to the exact host colour
+                # (#FFFFFF or #0D1117), so the GIF blends into the page around it.
+                entries = np.asarray(palette.getpalette()[: 3 * 256], dtype=float).reshape(-1, 3)
+                nearest = int(np.argmin(((entries - np.asarray(ground)) ** 2).sum(axis=1)))
+                entries[nearest] = ground
+                palette.putpalette(entries.astype(np.uint8).ravel().tolist())
                 indexed = [
                     frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames
                 ]

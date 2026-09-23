@@ -5,33 +5,43 @@ animations in one house style, with a light and a dark theme.
 
 ## House style
 
-Every figure uses the Inter typeface (bundled under the SIL Open Font License, so figures render
-the same everywhere), a two-line header (`add_header`: a semibold title and a muted subtitle with
-quantity, unit and data basis), horizontal rules instead of boxes, and a faint source line with
-the `natcat` wordmark (`add_source_note`).
+Figures follow journal conventions with a clean, product-grade finish:
+
+- Inter typeface (bundled, SIL Open Font License), so figures render the same everywhere.
+- A descriptive two-line header (`add_header`): a title that says what is plotted, and a muted
+  subtitle with data basis, n and units. Multi-panel figures use panel letters (`add_panel_label`).
+- Journal axes (`style.journal_axes`): thin spines, outward ticks, minor ticks on log axes (`style.log_ticks`),
+  labelled units, light horizontal rules only where values are read.
+- Uncertainty is shown where the data has it (intervals, interquartile ranges, n per bin); headline
+  numbers go in a small inset table, not a large card.
+- A small source line (`add_source_note`) carries the data attribution.
 
 ### Themes
 
-Charts default to `"light"`. Maps and animations default to `"dark"`: a navy base map where
-exposure reads as faint city lights, hazard and damage as light, with the headline numbers in an
-inset card and slim legends under the map.
+Two themes share this system. `"light"` is tuned for white pages, `"dark"` for GitHub dark
+(`#0D1117`) and MkDocs slate. Every text colour (ink, muted, faint) reaches at least 4.5:1 contrast
+on both grounds. Charts default to light, maps and animations to dark.
 
 | Call | Effect |
 |---|---|
-| `set_theme("dark")` | Everything dark; how the figures on this site are made (`scripts/make_figures.py --theme dark`) |
-| `set_theme("light")` | Everything light, for print |
+| `set_theme("light")` / `set_theme("dark")` | Draw every figure in one theme |
 | `set_theme(None)` | Restore the defaults (light charts, dark maps) |
-| `theme=` on any plotting function | Overrides the active theme for that figure |
+| `theme=` on any plotting function | Override the active theme for that figure |
+| `save(fig, path)` | Transparent PNG: the figure sits on the host page without a box |
+| `save_themes(draw, path)` | Draw once per theme and write `name.png` (light) and `name_dark.png` (dark) |
 
 `PALETTE` holds the colours of the active theme, so read it at draw time.
+
+The published figures are made with `scripts/make_figures.py` (default `--theme both`), and the
+diagrams with `scripts/make_diagrams.py`. The README embeds both variants with a `<picture>`
+element; the docs use Material's `#only-light` / `#only-dark` image suffixes.
 
 ```python
 from natcat import plotting
 
-plotting.set_theme("dark")
 fig, ax = plotting.plot_footprint(result, extent=extent, portfolio=portfolio, track=track,
-                                  title="Hurricane Michael, 10 October 2018",
-                                  subtitle="Modelled wind damage on LitPop exposure")
+                                  theme="dark")
+plotting.save(fig, "michael_footprint_dark.png")
 ```
 
 ### Applying the style
@@ -138,14 +148,11 @@ instantaneous wind field is drawn on top as see-through bands at `wind_levels` (
 
 | Use | Palette |
 |---|---|
-| Saffir–Simpson category (TD, TS, C1–C5) | `#5EBAFF`, `#00FAF4`, `#FFF3A0`, `#FFE775`, `#FFC140`, `#FF8F20`, `#FF6060` (NHC style), both themes |
-| Damage ratio (`damage_colormap()`) | Light: trimmed `Reds`. Dark: ember red through orange to pale yellow, fading into the base map. Monotone lightness in both |
+| Saffir–Simpson category (TD, TS, C1–C5) | `#5EBAFF`, `#00FAF4`, `#FFF3A0`, `#FFE775`, `#FFC140`, `#FF8F20`, `#FF6060` (NHC style), both themes; tracks get a casing so pale categories stay visible |
+| Damage ratio (`damage_colormap()`) | A segment of `magma` (perceptually uniform); low damage sits closest to the page in both themes |
 | Loss | `magma_r` on light, `magma` on dark, log-normalised |
-| Wind overlay (`wind_colormap()`) | One cool hue per band at 50 % opacity: blue-violet on light, teal to pale cyan on dark |
-| TIV (exposure markers) | One muted colour; size and opacity rise with log TIV |
-| Structure, light | surface `#FFFFFF`, ink `#0F172A`, muted `#64748B`, rules `#E2E8F0`, land `#F1F4F8`, ocean `#E3ECF5`, coastline `#9AA8BC` |
-| Structure, dark | surface `#0A101C`, ink `#E8EEF8`, muted `#93A3BC`, rules `#1D293F`, land `#18233A`, ocean `#0C1424`, coastline `#3C4E6E` |
-| Accents, light / dark | blue `#2563EB` / `#38BDF8`, orange `#F59E0B` / `#FBBF24`, red `#DC2626` / `#F87171`, green `#059669` / `#34D399`, purple `#7C3AED` / `#A78BFA` |
+| Wind overlay (`wind_colormap()`) | One cool hue per band: blue-violet on light, teal to pale cyan on dark |
+| Series | Okabe–Ito hues tuned per theme: blue `#0072B2` / `#56B4E9`, orange `#C77C00` / `#E8A93A`, vermillion `#C95418` / `#F0845A`, green `#008A68` / `#3CC29A`, purple `#B4508A` / `#DA8FBE` |
+| Text, light / dark | ink `#1F2328` / `#E6EDF3`, muted `#59636E` / `#9EA7B3`, faint `#6A737D` / `#868F9A` |
 
-Text is set in the ink colours, never a series colour; a colour chip next to the label carries
-identity. Figures label axes with units and add a source note where applicable.
+Text is set in the ink colours, never in a series colour; a colour chip or key carries identity.

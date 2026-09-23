@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/figures/pipeline_overview.svg" alt="NatCat modelling chain" width="100%">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/pipeline_overview_dark.svg"><img src="docs/assets/figures/pipeline_overview.svg" alt="NatCat modelling chain" width="100%"></picture>
 </p>
 
 <h1 align="center">NatCat</h1>
@@ -64,14 +64,14 @@ plotting.plot_footprint(result, extent=(-89, -79, 24.3, 33.2), portfolio=portfol
 ```
 
 <p align="center">
-  <img src="docs/assets/figures/michael_footprint.png" alt="Modelled damage ratio for Hurricane Michael on LitPop exposure" width="72%">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/michael_footprint_dark.png"><img src="docs/assets/figures/michael_footprint.png" alt="Modelled damage ratio for Hurricane Michael on LitPop exposure" width="72%"></picture>
 </p>
 
 `calc.compute_history` evaluates the same chain at successive time steps. The see-through bands
 are the wind field at that moment:
 
 <p align="center">
-  <img src="docs/assets/animations/michael_damage_evolution.gif" alt="Damage evolution of Hurricane Michael" width="72%">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/animations/michael_damage_evolution_dark.gif"><img src="docs/assets/animations/michael_damage_evolution.gif" alt="Damage evolution of Hurricane Michael" width="72%"></picture>
 </p>
 
 ## Stochastic event set and risk metrics
@@ -95,10 +95,10 @@ plotting.plot_ep_curve(ep)
 
 <table align="center">
   <tr>
-    <td><img src="docs/assets/figures/synthetic_tracks.png" alt="Historical vs synthetic tracks"></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/synthetic_tracks_dark.png"><img src="docs/assets/figures/synthetic_tracks.png" alt="Historical vs synthetic tracks"></picture></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/assets/figures/ep_curves.png" alt="AEP and OEP curves" width="80%"></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/ep_curves_dark.png"><img src="docs/assets/figures/ep_curves.png" alt="AEP and OEP curves" width="80%"></picture></td>
   </tr>
 </table>
 
@@ -163,7 +163,7 @@ vulnerability = EmanuelVulnerability.for_hazard(hazard)        # the curve fitte
 ```
 
 <p align="center">
-  <img src="docs/assets/figures/michael_land_surface.png" alt="Hurricane Michael on the marine, over-land sustained and over-land gust wind bases" width="100%">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/michael_land_surface_dark.png"><img src="docs/assets/figures/michael_land_surface.png" alt="Hurricane Michael on the marine, over-land sustained and over-land gust wind bases" width="100%"></picture>
 </p>
 
 Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021),
@@ -182,7 +182,7 @@ error of 2.43x in sample and 2.83x leave-one-out. See [Calibration](docs/user-gu
 and the [methodology](docs/methodology/calibration.md).
 
 <p align="center">
-  <img src="docs/assets/figures/calibration_scatter.png" alt="Modelled vs observed storm loss, before and after calibration" width="72%">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/calibration_scatter_dark.png"><img src="docs/assets/figures/calibration_scatter.png" alt="Modelled vs observed storm loss, before and after calibration" width="72%"></picture>
 </p>
 
 ## Example notebooks

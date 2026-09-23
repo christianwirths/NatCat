@@ -69,7 +69,8 @@ Fitted on 808 historical landfall segments (6,762 over-land fixes): decay rate 0
 | Kaplan & DeMaria (1995) Atlantic values (0.095/h, 26.7 kt) | 9.5 kt | |
 | Legacy 0.92/h, no background, stop at 15 kt | 21 kt | +19 kt bias; storms lose hurricane strength 3-4x too fast |
 
-![Observed inland decay vs. the fitted model](../assets/figures/land_decay.png){ width="100%" }
+![Observed inland decay vs. the fitted model](../assets/figures/land_decay.png#only-light){ width="100%" }
+![Observed inland decay vs. the fitted model](../assets/figures/land_decay_dark.png#only-dark){ width="100%" }
 *Figure: median observed wind (with inter-quartile band) after landfall by landfall-intensity
 class, the fitted `LandDecayModel` curve, and the legacy 0.92/h rule.*
 
@@ -102,7 +103,8 @@ drawn by:
    (`n_neighbors`, standardised lat/lon), chosen uniformly at random. Copying rather than
    averaging preserves the discrete historical values.
 
-![Historical genesis points and fitted KDE density](../assets/figures/genesis_points.png){ width="100%" }
+![Historical genesis points and fitted KDE density](../assets/figures/genesis_points.png#only-light){ width="100%" }
+![Historical genesis points and fitted KDE density](../assets/figures/genesis_points_dark.png#only-dark){ width="100%" }
 *Figure: historical Atlantic first-fix locations and the fitted KDE, with land masked out.*
 
 ## Annual frequency
@@ -110,7 +112,8 @@ drawn by:
 `PoissonFrequency` sets \(\lambda\) to the historical mean number of storms per year. Each
 synthetic year draws its storm count from \(\text{Poisson}(\lambda)\).
 
-![Sample of generated synthetic tracks over the Atlantic basin](../assets/figures/synthetic_tracks.png){ width="100%" }
+![Sample of generated synthetic tracks over the Atlantic basin](../assets/figures/synthetic_tracks.png#only-light){ width="100%" }
+![Sample of generated synthetic tracks over the Atlantic basin](../assets/figures/synthetic_tracks_dark.png#only-dark){ width="100%" }
 *Figure: synthetic Atlantic tracks from the fitted Markov walk.*
 
 ## Determinism

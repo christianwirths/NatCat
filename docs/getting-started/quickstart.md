@@ -42,7 +42,8 @@ with `WindVulnerability(construction_type="Masonry")` from `natcat.vulnerability
 `intensity` (kt), `damage_ratio` (0–1) and `loss` (USD). See
 [Data model](../user-guide/data-model.md) for all columns.
 
-![Modelled damage ratio for Hurricane Michael](../assets/figures/michael_footprint.png){ width="100%" }
+![Modelled damage ratio for Hurricane Michael](../assets/figures/michael_footprint.png#only-light){ width="100%" }
+![Modelled damage ratio for Hurricane Michael](../assets/figures/michael_footprint_dark.png#only-dark){ width="100%" }
 
 ## Next steps
 

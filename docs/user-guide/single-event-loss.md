@@ -27,7 +27,8 @@ optional `truncate_after_hurricane` → `fill_missing_rmw` → `interpolate_trac
 track = load_best_track(2018, "al", "14", method="spline")
 ```
 
-![Hurricane Michael (2018) best track approaching the Florida Panhandle](../assets/figures/michael_track.png){ width="100%" }
+![Hurricane Michael (2018) best track approaching the Florida Panhandle](../assets/figures/michael_track.png#only-light){ width="100%" }
+![Hurricane Michael (2018) best track approaching the Florida Panhandle](../assets/figures/michael_track_dark.png#only-dark){ width="100%" }
 *Figure: best track of Hurricane Michael (2018), coloured by Saffir–Simpson category.*
 
 ## Build the hazard
@@ -51,7 +52,8 @@ The decay relation and asymmetry factor are fitted to 5,254 observed NHC 34/50/6
 from 131 Atlantic hurricanes, not to losses. See
 [Wind field](../methodology/wind-field.md#fitting-the-wind-field-to-observed-wind-radii).
 
-![Maximum sustained wind footprint over the exposed area](../assets/figures/michael_footprint.png){ width="100%" }
+![Maximum sustained wind footprint over the exposed area](../assets/figures/michael_footprint.png#only-light){ width="100%" }
+![Maximum sustained wind footprint over the exposed area](../assets/figures/michael_footprint_dark.png#only-dark){ width="100%" }
 *Figure: maximum wind footprint (kt) from the Rankine wind field.*
 
 ## Compute loss
@@ -131,7 +133,8 @@ For a stochastic run, pass `hazard_params={"land_surface": land}` to `LossSimula
     case for it is the station-wind validation. The land surface costs about 1.17x on a footprint and 1.9x on
     a history.
 
-![Damage evolution of Hurricane Michael on the over-land wind](../assets/animations/michael_damage_evolution_land.gif){ width="100%" }
+![Damage evolution of Hurricane Michael on the over-land wind](../assets/animations/michael_damage_evolution_land.gif#only-light){ width="100%" }
+![Damage evolution of Hurricane Michael on the over-land wind](../assets/animations/michael_damage_evolution_land_dark.gif#only-dark){ width="100%" }
 *Figure: the animation below on the over-land sustained wind with its calibrated curve. The wind
 overlay stops at the coastline and thins inland. Land cover: ESA WorldCover 2021, CC-BY 4.0.*
 
@@ -157,7 +160,8 @@ computes the wind field once and takes a running maximum over time.
 Passing `hazard=` overlays the instantaneous wind field (`compute_intensity_snapshots`). The damage
 layer only grows, following the running maximum; the overlay shows the wind blowing at that moment.
 
-![Damage evolution during Hurricane Michael's landfall](../assets/animations/michael_damage_evolution.gif){ width="100%" }
+![Damage evolution during Hurricane Michael's landfall](../assets/animations/michael_damage_evolution.gif#only-light){ width="100%" }
+![Damage evolution during Hurricane Michael's landfall](../assets/animations/michael_damage_evolution_dark.gif#only-dark){ width="100%" }
 *Figure: damage ratio as the wind field sweeps across the portfolio. The blue-violet bands are the
 wind speed at the frame time.*
 

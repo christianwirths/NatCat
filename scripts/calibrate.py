@@ -9,6 +9,8 @@ Usage::
                                 [--bootstrap 200] [--no-download]
                                 [--bases marine,land_sustained,land_gust]
                                 [--land-surface PATH] [--cases-cache DIR] [--refresh-cases]
+                                [--theme both|dark|light|default]
+    python scripts/calibrate.py --figures-only   # redraw from the JSON, no fit
 
 The wind field is *not* touched here: it is fitted to observed wind radii by
 ``scripts/calibrate_wind_field.py`` (step 1) and used as shipped. This script
@@ -33,7 +35,9 @@ and never fitted, and its influence is reported as a sensitivity sweep.
 
 Writes ``docs/assets/figures/calibration_{scatter,curves}.png`` (marine basis,
 unchanged), ``docs/assets/figures/calibration_land.png`` when more than one
-basis runs, and ``docs/assets/data/calibration_result.json``.
+basis runs, each also as a ``_dark.png`` variant (``--theme both``, the
+default), and ``docs/assets/data/calibration_result.json``.
+``--figures-only`` redraws the figures from that JSON without fitting.
 """
 
 from __future__ import annotations
@@ -64,13 +68,14 @@ from natcat.calibration import (
     prepare_inputs,
     save_inputs,
 )
+from natcat.hazards import ESA_WORLDCOVER_ATTRIBUTION
 from natcat.hazards.tropical_cyclone import TropicalCycloneHazard
 from natcat.hazards.wind_field import (
     DECAY_EXPONENT_INTERCEPT,
     DECAY_EXPONENT_SLOPE,
     DEFAULT_ASYMMETRY_FACTOR,
 )
-from natcat.plotting.style import PALETTE, add_header, style_context
+from natcat.plotting.style import PALETTE, add_header
 from natcat.vulnerability import (
     CALIBRATED_PARAMS,
     LITERATURE_V_HALF_KT,
@@ -577,78 +582,106 @@ def result_from_payload(payload: dict) -> CalibrationResult:
     )
 
 
-def plot_land_figure(payloads: dict[str, dict], path: Path) -> None:
+def save_figure(draw, path: Path, theme: str = "both") -> None:
+    """Draw a figure in each requested theme and save it; nothing is fitted here.
+
+    ``theme="both"`` writes ``<name>.png`` (light) and ``<name>_dark.png``
+    (dark), transparent; ``"light"``/``"dark"`` write only that variant and
+    ``"default"`` draws in the package default theme.
+    """
+    if theme == "default":
+        from natcat.plotting.style import figure_theme
+
+        fig = draw()
+        written = [plotting.save(fig, plotting.themed_path(path, figure_theme(fig)))]
+    else:
+        themes = ("light", "dark") if theme == "both" else (theme,)
+        written = plotting.save_themes(draw, path, themes)
+    for out in written:
+        log.info("Wrote %s", out)
+
+
+def plot_land_figure(
+    payloads: dict[str, dict],
+    path: Path,
+    *,
+    theme: str = "both",
+    normalisation: str | None = None,
+    reference_year: int | None = None,
+) -> None:
     """Four-panel comparison of the bases: curves, per-storm ratios, sweep, Michael.
 
-    One header heads the figure and one key, in the first panel, serves all
-    four: the colour follows the wind basis everywhere.
+    Panel letters **a**-**d**, one header over the figure, and one colour per
+    wind basis in every panel (the key is in panel **a**).
     """
     from matplotlib.lines import Line2D
+    from matplotlib.ticker import MultipleLocator, NullLocator
 
-    from natcat.plotting.calibration import _panel_title
+    from natcat.plotting.calibration import _journal_axes, _stat_table
 
-    with style_context():
+    def draw():
         import matplotlib.pyplot as plt
 
-        # No layout engine: the header and the panel titles overhang their axes,
+        ink, muted = PALETTE["ink"], PALETTE["muted"]
+        # No layout engine: the header and the panel labels overhang their axes,
         # and a layout engine would shrink the panels to fit them.
-        fig, axes = plt.subplots(2, 2, figsize=(11.6, 8.6))
+        fig, axes = plt.subplots(2, 2, figsize=(10.6, 8.2))
         fig.subplots_adjust(
-            left=0.062, right=0.99, top=0.875, bottom=0.07, wspace=0.20, hspace=0.34
+            left=0.072, right=0.985, top=0.865, bottom=0.075, wspace=0.24, hspace=0.40
         )
         colours = {k: PALETTE[v] for k, v in BASIS_COLOUR_KEYS.items()}
         short = BASIS_SHORT
+        for ax in axes.ravel():
+            _journal_axes(ax)
 
+        # -- a: the fitted damage curve per basis -----------------------------
         ax = axes[0, 0]
         winds = np.linspace(20.0, 220.0, 401)
         handles = []
         for key, payload in payloads.items():
             model = model_from_payload(payload)
-            ax.plot(winds, model.damage_ratio(winds), color=colours[key], lw=2.0, zorder=4)
-            ax.axvline(payload["v_thresh_kt"], color=colours[key], lw=0.8, ls=":", alpha=0.55)
+            ax.plot(winds, model.damage_ratio(winds), color=colours[key], lw=1.8, zorder=4)
+            # The onset rule stops below the key, so it never runs through its text.
+            ax.axvline(payload["v_thresh_kt"], ymax=1.0 / 1.42, color=colours[key], lw=0.8,
+                       ls=(0, (1.5, 2)), zorder=2)  # fmt: skip
+            low, high = payload.get("v_half_bootstrap_90_kt") or (np.nan, np.nan)
+            interval = f" ({low:.0f}\u2013{high:.0f})" if np.isfinite(low) else ""
             handles.append(
-                Line2D(
-                    [0],
-                    [0],
-                    color=colours[key],
-                    lw=2.0,
-                    label=f"{short[key]}: v_thresh {payload['v_thresh_kt']:.0f} kt, "
-                    f"v_half {payload['params']['v_half_kt']:.0f} kt",
-                )  # fmt: skip
-            )
+                Line2D([], [], color=colours[key], lw=1.8,
+                       label=f"{short[key]}: v_thresh {payload['v_thresh_kt']:.0f} kt, "
+                             f"v_half {payload['params']['v_half_kt']:.0f} kt{interval}")
+            )  # fmt: skip
         if "land_gust" in payloads:  # only the gust curve is on the same wind as Hazus
             gusts = np.array(sorted(HAZUS_RESIDENTIAL_MDR_BY_GUST_KT))
-            ax.scatter(gusts, [HAZUS_RESIDENTIAL_MDR_BY_GUST_KT[g] for g in gusts], s=34,
+            ax.scatter(gusts, [HAZUS_RESIDENTIAL_MDR_BY_GUST_KT[g] for g in gusts], s=26,
                        marker="D", facecolor="none", edgecolor=colours["land_gust"],
-                       linewidth=1.2, zorder=5)  # fmt: skip
+                       linewidth=1.1, zorder=5)  # fmt: skip
             handles.append(
-                Line2D(
-                    [0],
-                    [0],
-                    color=colours["land_gust"],
-                    lw=0,
-                    marker="D",
-                    ms=6,
-                    markerfacecolor="none",
-                    markeredgewidth=1.2,
-                    label="Hazus WSF1, open terrain (gust axis; a comparison, not a target)",
-                )  # fmt: skip
-            )
+                Line2D([], [], color=colours["land_gust"], lw=0, marker="D", ms=5,
+                       markerfacecolor="none", markeredgewidth=1.1,
+                       label="Hazus WSF1, open terrain, on the gust axis (comparison only)")
+            )  # fmt: skip
+        handles.append(
+            Line2D([], [], color=muted, lw=0.8, ls=(0, (1.5, 2)),
+                   label="v_thresh of each basis (fixed a priori)")
+        )  # fmt: skip
         ax.set_xlim(20, 220)
-        ax.set_ylim(0, 1.30)  # headroom for the key, above the saturation of every curve
+        ax.set_ylim(0, 1.42)  # headroom for the key, above the saturation of every curve
         ax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+        ax.yaxis.set_minor_locator(NullLocator())
+        ax.xaxis.set_minor_locator(MultipleLocator(10))
         ax.set_xlabel("Wind speed on each curve's own basis (kt)")
         ax.set_ylabel("Mean damage ratio")
-        ax.grid(axis="y", color=PALETTE["grid"], linewidth=0.7)
-        ax.grid(axis="x", visible=False)
-        key = ax.legend(
-            handles=handles, loc="upper left", fontsize=8, frameon=False, handlelength=1.6,
-            labelspacing=0.55, borderpad=0.0,
+        ax.legend(
+            handles=handles, loc="upper left", fontsize=7.2, labelcolor=ink, handlelength=1.8,
+            labelspacing=0.42, borderaxespad=0.2, title="v_half: fit (bootstrap 90 %)",
+            title_fontsize=7.2, alignment="left",
         )  # fmt: skip
-        for text in key.get_texts():
-            text.set_color(PALETTE["ink"])
-        _panel_title(ax, "One fitted parameter per basis; the dotted line is its damage onset")
+        ax.get_legend().get_title().set_color(muted)
+        plotting.add_panel_label(ax, "a", "Calibrated damage curve per wind basis",
+                                 x_offset=-34.0)  # fmt: skip
 
+        # -- b: modelled / observed loss of the fitted storms ---------------
         ax = axes[0, 1]
         reference = next(iter(payloads.values()))["storms"]
         names = [row["name"] for row in reference if row["in_fit"]]
@@ -658,25 +691,29 @@ def plot_land_figure(payloads: dict[str, dict], path: Path) -> None:
             ratios = [row["ratio"] for row in payload["storms"] if row["in_fit"]]
             ax.bar(x + (i - (len(payloads) - 1) / 2) * width, ratios, width * 0.88,
                    color=colours[key_], zorder=3)  # fmt: skip
-        ax.axhline(1.0, color=PALETTE["faint"], lw=1.0, zorder=4)
-        ax.annotate(
-            "modelled = observed", (0.5 * len(names) + 1.0, 1.0), xytext=(0, 5),
-            textcoords="offset points", ha="center", va="bottom", fontsize=7.5,
-            color=PALETTE["faint"],
-        )  # fmt: skip
+        ax.axhline(1.0, color=ink, lw=0.8, zorder=4)
         ax.set_yscale("log")
         ticks = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0]
-        ax.set_yticks(ticks, [f"{t:g}\u00d7" for t in ticks], minor=False)
+        ax.set_yticks(ticks, [f"{t:g}" for t in ticks], minor=False)
         ax.set_yticks([], [], minor=True)
-        ax.set_ylim(0.08, 6.0)
-        ax.set_xticks(x, names, fontsize=8.5)
+        ax.set_ylim(0.08, 12.0)
+        ax.set_xticks(x, names)
         ax.set_xlim(-0.55, len(names) - 0.45)
-        ax.set_ylabel("Modelled / observed loss")
-        ax.grid(axis="y", color=PALETTE["grid"], linewidth=0.7)
-        ax.grid(axis="x", visible=False)
         ax.tick_params(axis="x", length=0)
-        _panel_title(ax, "The seven fitted storms")
+        ax.set_xlabel("Fitted storm (wind-driven reported damage)")
+        ax.set_ylabel("Modelled / observed loss")
+        rows = [("Typical factor error", "in sample \u00b7 LOO")]
+        for key_, payload in payloads.items():
+            loo = payload.get("leave_one_out_factor_error")
+            rows.append(
+                (short[key_], f"{payload['typical_factor_error']:.2f}\u00d7 \u00b7 "
+                              f"{loo:.2f}\u00d7" if loo else
+                              f"{payload['typical_factor_error']:.2f}\u00d7")
+            )  # fmt: skip
+        _stat_table(ax, rows, x=0.01, y=0.985, fontsize=7.2)
+        plotting.add_panel_label(ax, "b", "Loss ratio of the fitted storms", x_offset=-34.0)
 
+        # -- c: sensitivity to the damage onset ------------------------------
         ax = axes[1, 0]
         if not any(payload["v_thresh_sensitivity"] for payload in payloads.values()):
             ax.set_axis_off()
@@ -686,27 +723,32 @@ def plot_land_figure(payloads: dict[str, dict], path: Path) -> None:
                 continue
             thresholds = [row["v_thresh_kt"] for row in sweep]
             ax.plot(thresholds, [row["loo_factor_error"] for row in sweep], color=colours[key_],
-                    lw=2.0, marker="o", ms=5, markeredgecolor=PALETTE["surface"],
+                    lw=1.8, marker="o", ms=4.5, markeredgecolor=PALETTE["surface"],
                     markeredgewidth=0.8, zorder=4)  # fmt: skip
             ax.plot(thresholds, [row["factor_error"] for row in sweep], color=colours[key_],
-                    lw=1.2, ls=(0, (4, 3)), alpha=0.75, zorder=3)  # fmt: skip
+                    lw=1.1, ls=(0, (4, 2.5)), zorder=3)  # fmt: skip
             ax.scatter([payload["v_thresh_kt"]], [payload["leave_one_out_factor_error"]],
-                       s=170, facecolor="none", edgecolor=colours[key_], linewidth=1.8,
+                       s=130, facecolor="none", edgecolor=colours[key_], linewidth=1.5,
                        zorder=6)  # fmt: skip
-        ax.annotate(
-            "Solid: leave-one-out   \u00b7   dashed: in sample   \u00b7   circled: the shipped "
-            "value",
-            xy=(0.0, 1.0), xycoords="axes fraction", xytext=(0, -12),
-            textcoords="offset points", ha="left", va="top", fontsize=8,
-            color=PALETTE["muted"],
+        ax.legend(
+            handles=[
+                Line2D([], [], color=muted, lw=1.8, marker="o", ms=4.5,
+                       markeredgecolor=PALETTE["surface"], label="Leave-one-out"),
+                Line2D([], [], color=muted, lw=1.1, ls=(0, (4, 2.5)), label="In sample"),
+                Line2D([], [], color=muted, lw=0, marker="o", ms=10, markerfacecolor="none",
+                       markeredgewidth=1.5, label="Shipped v_thresh"),
+            ],
+            loc="upper left", fontsize=7.2, labelcolor=ink, handlelength=2.0, ncols=3,
+            columnspacing=1.4, borderaxespad=0.2,
         )  # fmt: skip
-        ax.set_xlabel("A-priori damage onset v_thresh (kt)")
+        ax.set_xlabel("Damage onset v_thresh, fixed a priori (kt)")
         ax.set_ylabel("Typical factor error")
-        ax.set_ylim(top=ax.get_ylim()[1] + 0.9)
-        ax.grid(axis="y", color=PALETTE["grid"], linewidth=0.7)
-        ax.grid(axis="x", visible=False)
-        _panel_title(ax, "Nothing on this panel is fitted to the damage onset")
+        ax.set_ylim(top=ax.get_ylim()[1] + 0.6)
+        ax.xaxis.set_minor_locator(MultipleLocator(1))
+        plotting.add_panel_label(ax, "c", "Factor error against the damage onset",
+                                 x_offset=-34.0)  # fmt: skip
 
+        # -- d: Michael, loss by distance to open water ----------------------
         ax = axes[1, 1]
         spatial = payloads[next(iter(payloads))].get("_michael")
         if spatial:
@@ -716,74 +758,116 @@ def plot_land_figure(payloads: dict[str, dict], path: Path) -> None:
                 shares = [payloads[key_]["_michael"][b] for b in bands]
                 ax.bar(x + (i - (len(payloads) - 1) / 2) * width, shares, width * 0.88,
                        color=colours[key_], zorder=3)  # fmt: skip
-            ax.set_xticks(x, bands)
+            ax.set_xticks(x, [b.replace("-", "\u2013") for b in bands])
             ax.set_ylim(0, 1.0)
             ax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0],
-                          ["0", "20 %", "40 %", "60 %", "80 %", "100 %"])  # fmt: skip
-            ax.set_ylabel("Share of Michael's modelled loss")
-            ax.set_xlabel("Distance to open water")
-            ax.grid(axis="y", color=PALETTE["grid"], linewidth=0.7)
-            ax.grid(axis="x", visible=False)
+                          ["0", "20", "40", "60", "80", "100"])  # fmt: skip
             ax.tick_params(axis="x", length=0)
-            _panel_title(ax, "Hurricane Michael: where the loss sits")
+            ax.set_ylabel("Share of Michael's modelled loss (%)")
+            ax.set_xlabel("Distance to open water")
+            plotting.add_panel_label(ax, "d", "Michael (2018): loss by distance to open water",
+                                     x_offset=-34.0)  # fmt: skip
+        else:
+            ax.set_axis_off()
 
+        basis = (
+            f", {normalisation.upper()}-normalised to {reference_year}"
+            if normalisation and normalisation != "none" and reference_year
+            else ""
+        )
+        n_fit = len(names)
         add_header(
             axes[0, 0],
-            "Does an over-land wind basis change the calibrated damage curve?",
-            "One parameter fitted per wind basis on seven wind-driven US storms; "
-            "colour follows the basis in every panel",
-            pad=28.0,
+            "Calibrated Emanuel damage curve on three wind bases",
+            f"v_half fitted per basis to {n_fit} wind-driven US landfalls (NHC reported "
+            f"damage{basis}); v_thresh fixed a priori; LitPop exposure",
+            pad=26.0,
+            x_offset=-34.0,
         )
-    plotting.save(fig, path)
+        plotting.add_source_note(
+            fig,
+            "Observed: NHC Tropical Cyclone Reports \u00b7 Exposure: LitPop (CLIMADA) \u00b7 "
+            "Hazus 5.1 hurricane model (FEMA)\n"
+            f"Land cover: {ESA_WORLDCOVER_ATTRIBUTION}",
+        )
+        return fig
+
+    save_figure(draw, path, theme)
 
 
-def render_figures(payloads: dict[str, dict], *, normalisation: str, reference_year: int) -> None:
+def render_figures(
+    payloads: dict[str, dict],
+    *,
+    normalisation: str,
+    reference_year: int,
+    theme: str = "both",
+) -> None:
     """Draw and save the three calibration figures. Nothing here fits anything.
 
     Every input is taken from the per-basis payloads, which are the same
     whether they come from a fresh fit or from ``--figures-only``, so the
     published figures can be redrawn without rerunning the optimiser.
+    ``theme="both"`` writes ``<name>.png`` (light) and ``<name>_dark.png`` (dark).
     """
     marine = payloads.get("marine")
     if marine is not None:
         result = result_from_payload(marine)
-        fig, _ = plotting.plot_calibration(
-            result,
-            initial_label="Emanuel (2011) curve, not fitted",
-            title="Modelled wind loss against reported storm damage",
-            subtitle=(
-                f"One point per US landfall, {normalisation.upper()}-normalised to "
-                f"{reference_year}; the hairline is the move the calibration made"
-            ),
-            loo_factor_error=marine.get("leave_one_out_factor_error"),
+        n_fit = int(result.table["in_fit"].sum()) if "in_fit" in result.table else len(result.table)
+        norm = (
+            f"{normalisation.upper()}-normalised to {reference_year}"
+            if normalisation != "none"
+            else "nominal USD"
         )
-        plotting.add_source_note(
-            fig,
-            f"Observed: NHC Tropical Cyclone Reports, {normalisation.upper()}-normalised to "
-            f"{reference_year} \u00b7 Exposure: LitPop (CLIMADA)",
-        )
-        plotting.save(fig, FIGURES / "calibration_scatter.png")
+
+        def draw_scatter():
+            fig, _ = plotting.plot_calibration(
+                result,
+                initial_label="Before calibration: Emanuel (2011) default curve",
+                title="Modelled against observed loss per US hurricane landfall",
+                subtitle=(
+                    f"{len(result.table)} landfalls, {n_fit} with wind-driven damage fitted; "
+                    f"observed losses {norm}; log scales"
+                ),
+                loo_factor_error=marine.get("leave_one_out_factor_error"),
+            )
+            plotting.add_source_note(
+                fig,
+                f"Observed: NHC Tropical Cyclone Reports, {norm} \u00b7 Exposure: LitPop (CLIMADA)",
+            )
+            return fig
+
+        save_figure(draw_scatter, FIGURES / "calibration_scatter.png", theme)
 
         legacy = ValueDependentVulnerability(**CALIBRATED_PARAMS)
         low, high = marine["v_half_bootstrap_90_kt"]
-        fig, _ = plotting.plot_damage_functions(
-            result.model,
-            legacy=legacy,
-            interval=(low, high),
-            title="One parameter, inside the published range",
-            subtitle=(
-                "Mean damage ratio of the calibrated Emanuel curve, over-water "
-                "1-minute sustained wind"
-            ),
-        )
-        plotting.add_source_note(
-            fig,
-            "Fitted to seven wind-driven US landfalls \u00b7 Published range: Emanuel (2011), "
-            "Eberenz et al. (2021)",
-        )
-        plotting.save(fig, FIGURES / "calibration_curves.png")
+
+        def draw_curves():
+            fig, _ = plotting.plot_damage_functions(
+                result.model,
+                legacy=legacy,
+                interval=(low, high),
+                title="Calibrated damage function against published curves",
+                subtitle=(
+                    f"Emanuel (2011) form, v_half fitted to {n_fit} wind-driven US landfalls; "
+                    "over-water 1-minute sustained wind"
+                ),
+            )
+            plotting.add_source_note(
+                fig,
+                "Published range: Emanuel (2011), Eberenz et al. (2021) \u00b7 "
+                f"Observed: NHC Tropical Cyclone Reports, {norm}",
+            )
+            return fig
+
+        save_figure(draw_curves, FIGURES / "calibration_curves.png", theme)
     if len(payloads) > 1:
-        plot_land_figure(payloads, FIGURES / "calibration_land.png")
+        plot_land_figure(
+            payloads,
+            FIGURES / "calibration_land.png",
+            theme=theme,
+            normalisation=normalisation,
+            reference_year=reference_year,
+        )
 
 
 def payloads_from_json(path: Path) -> dict[str, dict]:
@@ -820,9 +904,10 @@ def main() -> None:
     parser.add_argument("--no-v-thresh-sweep", action="store_true")
     parser.add_argument(
         "--theme",
-        choices=("dark", "light", "default"),
-        default="dark",
-        help="Figure theme: 'dark' (the published look), 'light', or the package defaults",
+        choices=("both", "dark", "light", "default"),
+        default="both",
+        help="Figure theme: 'both' (published: <name>.png light and <name>_dark.png dark), "
+        "'dark', 'light', or the package defaults",
     )
     parser.add_argument(
         "--figures-only",
@@ -833,10 +918,6 @@ def main() -> None:
     parser.add_argument("--result-json", type=Path, default=DATA / "calibration_result.json")
     args = parser.parse_args()
 
-    from natcat.plotting.style import set_theme
-
-    set_theme(None if args.theme == "default" else args.theme)
-
     if args.figures_only:
         log.info("Redrawing figures from %s; nothing is refitted", args.result_json)
         stored = json.loads(args.result_json.read_text())
@@ -844,6 +925,7 @@ def main() -> None:
             payloads_from_json(args.result_json),
             normalisation=stored["normalisation"],
             reference_year=stored["reference_year"],
+            theme=args.theme,
         )
         return
 
@@ -924,7 +1006,12 @@ def main() -> None:
             for key in payloads:
                 payloads[key]["_michael"] = michael[key]
 
-    render_figures(payloads, normalisation=args.normalisation, reference_year=args.reference_year)
+    render_figures(
+        payloads,
+        normalisation=args.normalisation,
+        reference_year=args.reference_year,
+        theme=args.theme,
+    )
 
     DATA.mkdir(parents=True, exist_ok=True)
     clean = {

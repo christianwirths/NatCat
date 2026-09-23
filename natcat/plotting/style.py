@@ -26,7 +26,7 @@ Examples
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Final
@@ -50,8 +50,10 @@ __all__ = [
     "SAFFIR_SIMPSON_ORDER",
     "active_theme",
     "add_header",
+    "add_panel_label",
     "add_source_note",
     "apply_style",
+    "journal_axes",
     "category_colormap",
     "damage_colormap",
     "default_theme",
@@ -59,50 +61,63 @@ __all__ = [
     "set_theme",
     "wind_colormap",
     "format_currency_axis",
+    "log_ticks",
     "save",
+    "save_themes",
+    "themed_path",
     "style_context",
 ]
 
-#: Colour roles of each theme. ``surface`` is the figure ground, ``panel`` an inset
-#: card, ``ink``/``muted``/``faint`` three text weights, ``grid`` the rule colour,
-#: ``land``/``ocean``/``coast`` the base map, ``exposure`` the exposure dots,
-#: ``track`` a storm track drawn in a single colour; the rest are series colours.
+#: Colour roles of each theme. ``surface`` is the ground the figure is drawn on (a
+#: saved PNG is transparent, see :func:`save`, so it is the host page's colour:
+#: GitHub light ``#FFFFFF`` or GitHub dark ``#0D1117``), ``panel`` an inset,
+#: ``ink``/``muted``/``faint`` three text weights, ``spine`` the axis lines and
+#: ticks, ``grid`` the rule colour, ``land``/``ocean``/``coast`` the base map,
+#: ``exposure`` the exposure dots, ``track`` a storm track drawn in a single
+#: colour; the rest are series colours (Okabe-Ito hues tuned per ground:
+#: blue, orange, vermillion, bluish green, reddish purple). The dark greys read
+#: on GitHub dark (#0D1117) and on MkDocs Material slate (#1E2129) alike. The
+#: three text weights ``ink``, ``muted`` and ``faint`` all reach a WCAG contrast
+#: of at least 4.5:1 on their theme's ``surface`` and ``panel`` (and, dark, on
+#: #1E2129), so any of them may set text; series colours are for marks only.
 THEMES: Final[dict[str, dict[str, str]]] = {
     "light": {
         "surface": "#FFFFFF",
-        "panel": "#F8FAFC",
-        "ink": "#0F172A",
-        "muted": "#64748B",
-        "faint": "#94A3B8",
-        "grid": "#E2E8F0",
-        "accent": "#2563EB",
-        "accent_orange": "#F59E0B",
-        "red": "#DC2626",
-        "green": "#059669",
-        "purple": "#7C3AED",
-        "land": "#F1F4F8",
-        "ocean": "#E3ECF5",
-        "coast": "#9AA8BC",
-        "exposure": "#94A3B8",
-        "track": "#0F172A",
+        "panel": "#F6F8FA",
+        "ink": "#1F2328",
+        "muted": "#59636E",
+        "faint": "#6A737D",
+        "spine": "#8C959F",
+        "grid": "#E4E8EC",
+        "accent": "#0072B2",
+        "accent_orange": "#C77C00",
+        "red": "#C95418",
+        "green": "#008A68",
+        "purple": "#B4508A",
+        "land": "#EEF1F4",
+        "ocean": "#DCE7F1",
+        "coast": "#8E9AAB",
+        "exposure": "#7D8898",
+        "track": "#1F2328",
     },
     "dark": {
-        "surface": "#0A101C",
-        "panel": "#111B2E",
-        "ink": "#E8EEF8",
-        "muted": "#93A3BC",
-        "faint": "#5F6F8A",
-        "grid": "#1D293F",
-        "accent": "#38BDF8",
-        "accent_orange": "#FBBF24",
-        "red": "#F87171",
-        "green": "#34D399",
-        "purple": "#A78BFA",
-        "land": "#18233A",
-        "ocean": "#0C1424",
-        "coast": "#3C4E6E",
-        "exposure": "#5B6F93",
-        "track": "#F8FAFC",
+        "surface": "#0D1117",
+        "panel": "#161B22",
+        "ink": "#E6EDF3",
+        "muted": "#9EA7B3",
+        "faint": "#868F9A",
+        "spine": "#6E7781",
+        "grid": "#2A313C",
+        "accent": "#56B4E9",
+        "accent_orange": "#E8A93A",
+        "red": "#F0845A",
+        "green": "#3CC29A",
+        "purple": "#DA8FBE",
+        "land": "#1D2530",
+        "ocean": "#111822",
+        "coast": "#4A5668",
+        "exposure": "#71809A",
+        "track": "#F0F6FC",
     },
 }
 
@@ -235,14 +250,17 @@ def category_colormap() -> tuple[ListedColormap, BoundaryNorm]:
 
 
 def damage_colormap(theme: str | None = None) -> ListedColormap:
-    """Sequential colormap for damage ratios, light on dark or dark on light.
+    """Perceptually uniform sequential colormap for damage ratios (the magma family).
 
-    On the light theme it is matplotlib's ``Reds`` with the near-white start
-    trimmed off: pale rose at zero, deep red at the top, so a small but non-zero
-    damage ratio is still visible against the grey exposure layer. On the dark
-    theme the order of lightness flips, as it must on a dark ground: a dim
-    ember red at zero rising through orange to a pale yellow at the top, so the
-    damage core glows. Both are single ramps of monotone lightness.
+    Both themes use a segment of matplotlib's ``magma``, whose lightness rises
+    monotonically, so equal steps in damage ratio read as equal steps in
+    colour and the scale survives grey-scale printing and colour-vision
+    deficiency. The direction follows the ground: on the light theme low
+    damage is a pale peach and high damage a deep violet; on the dark theme
+    low damage is a dim violet and high damage a pale yellow, so the damage
+    core is always the element with the most contrast. On the dark theme the
+    lowest tenth also fades in opacity, so the faint fringe of a footprint
+    merges into the base map instead of ending in an edge.
 
     Parameters
     ----------
@@ -258,17 +276,12 @@ def damage_colormap(theme: str | None = None) -> ListedColormap:
     >>> damage_colormap().N
     256
     """
+    base = mpl.colormaps["magma"]
     if (theme or active_theme()) == "dark":
-        ramp = LinearSegmentedColormap.from_list(
-            "natcat_damage_dark_ramp",
-            ["#5A1A1E", "#8F2222", "#CC3A22", "#F0722B", "#FBB040", "#FFF0B5"],
-        )
-        colors = ramp(np.linspace(0.0, 1.0, 256))
-        # The faint fringe of a footprint fades into the base map instead of ending in an edge.
-        colors[:, 3] = np.clip(0.45 + 0.55 * np.linspace(0.0, 1.0, 256) / 0.3, 0.0, 1.0)
+        colors = base(np.linspace(0.30, 0.99, 256))
+        colors[:, 3] = np.clip(0.55 + 0.45 * np.linspace(0.0, 1.0, 256) / 0.12, 0.0, 1.0)
         return ListedColormap(colors, name="natcat_damage_dark")
-    base = mpl.colormaps["Reds"]
-    return ListedColormap(base(np.linspace(0.12, 1.0, 256)), name="natcat_damage")
+    return ListedColormap(base(np.linspace(0.92, 0.14, 256)), name="natcat_damage")
 
 
 def wind_colormap(n_bands: int, theme: str | None = None) -> ListedColormap:
@@ -293,58 +306,73 @@ def wind_colormap(n_bands: int, theme: str | None = None) -> ListedColormap:
 
 
 def _build_rc() -> dict[str, object]:
-    """Return the rcParams dict defining the house style."""
+    """Return the rcParams dict defining the house style.
+
+    Journal-style axes: thin left and bottom spines, short outward ticks on
+    both axes (minor ticks where an axis is logarithmic), a light horizontal
+    grid only, and a frameless legend.
+    """
     return {
         "font.family": "sans-serif",
         "font.sans-serif": list(_FONT_STACK),
-        "font.size": 10,
-        "axes.titlesize": 12.5,
+        "font.size": 9,
+        "axes.titlesize": 10,
         "axes.titleweight": "semibold",
         "axes.titlelocation": "left",
-        "axes.labelsize": 9.5,
-        "axes.labelcolor": PALETTE["muted"],
-        "axes.labelpad": 6.0,
+        "axes.labelsize": 9,
+        "axes.labelcolor": PALETTE["ink"],
+        "axes.labelpad": 5.0,
         "axes.titlecolor": PALETTE["ink"],
-        "axes.titlepad": 10.0,
-        "axes.edgecolor": PALETTE["faint"],
-        "axes.linewidth": 0.8,
+        "axes.titlepad": 8.0,
+        "axes.edgecolor": PALETTE["spine"],
+        "axes.linewidth": 0.7,
         "axes.spines.top": False,
         "axes.spines.right": False,
         "axes.grid": True,
+        "axes.grid.axis": "y",
         "axes.facecolor": PALETTE["surface"],
         "axes.axisbelow": True,
         "grid.alpha": 1.0,
-        "grid.linewidth": 0.7,
+        "grid.linewidth": 0.6,
         "grid.color": PALETTE["grid"],
-        "xtick.color": PALETTE["faint"],
-        "ytick.color": PALETTE["faint"],
+        "xtick.direction": "out",
+        "ytick.direction": "out",
+        "xtick.color": PALETTE["spine"],
+        "ytick.color": PALETTE["spine"],
         "xtick.labelcolor": PALETTE["muted"],
         "ytick.labelcolor": PALETTE["muted"],
-        "xtick.labelsize": 9,
-        "ytick.labelsize": 9,
-        "xtick.major.size": 3.0,
-        "ytick.major.size": 0.0,
-        "xtick.minor.size": 1.8,
-        "ytick.minor.size": 0.0,
-        "xtick.major.pad": 5.0,
-        "ytick.major.pad": 5.0,
+        "xtick.labelsize": 8,
+        "ytick.labelsize": 8,
+        "xtick.major.size": 3.5,
+        "ytick.major.size": 3.5,
+        "xtick.minor.size": 2.0,
+        "ytick.minor.size": 2.0,
+        "xtick.major.width": 0.7,
+        "ytick.major.width": 0.7,
+        "xtick.minor.width": 0.5,
+        "ytick.minor.width": 0.5,
+        "xtick.major.pad": 3.5,
+        "ytick.major.pad": 3.5,
         "text.color": PALETTE["ink"],
         "legend.frameon": False,
-        "legend.fontsize": 9,
+        "legend.fontsize": 8,
         "legend.labelcolor": PALETTE["ink"],
+        "legend.handlelength": 1.8,
+        "legend.borderaxespad": 0.4,
         "figure.figsize": FIGSIZE_SINGLE,
         "figure.facecolor": PALETTE["surface"],
-        "figure.titlesize": 13,
-        "figure.titleweight": "bold",
-        "lines.linewidth": 1.8,
+        "figure.titlesize": 12,
+        "figure.titleweight": "semibold",
+        "lines.linewidth": 1.6,
         "lines.solid_capstyle": "round",
         "lines.solid_joinstyle": "round",
         "patch.linewidth": 0.0,
+        "errorbar.capsize": 0.0,
         "savefig.dpi": 200,
         "savefig.bbox": "tight",
         "savefig.facecolor": "auto",
         "savefig.edgecolor": "auto",
-        "savefig.pad_inches": 0.22,
+        "savefig.pad_inches": 0.12,
     }
 
 
@@ -385,7 +413,7 @@ def style_context(theme: str | None = None) -> Iterator[None]:
     ...     fig, ax = plt.subplots()
     >>> with style_context("dark"):
     ...     PALETTE["surface"]
-    '#0A101C'
+    '#0D1117'
     """
     name = theme or active_theme()
     if name not in THEMES:
@@ -456,14 +484,15 @@ def add_header(
     title: str,
     subtitle: str | None = None,
     *,
-    title_size: float = 13.5,
-    subtitle_size: float = 9.5,
+    title_size: float = 12.0,
+    subtitle_size: float = 8.5,
     pad: float = 8.0,
+    x_offset: float = 0.0,
 ) -> None:
     """Set a two-level header above an axes: a semibold title and a muted subtitle.
 
-    The title says what the figure shows; the subtitle carries the reading aid
-    (the quantity, its unit, the data behind it). Both are left-aligned with the
+    The title describes what is plotted (not what it proves); the subtitle
+    carries the data basis: source, sample size, period and units. Both are left-aligned with the
     axes. Any title set with ``ax.set_title`` is cleared.
 
     Parameters
@@ -478,6 +507,9 @@ def add_header(
         Font sizes in points.
     pad : float, default 8.0
         Gap between the axes and the lowest header line, in points.
+    x_offset : float, default 0.0
+        Horizontal shift of the header in points, e.g. negative to align it
+        with panel letters set left of the axes.
 
     Examples
     --------
@@ -493,7 +525,7 @@ def add_header(
             subtitle,
             xy=(0.0, 1.0),
             xycoords="axes fraction",
-            xytext=(0.0, offset),
+            xytext=(x_offset, offset),
             textcoords="offset points",
             fontsize=subtitle_size,
             color=theme["muted"],
@@ -501,12 +533,12 @@ def add_header(
             va="bottom",
             annotation_clip=False,
         )
-        offset += (subtitle.count(chr(10)) + 1) * subtitle_size * 1.25 + 4.0
+        offset += (subtitle.count(chr(10)) + 1) * subtitle_size * 1.3 + 3.0
     ax.annotate(
         title,
         xy=(0.0, 1.0),
         xycoords="axes fraction",
-        xytext=(0.0, offset),
+        xytext=(x_offset, offset),
         textcoords="offset points",
         fontsize=title_size,
         fontweight="semibold",
@@ -517,7 +549,9 @@ def add_header(
     )
 
 
-def add_source_note(fig: Figure, text: str, *, gap_in: float = 0.14, wordmark: bool = True) -> None:
+def add_source_note(
+    fig: Figure, text: str, *, gap_in: float = 0.12, wordmark: bool = False
+) -> None:
     """Add a small grey source-attribution note directly below the figure content.
 
     The note is placed just under the lowest drawn artist (axes, colorbar or
@@ -530,10 +564,11 @@ def add_source_note(fig: Figure, text: str, *, gap_in: float = 0.14, wordmark: b
         Figure to annotate.
     text : str
         Note text, e.g. ``"Source: NHC ATCF best track; LitPop exposure"``.
-    gap_in : float, default 0.14
+    gap_in : float, default 0.12
         Vertical gap between the content and the note, in inches.
-    wordmark : bool, default True
+    wordmark : bool, default False
         Also set a small ``natcat`` wordmark at the right end of the same line.
+        Off by default: documentation figures carry the attribution only.
 
     Examples
     --------
@@ -549,7 +584,7 @@ def add_source_note(fig: Figure, text: str, *, gap_in: float = 0.14, wordmark: b
         theme = THEMES[figure_theme(fig)]
         x = max(bbox.x0 / width_in, 0.0)
         y = bbox.y0 / height_in - gap_in / height_in
-        fig.text(x, y, text, fontsize=7.5, color=theme["faint"], ha="left", va="top")
+        fig.text(x, y, text, fontsize=7.0, color=theme["faint"], ha="left", va="top")
         if wordmark:
             fig.text(
                 min(bbox.x1 / width_in, 1.0),
@@ -563,8 +598,36 @@ def add_source_note(fig: Figure, text: str, *, gap_in: float = 0.14, wordmark: b
             )
 
 
-def save(fig: Figure, path: str | Path, formats: tuple[str, ...] = ("png",)) -> Path | list[Path]:
+def themed_path(path: str | Path, theme: str | None = None) -> Path:
+    """File name of a figure in a theme: ``name.png`` light, ``name_dark.png`` dark.
+
+    Examples
+    --------
+    >>> themed_path("figs/ep_curves.png", "dark").name
+    'ep_curves_dark.png'
+    >>> themed_path("figs/ep_curves.png", "light").name
+    'ep_curves.png'
+    """
+    destination = Path(path)
+    if (theme or active_theme()) == "dark" and not destination.stem.endswith("_dark"):
+        return destination.with_name(f"{destination.stem}_dark{destination.suffix}")
+    return destination
+
+
+def save(
+    fig: Figure,
+    path: str | Path,
+    formats: tuple[str, ...] = ("png",),
+    *,
+    transparent: bool = True,
+) -> Path | list[Path]:
     """Save a figure to one or more formats, creating parent directories.
+
+    With ``transparent`` (the default) the figure ground and every axes whose
+    fill is the figure ground are left transparent, so the image sits on the
+    host page (GitHub light or dark, MkDocs Material default or slate) without
+    a visible box. Axes with a fill of their own, such as a map's ocean, keep
+    it. The figure itself is not changed.
 
     Parameters
     ----------
@@ -572,8 +635,12 @@ def save(fig: Figure, path: str | Path, formats: tuple[str, ...] = ("png",)) -> 
         Figure to save.
     path : str or pathlib.Path
         Destination path. Its suffix is replaced by each entry in ``formats``.
+        The name is used as given; see :func:`themed_path` and
+        :func:`save_themes` for the ``name_dark.png`` convention.
     formats : tuple[str, ...], default ("png",)
         File extensions (without a leading dot) to save.
+    transparent : bool, default True
+        Leave the figure ground transparent.
 
     Returns
     -------
@@ -587,12 +654,205 @@ def save(fig: Figure, path: str | Path, formats: tuple[str, ...] = ("png",)) -> 
     >>> fig, ax = plt.subplots()
     >>> out = save(fig, "/tmp/example.png")  # doctest: +SKIP
     """
+    from matplotlib.colors import same_color
+
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    ground = fig.get_facecolor()
+    cleared = []
+    if transparent:
+        for ax in fig.get_axes():
+            face = ax.get_facecolor()
+            if face[3] > 0 and same_color(face[:3], ground[:3]):
+                cleared.append((ax, face))
+                ax.set_facecolor("none")
     saved: list[Path] = []
-    with style_context():
-        for fmt in formats:
-            out_path = destination.with_suffix(f".{fmt.lstrip('.')}")
-            fig.savefig(out_path)
-            saved.append(out_path)
+    try:
+        with style_context():
+            for fmt in formats:
+                out_path = destination.with_suffix(f".{fmt.lstrip('.')}")
+                if transparent:
+                    fig.savefig(out_path, facecolor="none", edgecolor="none")
+                else:
+                    fig.savefig(out_path)
+                saved.append(out_path)
+    finally:
+        for ax, face in cleared:
+            ax.set_facecolor(face)
     return saved[0] if len(saved) == 1 else saved
+
+
+def save_themes(
+    draw: Callable[[], Figure | tuple],
+    path: str | Path,
+    themes: Sequence[str] = ("light", "dark"),
+    **kwargs,
+) -> list[Path]:
+    """Draw a figure once per theme and save each as ``name.png`` / ``name_dark.png``.
+
+    ``draw`` is called with no arguments inside :func:`set_theme` for each
+    theme in turn and returns the figure (or a ``(fig, ax)`` tuple); the
+    figure is saved with :func:`save` under :func:`themed_path` and closed.
+    The default themes are restored afterwards.
+
+    Parameters
+    ----------
+    draw : callable
+        Builds the figure in the active theme.
+    path : str or pathlib.Path
+        Light-theme destination; the dark variant gets a ``_dark`` suffix.
+    themes : sequence of {"light", "dark"}, default ("light", "dark")
+        Themes to render.
+    **kwargs
+        Forwarded to :func:`save`.
+
+    Returns
+    -------
+    list[pathlib.Path]
+        The saved files, in theme order.
+
+    Examples
+    --------
+    >>> import matplotlib.pyplot as plt
+    >>> def draw():
+    ...     fig, ax = plt.subplots()
+    ...     return fig
+    >>> save_themes(draw, "/tmp/example.png")  # doctest: +SKIP
+    """
+    import matplotlib.pyplot as plt
+
+    previous = dict(_DEFAULT_THEMES)
+    written: list[Path] = []
+    try:
+        for theme in themes:
+            set_theme(theme)
+            with style_context(theme):
+                result = draw()
+                fig = result[0] if isinstance(result, tuple) else result
+                out = save(fig, themed_path(path, theme), **kwargs)
+            plt.close(fig)
+            written.extend(out if isinstance(out, list) else [out])
+    finally:
+        set_theme(None)
+        _DEFAULT_THEMES.update(previous)
+        if len(_THEME_STACK) == 1:
+            _THEME_STACK[0] = _DEFAULT_THEMES["chart"]
+            PALETTE.clear()
+            PALETTE.update(THEMES[_THEME_STACK[0]])
+    return written
+
+
+def add_panel_label(
+    ax: mpl.axes.Axes,
+    letter: str,
+    title: str | None = None,
+    *,
+    pad: float = 6.0,
+    x_offset: float = 0.0,
+) -> None:
+    """Journal-style panel label: a bold letter top-left outside the axes, then a short title.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        Panel to label.
+    letter : str
+        Panel letter, e.g. ``"a"``.
+    title : str, optional
+        Short panel title set after the letter.
+    pad : float, default 6.0
+        Gap between the axes top and the label baseline, in points.
+    x_offset : float, default 0.0
+        Horizontal shift of the letter in points (negative moves it left, e.g.
+        to align it with the y tick labels).
+
+    Examples
+    --------
+    >>> import matplotlib.pyplot as plt
+    >>> fig, ax = plt.subplots()
+    >>> add_panel_label(ax, "a", "Decay exponent")
+    """
+    theme = THEMES[figure_theme(ax.figure)]
+    ax.set_title("")
+    ax.annotate(
+        letter,
+        xy=(0.0, 1.0),
+        xycoords="axes fraction",
+        xytext=(x_offset, pad),
+        textcoords="offset points",
+        fontsize=11.0,
+        fontweight="bold",
+        color=theme["ink"],
+        ha="left",
+        va="bottom",
+        annotation_clip=False,
+    )
+    if title:
+        ax.annotate(
+            title,
+            xy=(0.0, 1.0),
+            xycoords="axes fraction",
+            xytext=(x_offset + 13.0, pad + 0.6),
+            textcoords="offset points",
+            fontsize=9.5,
+            fontweight="medium",
+            color=theme["ink"],
+            ha="left",
+            va="bottom",
+            annotation_clip=False,
+        )
+
+
+def log_ticks(ax: mpl.axes.Axes, axis: str = "both") -> None:
+    """Decade major ticks and 2-9 minor ticks on logarithmic axes.
+
+    Examples
+    --------
+    >>> import matplotlib.pyplot as plt
+    >>> fig, ax = plt.subplots()
+    >>> ax.set_xscale("log")
+    >>> log_ticks(ax, "x")
+    """
+    from matplotlib.ticker import LogLocator, NullFormatter
+
+    targets = {"x": [ax.xaxis], "y": [ax.yaxis], "both": [ax.xaxis, ax.yaxis]}[axis]
+    for target in targets:
+        target.set_major_locator(LogLocator(base=10.0, numticks=16))
+        target.set_minor_locator(LogLocator(base=10.0, subs=np.arange(2, 10), numticks=16))
+        target.set_minor_formatter(NullFormatter())
+
+
+def journal_axes(ax: mpl.axes.Axes, *, grid: str = "y") -> None:
+    """Journal-style axes in the active theme.
+
+    Thin ``spine``-coloured left and bottom spines, short outward ticks on both
+    axes (minor ticks shorter), tick labels in ``muted``, axis labels in ``ink``,
+    and light rules: ``grid="y"`` horizontal rules (the default), ``"both"``
+    horizontal and vertical, ``"none"`` no rules.
+
+    Examples
+    --------
+    >>> import matplotlib.pyplot as plt
+    >>> fig, ax = plt.subplots()
+    >>> journal_axes(ax, grid="both")
+    """
+    if grid not in ("y", "both", "none"):
+        raise ValueError(f"grid must be 'y', 'both' or 'none', got {grid!r}")
+    ax.set_axisbelow(True)
+    ax.grid(False)
+    if grid in ("y", "both"):
+        ax.grid(True, axis="y", which="major", color=PALETTE["grid"], linewidth=0.6)
+    if grid == "both":
+        ax.grid(True, axis="x", which="major", color=PALETTE["grid"], linewidth=0.6)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_visible(True)
+        ax.spines[side].set_color(PALETTE["spine"])
+        ax.spines[side].set_linewidth(0.7)
+    ax.tick_params(axis="both", which="both", direction="out", colors=PALETTE["spine"],
+                   labelcolor=PALETTE["muted"], labelsize=8)  # fmt: skip
+    ax.tick_params(axis="both", which="major", length=3.5, width=0.7)
+    ax.tick_params(axis="both", which="minor", length=2.0, width=0.5)
+    ax.xaxis.label.set_color(PALETTE["ink"])
+    ax.yaxis.label.set_color(PALETTE["ink"])

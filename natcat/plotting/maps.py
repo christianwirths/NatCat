@@ -29,6 +29,7 @@ from natcat.plotting.style import (
     SAFFIR_SIMPSON_COLORS,
     SAFFIR_SIMPSON_ORDER,
     add_header,
+    add_panel_label,
     category_colormap,
     damage_colormap,
     default_theme,
@@ -224,7 +225,7 @@ def _draw_exposure(ax: Axes, portfolio: pd.DataFrame, ccrs, *, min_tiv: float = 
     dense = len(exposure) > 20_000
     size_range = (0.35, 4.0) if dense else (1.2, 12.0)
     dark = figure_theme(ax.figure) == "dark"
-    alpha_range = (0.07, 0.80) if dark else (0.10, 0.60)
+    alpha_range = (0.07, 0.80) if dark else (0.06, 0.42)
     if hi <= lo:
         sizes = np.full(len(exposure), np.mean(size_range))
         alphas = np.full(len(exposure), np.mean(alpha_range))
@@ -266,12 +267,15 @@ def _draw_track(ax: Axes, track: pd.DataFrame, ccrs, *, by_category: bool = True
     from matplotlib.collections import LineCollection
 
     dark = figure_theme(ax.figure) == "dark"
+    # A thin dark casing on both grounds: it keeps the pale Saffir-Simpson colours
+    # (C1-C3) visible on light land and separates the track from a warm damage or
+    # wind layer underneath it, where the two would otherwise share hues.
     (halo,) = ax.plot(
         track["longitude"],
         track["latitude"],
-        color=PALETTE["surface"] if not dark else "#FFFFFF",
-        linewidth=4.2 if dark else 3.6,
-        alpha=0.16 if dark else 0.9,
+        color=PALETTE["surface"] if dark else PALETTE["ink"],
+        linewidth=3.8 if dark else 3.5,
+        alpha=0.85 if dark else 0.55,
         solid_capstyle="round",
         transform=ccrs.PlateCarree(),
         zorder=zorder - 0.1,
@@ -344,102 +348,6 @@ def _category_key(ax: Axes, *, anchor: tuple[float, float] = (1.0, -0.125)) -> N
         )
 
 
-def _kpi_card(
-    ax: Axes,
-    rows: Sequence[tuple[str, str]],
-    *,
-    loc: str = "upper left",
-    width: float = 0.33,
-    hero: bool = True,
-    avoid: np.ndarray | None = None,
-) -> list:
-    """An inset card of ``(label, value)`` rows in a corner of the map.
-
-    The first row is the hero number (large) when ``hero``; the rest are compact.
-    ``loc`` names the corner, or ``"best"`` picks the corner that covers the
-    fewest of the ``avoid`` points (an ``(N, 2)`` array of ``[lon, lat]``: the
-    damaged locations and the track). Returns the value ``Text`` artists in row
-    order, so an animation can update them.
-    """
-    from matplotlib.patches import FancyBboxPatch
-
-    label_size, value_size, hero_size = 6.8, 9.5, 17.0
-    line = 0.0038  # axes fraction per point of text, close enough for a 7-inch map
-    heights = [
-        (hero_size if hero and i == 0 else value_size) * line + label_size * line + 0.018
-        for i in range(len(rows))
-    ]
-    height = sum(heights) + 0.022
-    corners = {
-        "upper left": (0.022, 0.975),
-        "upper right": (0.978 - width, 0.975),
-        "lower left": (0.022, 0.025 + height),
-        "lower right": (0.978 - width, 0.025 + height),
-    }
-    if loc == "best":
-        loc = "upper left"
-        if avoid is not None and len(avoid):
-            lon_min, lon_max, lat_min, lat_max = ax.get_extent()
-            u = (avoid[:, 0] - lon_min) / max(lon_max - lon_min, 1e-9)
-            v = (avoid[:, 1] - lat_min) / max(lat_max - lat_min, 1e-9)
-            covered = {
-                name: int(
-                    np.sum((u >= cx) & (u <= cx + width) & (v <= top_) & (v >= top_ - height))
-                )
-                for name, (cx, top_) in corners.items()
-            }
-            loc = min(covered, key=covered.get)
-    if loc not in corners:
-        raise ValueError(f"loc must be 'best' or one of {sorted(corners)}, got {loc!r}")
-    x, top = corners[loc]
-    ax.add_patch(
-        FancyBboxPatch(
-            (x, top - height),
-            width,
-            height,
-            boxstyle="round,pad=0,rounding_size=0.012",
-            transform=ax.transAxes,
-            facecolor=PALETTE["panel"],
-            edgecolor=PALETTE["grid"],
-            linewidth=0.8,
-            alpha=0.92,
-            zorder=20,
-        )
-    )
-    values = []
-    y = top - 0.016
-    for i, (label, value) in enumerate(rows):
-        ax.text(
-            x + 0.018,
-            y,
-            label.upper(),
-            transform=ax.transAxes,
-            fontsize=label_size,
-            fontweight="medium",
-            color=PALETTE["muted"],
-            ha="left",
-            va="top",
-            zorder=21,
-        )
-        size = hero_size if hero and i == 0 else value_size
-        values.append(
-            ax.text(
-                x + 0.018,
-                y - label_size * line - 0.006,
-                value,
-                transform=ax.transAxes,
-                fontsize=size,
-                fontweight="semibold",
-                color=PALETTE["ink"],
-                ha="left",
-                va="top",
-                zorder=21,
-            )
-        )
-        y -= heights[i]
-    return values
-
-
 def _format_usd(value: float) -> str:
     """Compact dollar amount to three significant figures: 5.31e9 -> '$5.31B', 2.5e8 -> '$250M'."""
     for scale, suffix in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
@@ -448,6 +356,150 @@ def _format_usd(value: float) -> str:
             digits = 2 if abs(scaled) < 10 else 1 if abs(scaled) < 100 else 0
             return f"${scaled:.{digits}f}{suffix}"
     return f"${value:,.0f}"
+
+
+def _inset_table(
+    ax: Axes,
+    rows: Sequence[tuple[str, str]],
+    *,
+    loc: str = "lower left",
+    avoid: np.ndarray | None = None,
+    fontsize: float = 7.5,
+    title: str | None = None,
+    widest: Sequence[str] | None = None,
+    artists: list | None = None,
+    bottom_margin: float = 8.0,
+) -> str:
+    """A compact two-column table of ``(label, value)`` rows in a corner of the map.
+
+    Small type on a translucent panel with a hairline border: the numbers are
+    data to be read, not a headline. ``loc`` names the corner, or ``"best"``
+    picks the corner that covers the fewest of the ``avoid`` points (an
+    ``(N, 2)`` array of ``[lon, lat]``). Returns the corner used.
+
+    For a table whose values change (an animation), ``widest`` gives the
+    longest value each row will hold, so the panel is sized once, and the value
+    ``Text`` artists are appended to ``artists`` in row order.
+    ``bottom_margin`` (points) lifts a table in a lower corner, e.g. clear of
+    a timeline drawn along the bottom edge.
+    """
+    from matplotlib.patches import FancyBboxPatch
+
+    ax.figure.canvas.draw()
+    bbox = ax.get_window_extent()
+    scale = 72.0 / ax.figure.dpi
+    w_pts, h_pts = bbox.width * scale, bbox.height * scale
+    line = fontsize * 1.6
+    n_lines = len(rows) + (1 if title else 0)
+    pad = 6.0
+    label_w = max(len(label) for label, _ in rows) * fontsize * 0.52
+    values_for_width = list(widest) if widest is not None else [value for _, value in rows]
+    value_w = max(len(value) for value in values_for_width) * fontsize * 0.58
+    width = (label_w + value_w + 3 * pad + 8.0) / w_pts
+    height = (n_lines * line + 1.4 * pad) / h_pts
+    margin_x, margin_y = 8.0 / w_pts, 8.0 / h_pts
+    lift = bottom_margin / h_pts
+    # Ties go to the first corner listed: the bottom of a map is usually open sea.
+    corners = {
+        "lower left": (margin_x, lift),
+        "lower right": (1.0 - margin_x - width, lift),
+        "upper left": (margin_x, 1.0 - margin_y - height),
+        "upper right": (1.0 - margin_x - width, 1.0 - margin_y - height),
+    }
+    if loc == "best":
+        loc = "lower left"
+        if avoid is not None and len(avoid):
+            lon_min, lon_max, lat_min, lat_max = ax.get_extent()
+            u = (avoid[:, 0] - lon_min) / max(lon_max - lon_min, 1e-9)
+            v = (avoid[:, 1] - lat_min) / max(lat_max - lat_min, 1e-9)
+            covered = {
+                name: int(np.sum((u >= x0) & (u <= x0 + width) & (v >= y0) & (v <= y0 + height)))
+                for name, (x0, y0) in corners.items()
+            }
+            loc = min(covered, key=covered.get)
+    if loc not in corners:
+        raise ValueError(f"loc must be 'best' or one of {sorted(corners)}, got {loc!r}")
+    x0, y0 = corners[loc]
+    ax.add_patch(
+        FancyBboxPatch(
+            (x0, y0), width, height, boxstyle="round,pad=0,rounding_size=0.006",
+            transform=ax.transAxes, facecolor=PALETTE["surface"], edgecolor=PALETTE["spine"],
+            linewidth=0.5, alpha=0.88, zorder=20,
+        )
+    )  # fmt: skip
+    y = y0 + height - (0.7 * pad + 0.5 * line) / h_pts
+    left = x0 + pad / w_pts
+    right = x0 + width - pad / w_pts
+    if title:
+        ax.text(left, y, title, transform=ax.transAxes, fontsize=fontsize, fontweight="semibold",
+                color=PALETTE["ink"], ha="left", va="center", zorder=21)  # fmt: skip
+        y -= line / h_pts
+    for label, value in rows:
+        ax.text(left, y, label, transform=ax.transAxes, fontsize=fontsize,
+                color=PALETTE["muted"], ha="left", va="center", zorder=21)  # fmt: skip
+        text = ax.text(right, y, value, transform=ax.transAxes, fontsize=fontsize,
+                       color=PALETTE["ink"], ha="right", va="center", zorder=21)  # fmt: skip
+        if artists is not None:
+            artists.append(text)
+        y -= line / h_pts
+    return loc
+
+
+def _nice_length(km: float) -> float:
+    """Round a length down to 1, 2 or 5 times a power of ten."""
+    exponent = np.floor(np.log10(km))
+    for step in (5.0, 2.0, 1.0):
+        if step * 10**exponent <= km:
+            return float(step * 10**exponent)
+    return float(10**exponent)
+
+
+def _scale_bar(
+    ax: Axes,
+    *,
+    loc: tuple[float, float] = (0.955, 0.035),
+    fraction: float = 0.2,
+    ha: str = "right",
+) -> float:
+    """A two-segment kilometre scale bar on a PlateCarree map, at ``loc`` (axes fraction).
+
+    The length is about ``fraction`` of the map width at the bar's latitude,
+    rounded to 1, 2 or 5 times a power of ten. Returns the length in km.
+    """
+    import cartopy.crs as ccrs
+
+    lon_min, lon_max, lat_min, lat_max = ax.get_extent(crs=ccrs.PlateCarree())
+    lat = lat_min + loc[1] * (lat_max - lat_min)
+    km_per_deg = 111.32 * np.cos(np.radians(lat))
+    length_km = _nice_length(fraction * (lon_max - lon_min) * km_per_deg)
+    span = length_km / km_per_deg / (lon_max - lon_min)  # axes fraction
+    x1 = loc[0] if ha == "right" else loc[0] + span
+    x0 = x1 - span
+    y = loc[1]
+    thick = 3.2
+    for i, colour in enumerate((PALETTE["ink"], PALETTE["surface"])):
+        ax.plot([x0 + i * span / 2, x0 + (i + 1) * span / 2], [y, y], transform=ax.transAxes,
+                color=colour, linewidth=thick, solid_capstyle="butt", zorder=22)  # fmt: skip
+    ax.plot([x0, x1, x1, x0, x0], [y - 0.0035, y - 0.0035, y + 0.0035, y + 0.0035, y - 0.0035],
+            transform=ax.transAxes, color=PALETTE["ink"], linewidth=0.5, zorder=23)  # fmt: skip
+    halo = _text_halo(width=2.4, alpha=0.9)
+    for x, text in ((x0, "0"), (x0 + span / 2, f"{length_km / 2:g}"), (x1, f"{length_km:g}")):
+        ax.annotate(text, (x, y), xycoords="axes fraction", xytext=(0, 4.5),
+                    textcoords="offset points", ha="center", va="bottom", fontsize=7.0,
+                    color=PALETTE["ink"], zorder=23, path_effects=halo)  # fmt: skip
+    ax.annotate("km", (x1, y), xycoords="axes fraction", xytext=(4, 0), textcoords="offset points",
+                ha="left", va="center", fontsize=7.0, color=PALETTE["ink"], zorder=23,
+                path_effects=halo)  # fmt: skip
+    return length_km
+
+
+def _free_corner_scale_bar(
+    ax: Axes, table_corner: str | None, *, fraction: float = 0.2, y: float = 0.035
+) -> float:
+    """Scale bar in the lower right, or the lower left when an inset table sits there."""
+    if table_corner == "lower right":
+        return _scale_bar(ax, loc=(0.035, y), ha="left", fraction=fraction)
+    return _scale_bar(ax, loc=(0.955, y), fraction=fraction)
 
 
 def base_map(
@@ -527,18 +579,20 @@ def base_map(
         if gridlines:
             gl = ax.gridlines(
                 draw_labels=True,
-                linewidth=0.5,
+                linewidth=0.45,
                 color=PALETTE["faint"],
-                alpha=0.22,
+                alpha=0.35,
                 linestyle="-",
             )
             gl.top_labels = False
             gl.right_labels = False
-            gl.xlabel_style = {"size": 7.5, "color": PALETTE["faint"]}
-            gl.ylabel_style = {"size": 7.5, "color": PALETTE["faint"]}
+            gl.xlabel_style = {"size": 7.5, "color": PALETTE["muted"]}
+            gl.ylabel_style = {"size": 7.5, "color": PALETTE["muted"]}
+            gl.xpadding = 4
+            gl.ypadding = 4
         for spine in ax.spines.values():
-            spine.set_edgecolor(PALETTE["grid"])
-            spine.set_linewidth(1.0)
+            spine.set_edgecolor(PALETTE["spine"])
+            spine.set_linewidth(0.7)
     return fig, ax
 
 
@@ -587,23 +641,6 @@ def _map_note(ax: Axes, text: str, *, anchor: tuple[float, float] = (0.0, -0.125
         ha="left",
         va="bottom",
         clip_on=False,
-    )
-
-
-def _panel_label(ax: Axes, text: str, *, pad: float = 6.0) -> None:
-    """A one-line semibold label above a panel of a multi-panel map figure."""
-    ax.annotate(
-        text,
-        xy=(0.0, 1.0),
-        xycoords="axes fraction",
-        xytext=(0.0, pad),
-        textcoords="offset points",
-        fontsize=9.5,
-        fontweight="semibold",
-        color=PALETTE["ink"],
-        ha="left",
-        va="bottom",
-        annotation_clip=False,
     )
 
 
@@ -693,7 +730,8 @@ def _track_bundle(
     from matplotlib.collections import LineCollection
     from matplotlib.colors import to_rgba
 
-    lift = 1.0 if figure_theme(ax.figure) == "dark" else 1.35
+    # The pale category colours (C1-C3) need more opacity on a light ground.
+    lift = 1.0 if figure_theme(ax.figure) == "dark" else 1.6
     polylines: list[np.ndarray] = []
     colors: list[tuple[float, float, float, float]] = []
     ranks: list[int] = []
@@ -844,12 +882,12 @@ def plot_track(
     theme: str | None = None,
     note: str | None = None,
 ) -> tuple[Figure, Axes]:
-    """Plot a single storm track as a briefing: intensity, key fixes, headline numbers.
+    """Plot a single storm track: intensity along the path, key fixes, summary numbers.
 
-    The path is drawn with a soft halo and coloured by Saffir-Simpson category
+    The path is drawn with a thin casing and coloured by Saffir-Simpson category
     along its length, the synoptic (6-hourly) fixes are marked, 00 UTC fixes are
     dated, and the peak-intensity and landfall fixes are ringed and named. The
-    headline numbers sit in a card on the map rather than in a legend.
+    summary numbers sit in a small inset table rather than in a legend.
 
     Parameters
     ----------
@@ -870,8 +908,10 @@ def plot_track(
     title, subtitle : str, optional
         Header above the map (see :func:`~natcat.plotting.style.add_header`).
     summary : bool, default True
-        Draw a card with the storm's peak intensity, peak category and landfall
-        (or its track window when it never made landfall).
+        Draw a small inset table with the storm's peak intensity, peak category
+        and landfall (or its track window when it never made landfall), in the
+        map corner that covers the least of the track. A kilometre scale bar is
+        always drawn.
     theme : {"dark", "light"}, optional
         Map theme; dark by default for a new figure.
     note : str, optional
@@ -977,6 +1017,7 @@ def plot_track(
                 )
 
         landfall = _landfall_fix(track) if has_wind else None
+        corner = None
         if has_wind and len(track):
             wind = track["max_wind_speed_kt"].to_numpy(dtype=float)
             peak = int(np.argmax(wind))
@@ -1023,7 +1064,7 @@ def plot_track(
             peak = int(np.argmax(wind))
             peak_category = _category_from_kt([wind[peak]])[0]
             rows = [
-                ("Peak intensity", f"{wind[peak]:.0f} kt"),
+                ("Peak 1-min sustained wind", f"{wind[peak]:.0f} kt"),
                 ("Peak category", _CATEGORY_LONG_NAMES[peak_category]),
             ]
             if landfall is not None:
@@ -1040,22 +1081,20 @@ def plot_track(
                         f"{_short_date(time.iloc[0])} – {_short_date(time.iloc[-1], year=True)}",
                     )
                 )
-            _kpi_card(
-                ax,
-                rows,
-                loc="best",
-                width=0.34,
-                avoid=np.column_stack([lon, lat]),
-            )
+            corner = _inset_table(ax, rows, loc="best", avoid=np.column_stack([lon, lat]))
+        # The scale bar takes a bottom corner the table and the path leave free.
+        _free_corner_scale_bar(ax, corner, fraction=0.28)
 
+        # The legend band sits just clear of the longitude labels.
+        band = -0.10
         if by_category:
-            _category_key(ax)
+            _category_key(ax, anchor=(1.0, band))
         if note is None:
             note = "Dots mark 6-hourly fixes"
             if annotate_every == "24h":
                 note += " · dates are 00 UTC"
         if note:
-            _map_note(ax, note)
+            _map_note(ax, note, anchor=(0.0, band))
 
         if title:
             add_header(ax, title, subtitle)
@@ -1144,9 +1183,10 @@ def plot_footprint(
     cbar_label : str, optional
         Colorbar label; defaults to a sensible label for ``value``.
     summary : bool, default True
-        Draw an inset card with the headline numbers of ``results``: total
-        modelled loss, locations damaged, and peak wind over the exposure
-        (each only when its column is present).
+        Draw a small inset table with the summary numbers of ``results``:
+        total modelled loss, locations damaged, and the peak wind at any
+        location (each only when its column is present), in the map corner
+        that covers the least data. A kilometre scale bar is always drawn.
     theme : {"dark", "light"}, optional
         Map theme; dark by default for a new figure.
 
@@ -1168,8 +1208,8 @@ def plot_footprint(
         theme = figure_theme(ax.figure) if ax is not None else default_theme("map")
     with style_context(theme):
         if ax is None:
-            fig, ax = base_map(extent, states=True, theme=theme, figsize=(8.4, 7.4))
-            fig.subplots_adjust(left=0.07, right=0.97, top=0.88, bottom=0.14)
+            fig, ax = base_map(extent, states=True, theme=theme, figsize=(7.6, 7.4))
+            fig.subplots_adjust(left=0.08, right=0.97, top=0.89, bottom=0.12)
         else:
             fig = ax.figure
             ax.set_extent(extent, crs=ccrs.PlateCarree())
@@ -1183,7 +1223,9 @@ def plot_footprint(
                 damage_ratio_ceiling(results["damage_ratio"]) if max_value is None else max_value
             )
             cmap, norm = damage_colormap(), Normalize(vmin=0.0, vmax=float(ceiling))
-            default_label = "Damage ratio (share of value lost)"
+            default_label = (
+                f"Damage ratio (loss / total insured value), tiles \u2264 {floor:g} not drawn"
+            )
         elif value == "loss":
             floor = 0.0 if min_value is None else min_value
             positive = results.loc[results["loss"] > max(floor, 0.0), "loss"]
@@ -1193,7 +1235,7 @@ def plot_footprint(
         elif value == "intensity":
             floor = 0.0 if min_value is None else min_value
             cmap, norm = category_colormap()
-            default_label = "Max wind speed (kt)"
+            default_label = "Peak 1-min sustained wind (kt)"
         else:
             raise ValueError(f"value must be 'damage_ratio', 'loss' or 'intensity', got {value!r}")
 
@@ -1221,12 +1263,18 @@ def plot_footprint(
             _draw_track(ax, track, ccrs, by_category=by_category, zorder=6)
 
         saturates = value == "damage_ratio" and norm is not None and norm.vmax < 1.0
-        _horizontal_colorbar(
-            fig, ax, mappable, cbar_label or default_label, "max" if saturates else "neither"
-        )
+        cbar = _slim_colorbar(
+            fig, ax, mappable, cbar_label or default_label, rect=(0.0, -0.105, 0.46, 0.016),
+            extend="max" if saturates else "neither",
+        )  # fmt: skip
+        cbar.ax.tick_params(length=2.5, width=0.5, direction="out", colors=PALETTE["spine"],
+                            labelcolor=PALETTE["muted"], labelsize=7.5)  # fmt: skip
+        cbar.ax.set_title(cbar.ax.get_title(loc="left"), loc="left", fontsize=8,
+                          fontweight="normal", color=PALETTE["ink"], pad=4)  # fmt: skip
         if by_category:
-            _category_key(ax)
+            _category_key(ax, anchor=(1.0, -0.105))
 
+        corner = None
         if summary:
             rows: list[tuple[str, str]] = []
             if "loss" in results.columns:
@@ -1239,9 +1287,12 @@ def plot_footprint(
                 avoid = [damaged[["longitude", "latitude"]].to_numpy(dtype=float)]
                 if track is not None:
                     avoid.append(track[["longitude", "latitude"]].to_numpy(dtype=float))
-                _kpi_card(
-                    ax, rows, loc="best", hero="loss" in results.columns, avoid=np.vstack(avoid)
-                )
+                corner = _inset_table(ax, rows, loc="best", avoid=np.vstack(avoid))
+        # The scale bar takes the bottom corner the table left free.
+        if corner == "lower right":
+            _scale_bar(ax, loc=(0.035, 0.035), ha="left")
+        else:
+            _scale_bar(ax)
 
         if title:
             add_header(ax, title, subtitle)
@@ -1303,7 +1354,9 @@ def plot_genesis(
     title, subtitle : str, optional
         Header above the map (see :func:`~natcat.plotting.style.add_header`).
     summary : bool, default True
-        Draw a card with the number of observed and sampled genesis points.
+        Draw a small inset table with the number of observed and sampled
+        genesis points, in the map corner that covers the fewest of them. A
+        kilometre scale bar is always drawn.
     theme : {"dark", "light"}, optional
         Map theme; dark by default for a new figure.
 
@@ -1397,7 +1450,8 @@ def plot_genesis(
                 markerfacecolor=PALETTE["ink"],
                 markeredgecolor="none",
                 alpha=0.7,
-                label=f"Historical genesis (n={len(historical):,})",
+                label="Observed genesis, first best-track fix"
+                + ("" if summary else f" (n = {len(historical):,})"),
             ),
             Line2D(
                 [0],
@@ -1409,7 +1463,8 @@ def plot_genesis(
                 markeredgecolor=PALETTE["surface"],
                 markeredgewidth=0.5,
                 linewidth=0,
-                label=f"Sampled from the fitted KDE (n={len(synthetic):,})",
+                label="Sampled from the fitted KDE"
+                + ("" if summary else f" (n = {len(synthetic):,})"),
             ),
         ]
         if kde is not None:
@@ -1418,8 +1473,9 @@ def plot_genesis(
             handles.append(
                 Patch(facecolor=(*accent, 0.45), edgecolor="none", label="Fitted genesis density")
             )
-        _under_map_legend(ax, handles)
+        _under_map_legend(ax, handles, anchor=(0.0, -0.075))
 
+        corner = None
         if summary:
             points = np.vstack(
                 [
@@ -1427,16 +1483,16 @@ def plot_genesis(
                     synthetic[["longitude", "latitude"]].to_numpy(dtype=float),
                 ]
             )
-            _kpi_card(
+            corner = _inset_table(
                 ax,
                 [
-                    ("Historical genesis points", f"{len(historical):,}"),
+                    ("Observed genesis points", f"{len(historical):,}"),
                     ("Sampled from the fitted KDE", f"{len(synthetic):,}"),
                 ],
                 loc="best",
-                width=0.27,
                 avoid=points,
             )
+        _free_corner_scale_bar(ax, corner)
 
         if title:
             add_header(ax, title, subtitle)
@@ -1612,7 +1668,7 @@ def plot_catalog_comparison(
         if figsize is None:
             # Size the canvas so the two aspect-locked maps exactly fill the space
             # the margins leave them: no letterboxing, no gap between the panels.
-            width = 11.0
+            width = 9.6
             panel = width * (margins["right"] - margins["left"]) / (2.0 + margins["wspace"])
             aspect = abs(extent[3] - extent[2]) / max(abs(extent[1] - extent[0]), 1e-6)
             figsize = (width, panel * aspect / (margins["top"] - margins["bottom"]))
@@ -1626,7 +1682,7 @@ def plot_catalog_comparison(
         _hide_gridline_labels(ax2, left=True)
 
         _track_bundle(ax1, historical_tracks, ccrs, zorder=3)
-        _panel_label(ax1, f"Historical best tracks · {len(historical_tracks):,} storms")
+        add_panel_label(ax1, "a", f"Historical best tracks · {len(historical_tracks):,} storms")
 
         total = int(catalog["storm_id"].nunique())
         storm_ids = catalog["storm_id"].unique()
@@ -1635,12 +1691,15 @@ def plot_catalog_comparison(
             storm_ids = rng.choice(storm_ids, size=max_storms, replace=False)
         tracks = _catalog_tracks(catalog, storm_ids)
         _track_bundle(ax2, tracks, ccrs, zorder=3)
-        _panel_label(ax2, f"Synthetic catalog · {len(tracks):,} of {total:,} storms")
+        add_panel_label(ax2, "b", f"Synthetic event set · {len(tracks):,} of {total:,} storms")
 
         # The panels are wide and short, so the band under them has to clear the
         # longitude labels by more than it does on a square map.
-        band = (0.0, -0.22)
-        _map_note(ax1, "One line per storm, coloured by its intensity along the path", anchor=band)
+        band = (0.0, -0.19)
+        _map_note(ax1, "One line per storm, coloured by its category along the path", anchor=band)
+        # Bottom left: land and the eastern Pacific, where the fewest tracks run.
+        _scale_bar(ax1, loc=(0.035, 0.045), ha="left", fraction=0.25)
+        _scale_bar(ax2, loc=(0.035, 0.045), ha="left", fraction=0.25)
         _category_key(ax2, anchor=(1.0, band[1]))
         if title:
             add_header(ax1, title, subtitle, pad=24.0)

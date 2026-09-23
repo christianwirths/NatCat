@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 446" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="natcat package layout by architectural layer">
+  <title>natcat package layout by architectural layer</title>
+  <defs>
+    <marker id="ad-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#56B4E9"/></marker>
+    <marker id="ad-neutral" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#8B949E"/></marker>
+    <marker id="ad-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#DA8FBE"/></marker>
+    <marker id="ad-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#E8A93A"/></marker>
+  </defs>
+  <text x="20" y="30" font-size="18" font-weight="600" fill="#E6EDF3">Package layout of natcat by architectural layer</text>
+  <text x="20" y="52" font-size="12" fill="#9EA7B3">Sub-packages grouped by layer; arrows give the dependency direction; every layer uses natcat.utils</text>
+  <rect x="20" y="76" width="250" height="296" rx="8" fill="none" stroke="#4A525C" stroke-width="1" stroke-dasharray="3 3"/>
+  <text x="36" y="100" font-size="10" font-weight="600" fill="#9EA7B3" letter-spacing="1">INPUT</text>
+  <rect x="310" y="76" width="250" height="296" rx="8" fill="none" stroke="#4A525C" stroke-width="1" stroke-dasharray="3 3"/>
+  <text x="326" y="100" font-size="10" font-weight="600" fill="#9EA7B3" letter-spacing="1">MODEL COMPONENTS</text>
+  <rect x="600" y="76" width="250" height="296" rx="8" fill="none" stroke="#4A525C" stroke-width="1" stroke-dasharray="3 3"/>
+  <text x="616" y="100" font-size="10" font-weight="600" fill="#9EA7B3" letter-spacing="1">ENGINE AND FITTING</text>
+  <rect x="890" y="76" width="250" height="296" rx="8" fill="none" stroke="#4A525C" stroke-width="1" stroke-dasharray="3 3"/>
+  <text x="906" y="100" font-size="10" font-weight="600" fill="#9EA7B3" letter-spacing="1">ANALYTICS AND OUTPUT</text>
+  <rect x="36" y="174" width="218" height="52" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D" stroke-width="1"/>
+    <rect x="48" y="187.0" width="3" height="26" rx="1.5" fill="#8B949E"/>
+    <text x="63" y="196.2" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.data</text>
+    <text x="63" y="214.2" font-size="11" fill="#9EA7B3">ATCF and NHC readers, quality</text>
+  <rect x="36" y="236" width="218" height="52" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D" stroke-width="1"/>
+    <rect x="48" y="249.0" width="3" height="26" rx="1.5" fill="#8B949E"/>
+    <text x="63" y="258.2" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.tracks</text>
+    <text x="63" y="276.2" font-size="11" fill="#9EA7B3">processing, forecast, pipeline</text>
+  <rect x="326" y="112" width="218" height="52" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D" stroke-width="1"/>
+    <rect x="338" y="125.0" width="3" height="26" rx="1.5" fill="#56B4E9"/>
+    <text x="353" y="134.2" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.hazards</text>
+    <text x="353" y="152.2" font-size="11" fill="#9EA7B3">wind field, land surface</text>
+  <rect x="326" y="174" width="218" height="52" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D" stroke-width="1"/>
+    <rect x="338" y="187.0" width="3" height="26" rx="1.5" fill="#56B4E9"/>
+    <text x="353" y="196.2" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.vulnerability</text>
+    <text x="353" y="214.2" font-size="11" fill="#9EA7B3">Emanuel curve, curve library</text>
+  <rect x="326" y="236" width="218" height="52" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D" stroke-width="1"/>
+    <rect x="338" y="249.0" width="3" height="26" rx="1.5" fill="#56B4E9"/>
+    <text x="353" y="258.2" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.exposure</text>
+    <text x="353" y="276.2" font-size="11" fill="#9EA7B3">OED portfolios, LitPop, OSM</text>
+  <rect x="326" y="298" width="218" height="52" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D" stroke-width="1"/>
+    <rect x="338" y="311.0" width="3" height="26" rx="1.5" fill="#56B4E9"/>
+    <text x="353" y="320.2" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.stochastic</text>
+    <text x="353" y="338.2" font-size="11" fill="#9EA7B3">genesis, transitions, decay</text>
+  <rect x="616" y="174" width="218" height="52" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D" stroke-width="1"/>
+    <rect x="628" y="187.0" width="3" height="26" rx="1.5" fill="#56B4E9"/>
+    <text x="643" y="196.2" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.loss</text>
+    <text x="643" y="214.2" font-size="11" fill="#9EA7B3">calculator, engine, simulation</text>
+  <rect x="616" y="236" width="218" height="52" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D" stroke-width="1"/>
+    <rect x="628" y="249.0" width="3" height="26" rx="1.5" fill="#56B4E9"/>
+    <text x="643" y="258.2" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.calibration</text>
+    <text x="643" y="276.2" font-size="11" fill="#9EA7B3">wind radii, storm losses, stations</text>
+  <rect x="906" y="174" width="218" height="52" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D" stroke-width="1"/>
+    <rect x="918" y="187.0" width="3" height="26" rx="1.5" fill="#E8A93A"/>
+    <text x="933" y="196.2" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.financial</text>
+    <text x="933" y="214.2" font-size="11" fill="#9EA7B3">EP curves, terms, results</text>
+  <rect x="906" y="236" width="218" height="52" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D" stroke-width="1"/>
+    <rect x="918" y="249.0" width="3" height="26" rx="1.5" fill="#E8A93A"/>
+    <text x="933" y="258.2" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.plotting</text>
+    <text x="933" y="276.2" font-size="11" fill="#9EA7B3">maps, curves, animation, style</text>
+  <g stroke="#56B4E9" stroke-width="1.4" fill="none" marker-end="url(#ad-blue)">
+    <line x1="276" y1="231.0" x2="304" y2="231.0"/>
+    <line x1="566" y1="231.0" x2="594" y2="231.0"/>
+    <line x1="856" y1="231.0" x2="884" y2="231.0"/>
+  </g>
+  <g stroke="#4A525C" stroke-width="1" stroke-dasharray="3 3"><line x1="145.0" y1="372" x2="145.0" y2="396"/><line x1="435.0" y1="372" x2="435.0" y2="396"/><line x1="725.0" y1="372" x2="725.0" y2="396"/><line x1="1015.0" y1="372" x2="1015.0" y2="396"/></g>
+  <rect x="20" y="396" width="1120" height="44" rx="6" fill="#FFFFFF" fill-opacity="0.035" stroke="#3D444D"/>
+  <rect x="32" y="408" width="3" height="20" rx="1.5" fill="#DA8FBE"/>
+  <text x="47" y="423" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" font-weight="600" fill="#E6EDF3">natcat.utils</text>
+  <text x="152" y="423" font-size="11.5" fill="#9EA7B3">geo (great-circle distance, bearing) and units (kt, nm, km/h conversions, Saffir-Simpson scale)</text>
+</svg>

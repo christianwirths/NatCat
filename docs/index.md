@@ -64,7 +64,8 @@ policy terms.
 
 ## Modelling chain
 
-![NatCat pipeline overview](assets/figures/pipeline_overview.svg){ width="100%" }
+![NatCat pipeline overview](assets/figures/pipeline_overview.svg#only-light){ width="100%" }
+![NatCat pipeline overview](assets/figures/pipeline_overview_dark.svg#only-dark){ width="100%" }
 *Figure: from ATCF best track through hazard, vulnerability and exposure to portfolio loss and
 financial metrics; the stochastic path fits on historical tracks to generate an event set.*
 

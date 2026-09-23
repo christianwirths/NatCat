@@ -117,7 +117,8 @@ Water cells carry the marine roughness. A coastal site in onshore flow therefore
 sea and stays close to marine exposure, while the same site in offshore flow sees the land behind
 it. The sea-to-land transition emerges from this averaging; there is no separate coastal model.
 
-![Site coefficient for wind from the north, Florida Panhandle and Georgia](../assets/figures/site_coefficient_map.png){ width="100%" }
+![Site coefficient for wind from the north, Florida Panhandle and Georgia](../assets/figures/site_coefficient_map.png#only-light){ width="100%" }
+![Site coefficient for wind from the north, Florida Panhandle and Georgia](../assets/figures/site_coefficient_map_dark.png#only-dark){ width="100%" }
 *Figure: sustained-wind site coefficient for wind from the north (sector 0) on the exposure grid.
 Open water is 1.0; forest runs down to about 0.55. Land cover: ESA WorldCover 2021, CC-BY 4.0.*
 
@@ -236,7 +237,8 @@ options.
 For scale, Reask Metryc reports all-station gust RMSE 6.66 m/s, MAE 5.01 m/s and 89 % within
 10 m/s over its ten US case studies (here: 4.96 / 3.77 / 95 %), on different storms and screening.
 
-![Modelled over-land peak winds against airport observations](../assets/figures/land_wind_validation.png){ width="100%" }
+![Modelled over-land peak winds against airport observations](../assets/figures/land_wind_validation.png#only-light){ width="100%" }
+![Modelled over-land peak winds against airport observations](../assets/figures/land_wind_validation_dark.png#only-dark){ width="100%" }
 *Figure: modelled against observed peak sustained wind and gust, error summary with the round
 flat-factor control (purple), and the wind-direction check. Observations: IEM ASOS/AWOS. Land cover:
 ESA WorldCover 2021, CC-BY 4.0.*
@@ -277,7 +279,8 @@ their upwind wedge off the map, so stations use the grid roughness.
 
 ## Effect on footprints and the damage curve
 
-![Hurricane Michael on three wind bases](../assets/figures/michael_land_surface.png){ width="100%" }
+![Hurricane Michael on three wind bases](../assets/figures/michael_land_surface.png#only-light){ width="100%" }
+![Hurricane Michael on three wind bases](../assets/figures/michael_land_surface_dark.png#only-dark){ width="100%" }
 *Figure: Michael's peak wind as the marine 1-minute wind (default), the over-land 1-minute
 sustained wind and the over-land 3-second gust, on one colour scale. Land cover: ESA WorldCover
 2021, CC-BY 4.0.*
@@ -323,7 +326,8 @@ The primary land basis is the over-land sustained wind, chosen on the station va
 improves all 24 storms, while the gust chain fails for 8. The gust set ships as the alternative.
 The marine set remains the default.
 
-![What the land surface does to Michael's damage](../assets/figures/michael_land_damage.png){ width="100%" }
+![What the land surface does to Michael's damage](../assets/figures/michael_land_damage.png#only-light){ width="100%" }
+![What the land surface does to Michael's damage](../assets/figures/michael_land_damage_dark.png#only-dark){ width="100%" }
 *Figure: Michael's damage ratio on the marine and over-land sustained bases, each with its own
 calibrated curve, and their tile-by-tile ratio (`plotting.plot_damage_comparison`). Land cover:
 ESA WorldCover 2021, CC-BY 4.0.*
@@ -334,7 +338,8 @@ percentile, tiles above 5 % damage): coastal and open tiles go up, the forest ea
 drops to about a quarter. The share of loss within 25 km of open water rises from 75 % to 83 %.
 Total loss stays far below the $25 B reported.
 
-![The damage curve on three wind bases](../assets/figures/calibration_land.png){ width="100%" }
+![The damage curve on three wind bases](../assets/figures/calibration_land.png#only-light){ width="100%" }
+![The damage curve on three wind bases](../assets/figures/calibration_land_dark.png#only-dark){ width="100%" }
 *Figure: the three calibrated curves against the Hazus open-terrain wood-frame loss ratio,
 per-storm ratios, the \(v_{\text{thresh}}\) sweep, and Michael's loss by distance to open water.*
 

@@ -42,7 +42,8 @@ exceedance probability at \(u\), so the tail matches the empirical curve at the 
 \(u\) the empirical estimator is used. `ExceedanceProbability.aep` / `.oep` switch between the two
 automatically and are vectorised over thresholds.
 
-![AEP and OEP curves, empirical below the tail threshold and GPD above it](../assets/figures/ep_curves.png){ width="100%" }
+![AEP and OEP curves, empirical below the tail threshold and GPD above it](../assets/figures/ep_curves.png#only-light){ width="100%" }
+![AEP and OEP curves, empirical below the tail threshold and GPD above it](../assets/figures/ep_curves_dark.png#only-dark){ width="100%" }
 *Figure: exceedance probability vs. loss on a log-log scale; the kink at the 95th percentile marks
 the empirical/GPD transition.*
 

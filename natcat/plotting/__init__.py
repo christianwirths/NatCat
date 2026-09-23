@@ -58,6 +58,7 @@ from natcat.plotting.style import (
     SAFFIR_SIMPSON,
     THEMES,
     add_header,
+    add_panel_label,
     add_source_note,
     apply_style,
     category_colormap,
@@ -65,8 +66,10 @@ from natcat.plotting.style import (
     default_theme,
     format_currency_axis,
     save,
+    save_themes,
     set_theme,
     style_context,
+    themed_path,
     wind_colormap,
 )
 
@@ -108,4 +111,7 @@ __all__ = [
     "default_theme",
     "set_theme",
     "wind_colormap",
+    "add_panel_label",
+    "save_themes",
+    "themed_path",
 ]

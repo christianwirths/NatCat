@@ -26,7 +26,8 @@ below. `land_decay=None` fits the decay model. Pass
 or `land_decay=0.92` for the legacy multiplicative rule. See
 [inland decay](../methodology/stochastic-track-generator.md#inland-decay).
 
-![Historical genesis points and the fitted KDE](../assets/figures/genesis_points.png){ width="100%" }
+![Historical genesis points and the fitted KDE](../assets/figures/genesis_points.png#only-light){ width="100%" }
+![Historical genesis points and the fitted KDE](../assets/figures/genesis_points_dark.png#only-dark){ width="100%" }
 *Figure: historical Atlantic genesis locations (1900–2020) used to fit the genesis KDE.*
 
 `seed` creates one `numpy.random.Generator` that drives genesis, KNN selection, transitions and
@@ -44,7 +45,8 @@ The result has columns `storm_id`, `year` (with `n_years`), `time`, `latitude`, 
 `max_wind_speed_kt`, `radius_max_wind_nm`, `translation_speed_kt`, `heading_deg`, `hour`. Zero
 storms gives an empty frame with these columns.
 
-![Sample of synthetic tropical cyclone tracks](../assets/figures/synthetic_tracks.png){ width="100%" }
+![Sample of synthetic tropical cyclone tracks](../assets/figures/synthetic_tracks.png#only-light){ width="100%" }
+![Sample of synthetic tropical cyclone tracks](../assets/figures/synthetic_tracks_dark.png#only-dark){ width="100%" }
 *Figure: synthetic Atlantic tracks from the empirical Markov walk.*
 
 ## Simulate losses
@@ -103,7 +105,8 @@ print(f"AAL: ${results.aal:,.0f}")
 print(f"Years with a loss: {(results.annual_losses > 0).mean():.1%}")
 ```
 
-![Distribution of simulated annual losses](../assets/figures/annual_loss_distribution.png){ width="100%" }
+![Distribution of simulated annual losses](../assets/figures/annual_loss_distribution.png#only-light){ width="100%" }
+![Distribution of simulated annual losses](../assets/figures/annual_loss_distribution_dark.png#only-dark){ width="100%" }
 *Figure: histogram of `annual_losses` over 1,000 simulated years.*
 
 ## Gross losses and the event loss table

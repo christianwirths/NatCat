@@ -104,7 +104,8 @@ bootstrap interval:
 The Eberenz values (`LITERATURE_V_HALF_KT`) use LitPop exposure with CLIMADA's parametric winds,
 the closest published setup to NatCat's.
 
-![Calibrated damage function against the published range](../assets/figures/calibration_curves.png){ width="100%" }
+![Calibrated damage function against the published range](../assets/figures/calibration_curves.png#only-light){ width="100%" }
+![Calibrated damage function against the published range](../assets/figures/calibration_curves_dark.png#only-dark){ width="100%" }
 *Figure: the calibrated Emanuel curve, the band of published USA values, the bootstrap interval,
 and the legacy natcat 0.1 logistic (dashed).*
 
@@ -134,7 +135,8 @@ Modelled/observed ratio after the fit; the fitted storms are the upper block.
 | Sally | 2020 | mixed | 0.62 |
 | Delta | 2020 | mixed | 0.12 |
 
-![Modelled vs observed storm loss, before and after calibration](../assets/figures/calibration_scatter.png){ width="100%" }
+![Modelled vs observed storm loss, before and after calibration](../assets/figures/calibration_scatter.png#only-light){ width="100%" }
+![Modelled vs observed storm loss, before and after calibration](../assets/figures/calibration_scatter_dark.png#only-dark){ width="100%" }
 *Figure: modelled against observed loss per storm, log-log. Filled markers are the seven fitted
 wind-driven storms; hollow markers are the `mixed` storms, scored but not fitted.*
 

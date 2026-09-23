@@ -37,7 +37,8 @@ and how much is its spatial and directional *pattern*.
 Land cover: (c) ESA WorldCover project 2021 / Contains modified Copernicus
 Sentinel data (2021), CC-BY 4.0.
 
-Writes ``docs/assets/figures/land_wind_validation.png`` and
+Writes ``docs/assets/figures/land_wind_validation.png`` (light) and
+``land_wind_validation_dark.png`` (dark; ``--theme both``, the default), and
 ``docs/assets/data/land_wind_validation.json``.
 
 ``--figures-only`` redraws the figure alone: it models the shipped land surface
@@ -749,24 +750,42 @@ def summarise(frame: pd.DataFrame, keys: Sequence[str]) -> dict[str, dict]:
     return out
 
 
-def render_figure(frame: pd.DataFrame, path: Path) -> None:
-    """Draw and save the four-panel station-validation figure."""
-    fig, _ = plot_station_validation(
-        frame,
-        title="Modelled over-land peak winds against airport observations",
-        subtitle=(
-            f"{len(frame):,} station-storm pairs from {frame['storm_name'].nunique()} US "
-            "landfalls; no parameter is fitted to them"
-        ),
-    )
-    plotting.add_source_note(
-        fig,
-        "Observations: Iowa Environmental Mesonet ASOS/AWOS archive (decoded METAR/SPECI).\n"
-        f"Land cover: {ESA_WORLDCOVER_ATTRIBUTION}.",
-    )
+def render_figure(frame: pd.DataFrame, path: Path, *, theme: str = "both") -> None:
+    """Draw and save the four-panel station-validation figure. Nothing is fitted here.
+
+    ``theme="both"`` writes ``<name>.png`` (light) and ``<name>_dark.png`` (dark),
+    transparent; a single theme writes only its own variant.
+    """
+    years = pd.to_numeric(frame.get("year", pd.Series(dtype=float)), errors="coerce")
+    period = f", {int(years.min())}\u2013{int(years.max())}" if years.notna().any() else ""
+
+    def draw():
+        fig, _ = plot_station_validation(
+            frame,
+            title="Modelled over-land peak winds against airport observations",
+            subtitle=(
+                f"{len(frame):,} station-storm pairs, {frame['storm_name'].nunique()} US "
+                f"landfalls{period}; ASOS/AWOS stations; no parameter is fitted to them"
+            ),
+        )
+        plotting.add_source_note(
+            fig,
+            "Observations: Iowa Environmental Mesonet ASOS/AWOS archive (decoded METAR/SPECI)\n"
+            f"Land cover: {ESA_WORLDCOVER_ATTRIBUTION}",
+        )
+        return fig
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    plotting.save(fig, path)
-    log.info("Wrote %s", path)
+    if theme == "default":
+        from natcat.plotting.style import figure_theme
+
+        fig = draw()
+        written = [plotting.save(fig, plotting.themed_path(path, figure_theme(fig)))]
+    else:
+        themes = ("light", "dark") if theme == "both" else (theme,)
+        written = plotting.save_themes(draw, path, themes)
+    for out in written:
+        log.info("Wrote %s", out)
 
 
 def figure_frame(args: argparse.Namespace) -> pd.DataFrame:
@@ -813,9 +832,10 @@ def main() -> None:
     parser.add_argument("--out-csv", type=Path, default=None)
     parser.add_argument(
         "--theme",
-        choices=("dark", "light", "default"),
-        default="dark",
-        help="Figure theme: 'dark' (the published look), 'light', or the package defaults",
+        choices=("both", "dark", "light", "default"),
+        default="both",
+        help="Figure theme: 'both' (published: <name>.png light and <name>_dark.png dark), "
+        "'dark', 'light', or the package defaults",
     )
     parser.add_argument(
         "--figures-only",
@@ -831,12 +851,8 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    from natcat.plotting.style import set_theme
-
-    set_theme(None if args.theme == "default" else args.theme)
-
     if args.figures_only:
-        render_figure(figure_frame(args), args.out_figure)
+        render_figure(figure_frame(args), args.out_figure, theme=args.theme)
         return
 
     variants = default_variants(sensitivities=not args.no_sensitivities)
@@ -924,7 +940,7 @@ def main() -> None:
         f"{direction['median_abs_error_no_inflow_deg']:.0f} deg"
     )
 
-    render_figure(frame, args.out_figure)
+    render_figure(frame, args.out_figure, theme=args.theme)
 
     payload = {
         "n_station_storm_pairs": int(len(frame)),

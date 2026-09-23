@@ -4,7 +4,7 @@
 Usage::
 
     python scripts/calibrate_wind_field.py [--data-dir data/raw] [--years 2004 2020]
-                                           [--folds 4] [--seed 0] [--theme dark|light]
+                                           [--folds 4] [--seed 0] [--theme both|dark|light]
     python scripts/calibrate_wind_field.py --figures-only   # redraw, no fit, no JSON
 
 Reads the 34/50/64 kt quadrant wind radii of every Atlantic hurricane fix in
@@ -13,7 +13,8 @@ motion-asymmetry factor of the natcat wind field to them, and cross-validates
 the fit with whole storms held out. This is step 1 of the calibration; step 2,
 ``scripts/calibrate.py``, fits the vulnerability on the resulting wind field.
 
-Writes ``docs/assets/figures/wind_field_fit.png`` and
+Writes ``docs/assets/figures/wind_field_fit.png`` (light) and ``wind_field_fit_dark.png``
+(dark), and
 ``docs/assets/data/wind_field_calibration.json``. The fitted numbers are
 shipped as ``DECAY_EXPONENT_INTERCEPT``, ``DECAY_EXPONENT_SLOPE`` and
 ``DEFAULT_ASYMMETRY_FACTOR`` in ``natcat/hazards/wind_field.py``.
@@ -48,24 +49,43 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("calibrate_wind_field")
 
 
-def render_figure(radii, fit: WindFieldFit, *, years: tuple[int, int], path: Path) -> None:
-    """Draw and save the two-panel wind-field figure. No fitting happens here."""
-    fig, _ = plotting.plot_wind_field_fit(
-        radii,
-        fit,
-        title="The wind field is fitted to observed wind radii, not to losses",
-        subtitle=(
-            f"NHC quadrant wind radii, {years[0]}\u2013{years[1]}; "
-            f"{fit.n_observations:,} radii of {fit.n_storms} hurricanes"
-        ),
-    )
-    plotting.add_source_note(
-        fig,
-        f"Source: NHC ATCF best tracks {years[0]}\u2013{years[1]}, "
-        f"{len(radii):,} quadrant wind radii of {radii['storm_id'].nunique()} hurricanes",
-    )
-    plotting.save(fig, path)
-    log.info("Wrote %s", path)
+def render_figure(
+    radii, fit: WindFieldFit, *, years: tuple[int, int], path: Path, theme: str = "both"
+) -> None:
+    """Draw and save the two-panel wind-field figure. No fitting happens here.
+
+    ``theme="both"`` writes ``<name>.png`` (light) and ``<name>_dark.png`` (dark),
+    transparent; a single theme writes only its own variant.
+    """
+
+    def draw():
+        fig, _ = plotting.plot_wind_field_fit(
+            radii,
+            fit,
+            title="Wind-field decay exponent and wind-radius bias by intensity",
+            subtitle=(
+                f"NHC ATCF 34/50/64-kt quadrant wind radii, North Atlantic hurricanes "
+                f"{years[0]}\u2013{years[1]} \u00b7 {fit.n_observations:,} fix-thresholds "
+                f"of {fit.n_storms} storms \u00b7 fitted to radii only, no loss data"
+            ),
+        )
+        plotting.add_source_note(
+            fig,
+            f"Source: NHC ATCF best tracks {years[0]}\u2013{years[1]}, "
+            f"{len(radii):,} fix-thresholds of {radii['storm_id'].nunique()} hurricanes",
+        )
+        return fig
+
+    themes = ("light", "dark") if theme == "both" else (theme,)
+    if theme == "default":
+        fig = draw()
+        from natcat.plotting.style import figure_theme
+
+        written = [plotting.save(fig, plotting.themed_path(path, figure_theme(fig)))]
+    else:
+        written = plotting.save_themes(draw, path, themes)
+    for out in written:
+        log.info("Wrote %s", out)
 
 
 def fit_from_json(path: Path) -> tuple[WindFieldFit, tuple[int, int]]:
@@ -92,9 +112,10 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--theme",
-        choices=("dark", "light", "default"),
-        default="dark",
-        help="Figure theme: 'dark' (the published look), 'light', or the package defaults",
+        choices=("both", "dark", "light", "default"),
+        default="both",
+        help="Figure theme: 'both' (published: <name>.png light and <name>_dark.png dark), "
+        "'dark', 'light', or the package defaults",
     )
     parser.add_argument(
         "--figures-only",
@@ -105,10 +126,6 @@ def main() -> None:
     parser.add_argument("--out-figure", type=Path, default=FIGURES / "wind_field_fit.png")
     args = parser.parse_args()
 
-    from natcat.plotting.style import set_theme
-
-    set_theme(None if args.theme == "default" else args.theme)
-
     source = args.data_dir or get_raw_data_dir()
     radii = load_wind_radii(source, years=tuple(args.years))
     log.info("%d observed radii rows from %d storms", len(radii), radii["storm_id"].nunique())
@@ -116,7 +133,7 @@ def main() -> None:
     if args.figures_only:
         fit, years = fit_from_json(DATA / "wind_field_calibration.json")
         log.info("Reusing the fit in wind_field_calibration.json; nothing is refitted")
-        render_figure(radii, fit, years=years, path=args.out_figure)
+        render_figure(radii, fit, years=years, path=args.out_figure, theme=args.theme)
         return
 
     fit = fit_wind_field(radii, folds=args.folds, seed=args.seed)
@@ -132,7 +149,7 @@ def main() -> None:
     print(f"natcat 0.1      : factor error {legacy['factor_error']:.3f}x, bias by category "
           f"{ {k: round(v, 2) for k, v in legacy['by_category'].items()} }")  # fmt: skip
 
-    render_figure(radii, fit, years=tuple(args.years), path=args.out_figure)
+    render_figure(radii, fit, years=tuple(args.years), path=args.out_figure, theme=args.theme)
 
     DATA.mkdir(parents=True, exist_ok=True)
     payload = {

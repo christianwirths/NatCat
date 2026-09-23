@@ -143,10 +143,15 @@ uniform roughness of 0.3 m scores 3.72; removing the direction or site pattern c
   field. `animate_footprint(..., hazard=hazard)` overlays it as see-through bands (34/50/64 kt and
   Category 2–5 thresholds); GIF frames share one palette without dithering.
 - Figure system: bundled Inter typeface (SIL OFL), `"light"` and `"dark"` themes
-  (`set_theme`, `theme=`), `add_header`, a source line with wordmark, theme-aware
-  `damage_colormap` / `wind_colormap`, live `PALETTE`. `plot_footprint` and `animate_footprint`
-  redrawn as product views (navy base map, inset card, landfall timeline). Published figures
-  redrawn dark.
+  (`set_theme`, `theme=`), live `PALETTE`, journal-style axes (`style.journal_axes`, `log_ticks`,
+  `add_panel_label`), descriptive headers (`add_header`), small inset tables instead of KPI cards,
+  perceptually uniform `damage_colormap`. All text reaches 4.5:1 contrast in both themes.
+- Every published figure ships as `name.png` (light) and `name_dark.png` (dark) with a transparent
+  background (`save`, `save_themes`, `make_figures.py --theme both`); GIFs on `#FFFFFF` /
+  `#0D1117`. README and docs switch variants with the reader's colour scheme. Diagrams come from
+  `scripts/make_diagrams.py`.
+- `ep_curves` gains a 90 % sampling interval on the AEP curve; `wind_field_fit` shows
+  interquartile ranges and n per bin; `annual_loss_distribution` a 95 % interval on the AAL.
 - Damage-ratio scales end at the 99th percentile of damaged locations, rounded up to 0.1
   (`damage_ratio_ceiling`); `max_value=1.0` restores the storm-comparable scale.
 - New plots: `plot_wind_field_fit`, `plot_damage_functions`, `plot_wind_field_panels`,

@@ -3,10 +3,11 @@
 These functions only depend on numpy/pandas/matplotlib/scipy (no cartopy),
 so they are safe to import and call eagerly.
 
-Every function here draws in the natcat house chart style (see
-:mod:`natcat.plotting.style`): a two-level header, horizontal rules only, no
-tick marks, direct labels or an unboxed key instead of a boxed legend, and
-headline numbers called out rather than left for the reader to decode. Each
+Every function here draws in the natcat journal chart style (see
+:mod:`natcat.plotting.style`): a descriptive two-level header (what is plotted;
+data basis, sample size and units), journal axes with outward ticks and light
+horizontal rules, panel letters on multi-panel figures, an unboxed key with
+text in the ink colours, and uncertainty drawn where the data carries it. Each
 takes ``theme=`` (``None`` uses :func:`~natcat.plotting.style.default_theme`)
 and reads its colours from the active :data:`~natcat.plotting.style.PALETTE`,
 so the same call renders correctly on a light or a dark ground.
@@ -26,9 +27,12 @@ from natcat.plotting.style import (
     SAFFIR_SIMPSON_COLORS,
     SAFFIR_SIMPSON_ORDER,
     add_header,
+    add_panel_label,
     default_theme,
     figure_theme,
     format_currency_axis,
+    journal_axes,
+    log_ticks,
     style_context,
 )
 
@@ -118,21 +122,9 @@ def _coords(ax: Axes, kind: str):
     raise ValueError(f"coords must be 'data', 'axes' or 'blend', got {kind!r}")
 
 
-def _frame(ax: Axes) -> None:
-    """Apply the house chart frame: horizontal rules, one baseline, no tick marks."""
-    ax.set_axisbelow(True)
-    ax.grid(True, axis="y", color=PALETTE["grid"], linewidth=0.7)
-    ax.grid(False, axis="x")
-    for side in ("top", "right", "left"):
-        ax.spines[side].set_visible(False)
-    ax.spines["bottom"].set_visible(True)
-    ax.spines["bottom"].set_color(PALETTE["grid"])
-    ax.spines["bottom"].set_linewidth(0.9)
-    ax.tick_params(axis="both", which="both", length=0)
-    ax.tick_params(axis="y", labelcolor=PALETTE["muted"], labelsize=9, pad=4)
-    ax.tick_params(axis="x", labelcolor=PALETTE["muted"], labelsize=9, pad=6)
-    ax.xaxis.label.set_color(PALETTE["muted"])
-    ax.yaxis.label.set_color(PALETTE["muted"])
+def _journal_frame(ax: Axes, *, grid: str = "y") -> None:
+    """Journal axes (see :func:`natcat.plotting.style.journal_axes`)."""
+    journal_axes(ax, grid=grid)
 
 
 def _chip(ax: Axes, xy, colour: str, *, dx: float = 0.0, dy: float = 0.0,
@@ -157,59 +149,8 @@ def _chip(ax: Axes, xy, colour: str, *, dx: float = 0.0, dy: float = 0.0,
     )
 
 
-def _series_label(ax: Axes, xy, text: str, colour: str | None, *, dx: float = 9.0,
-                  dy: float = 0.0, coords: str = "data", fontsize: float = 8.5,
-                  colour_text: str | None = None, weight: str = "normal",
-                  ha: str = "left", va: str = "center") -> None:  # fmt: skip
-    """A colour chip plus an ink caption anchored to a point (offsets in points).
-
-    Captions are always set in the ink colours; the series colour appears only
-    in the chip, so the text keeps its contrast on either ground.
-    """
-    _, xycoords = _coords(ax, coords)
-    gap = 0.0
-    if colour is not None:
-        _chip(ax, xy, colour, dx=dx, dy=dy, coords=coords)
-        gap = 8.0
-    ax.annotate(
-        text,
-        xy=xy,
-        xycoords=xycoords,
-        xytext=(dx + gap, dy),
-        textcoords="offset points",
-        fontsize=fontsize,
-        color=colour_text or PALETTE["ink"],
-        fontweight=weight,
-        ha=ha,
-        va=va,
-        annotation_clip=False,
-        zorder=9,
-    )
-
-
-def _spread(values: Sequence[float], gap: float, limits: tuple[float, float] | None = None):
-    """Nudge label positions apart by at least ``gap``, keeping their order."""
-    out = np.asarray(values, dtype=float).copy()
-    if out.size == 0:
-        return out
-    order = np.argsort(out)
-    for i in range(1, order.size):
-        previous, current = order[i - 1], order[i]
-        out[current] = max(out[current], out[previous] + gap)
-    if limits is not None:
-        low, high = limits
-        overflow = out[order[-1]] - high
-        if overflow > 0:
-            out -= overflow
-        for i in range(order.size - 2, -1, -1):
-            current, above = order[i], order[i + 1]
-            out[current] = min(out[current], out[above] - gap)
-        out = np.clip(out, low, high)
-    return out
-
-
 def _legend(ax: Axes, *, loc: str = "upper right", title: str | None = None,
-            fontsize: float = 8.5, handles=None, labels=None,
+            fontsize: float = 7.5, handles=None, labels=None,
             bbox=None):  # fmt: skip
     """An unboxed key: short colour handles, captions in the ink colour.
 
@@ -224,17 +165,16 @@ def _legend(ax: Axes, *, loc: str = "upper right", title: str | None = None,
         frameon=False,
         fontsize=fontsize,
         labelcolor=PALETTE["ink"],
-        handlelength=1.7,
-        handletextpad=0.7,
-        labelspacing=0.55,
+        handlelength=2.0,
+        handletextpad=0.6,
+        labelspacing=0.45,
         borderaxespad=0.3,
         title=title,
         alignment="left",
     )
     if title:
         legend.get_title().set_color(PALETTE["muted"])
-        legend.get_title().set_fontsize(7.0)
-        legend.get_title().set_fontweight("medium")
+        legend.get_title().set_fontsize(fontsize)
     return legend
 
 
@@ -279,19 +219,6 @@ def _category_rail(ax: Axes, x_max: float, *, y: float = 0.945, height: float = 
         )
 
 
-def _decade_ticks(ax: Axes, axis: str = "x", subs: tuple[float, ...] = (1.0,)) -> None:
-    """Keep only the decade ticks of a log axis (no minor comb).
-
-    ``subs`` adds intermediate steps within each decade, e.g. ``(1, 2, 5)``
-    for a short axis that would otherwise carry two rules.
-    """
-    from matplotlib.ticker import LogLocator, NullLocator
-
-    target = ax.xaxis if axis == "x" else ax.yaxis
-    target.set_major_locator(LogLocator(base=10.0, subs=subs, numticks=16))
-    target.set_minor_locator(NullLocator())
-
-
 def _safe_reciprocal(x: np.ndarray) -> np.ndarray:
     """Reciprocal that maps 0 to inf without raising a divide-by-zero warning.
 
@@ -320,23 +247,6 @@ def _usd(value: float) -> str:
     return f"${value:,.0f}"
 
 
-def _panel_label(ax: Axes, text: str, *, pad: float = 8.0) -> None:
-    """A small semibold label above a panel of a multi-panel figure."""
-    ax.annotate(
-        text,
-        xy=(0.0, 1.0),
-        xycoords="axes fraction",
-        xytext=(0.0, pad),
-        textcoords="offset points",
-        fontsize=10.0,
-        fontweight="semibold",
-        color=PALETTE["ink"],
-        ha="left",
-        va="bottom",
-        annotation_clip=False,
-    )
-
-
 # -- figures ---------------------------------------------------------------
 
 
@@ -348,16 +258,16 @@ def plot_wind_profile(
     translation_speed: float = 15.0,
     asymmetry_factor: float = 0.35,
     ax: Axes | None = None,
-    title: str | None = "Wind field: radial decay and motion asymmetry",
+    title: str | None = "Modified Rankine wind profile and motion asymmetry",
     subtitle: str | None = None,
     theme: str | None = None,
 ) -> tuple[Figure, np.ndarray]:
     """Plot the Rankine wind profile and the motion-asymmetry effect.
 
-    Left panel shows ``v(r)`` for ``r`` in 0-300 nm for each decay exponent,
-    each line labelled at its right-hand end. Right panel shows how translation
-    speed skews the wind at the radius of maximum wind between the right and
-    left side of the track (asymmetry).
+    Panel **a** shows ``v(r)`` for ``r`` in 0-300 nm for each decay exponent,
+    with a key naming each exponent. Panel **b** shows how translation speed
+    skews the wind at the radius of maximum wind between the right and left
+    side of the track (asymmetry).
 
     Parameters
     ----------
@@ -382,7 +292,7 @@ def plot_wind_profile(
     title : str, optional
         Header of the figure; ``None`` draws no header.
     subtitle : str, optional
-        Second header line. Defaults to the storm the panels describe.
+        Second header line. Defaults to the storm parameters of the panels.
     theme : {"light", "dark"}, optional
         Theme to draw in. Defaults to the theme of ``ax``'s figure, or to
         ``default_theme("chart")``.
@@ -398,131 +308,98 @@ def plot_wind_profile(
     """
     with style_context(_resolve_theme(theme, ax)):
         import matplotlib.pyplot as plt
+        from matplotlib.lines import Line2D
         from matplotlib.ticker import MaxNLocator
 
+        from natcat.hazards.wind_field import intensity_decay_exponent, symmetric_vmax
+
         if ax is None:
-            fig, axes = plt.subplots(1, 2, figsize=(10.0, 4.1))
-            fig.subplots_adjust(left=0.055, right=0.985, top=0.76, bottom=0.145, wspace=0.42)
+            fig, axes = plt.subplots(1, 2, figsize=(10.0, 4.3))
+            fig.subplots_adjust(left=0.07, right=0.985, top=0.78, bottom=0.15, wspace=0.26)
         else:
             axes = np.atleast_1d(ax)
             fig = axes[0].figure
         for panel in axes:
-            _frame(panel)
+            _journal_frame(panel)
+        ink, muted = PALETTE["ink"], PALETTE["muted"]
 
-        radius = np.linspace(0, 300, 400)
+        # -- a: radial profile -------------------------------------------------
+        radius = np.linspace(0, 300, 600)
         colours = _series_colours(len(exponents))
-        from natcat.hazards.wind_field import intensity_decay_exponent, symmetric_vmax
-
-        ends: list[float] = []
-        captions: list[str] = []
+        handles = []
         for exponent, colour in zip(exponents, colours, strict=False):
             if exponent is None:
                 value = float(intensity_decay_exponent(vmax))
-                caption = f"{value:.2f} default"
+                caption = f"n = {value:.2f}, intensity-dependent (default)"
             else:
-                value, caption = float(exponent), f"{exponent:.1f}"
-            wind = _rankine_profile(radius, vmax, rmw, value)
-            axes[0].plot(
-                radius,
-                wind,
-                color=colour,
-                linewidth=2.2 if exponent is None else 1.5,
-                zorder=4 if exponent is None else 3,
-            )
-            ends.append(float(wind[-1]))
-            captions.append(caption)
+                value = float(exponent)
+                note = {0.5: ", natcat 0.1", 1.0: ", classical Rankine"}.get(value, "")
+                caption = f"n = {value:.1f}{note}"
+            width = 2.0 if exponent is None else 1.5
+            axes[0].plot(radius, _rankine_profile(radius, vmax, rmw, value), color=colour,
+                         linewidth=width, zorder=4 if exponent is None else 3)  # fmt: skip
+            handles.append(Line2D([], [], color=colour, linewidth=width, label=caption))
 
         top = float(np.nanmax(_rankine_profile(radius, vmax, rmw, 0.5)))
         axes[0].set_xlim(0, 300)
-        axes[0].set_ylim(0, max(vmax, top) * 1.06)
-        label_gap = 0.055 * axes[0].get_ylim()[1]
-        placed = _spread(ends, label_gap, limits=(0.0, axes[0].get_ylim()[1] * 0.97))
-        for y_label, caption, colour in zip(placed, captions, colours, strict=False):
-            _series_label(axes[0], (300.0, y_label), caption, colour, dx=10.0)
+        axes[0].set_ylim(0, max(vmax, top) * 1.08)
+        axes[0].axvline(rmw, color=muted, linestyle=(0, (3, 2.5)), linewidth=0.8, zorder=2)
         axes[0].annotate(
-            "DECAY EXPONENT",
-            xy=(300.0, float(np.max(placed)) + label_gap * 1.9),
-            xytext=(10.0, 0.0),
-            textcoords="offset points",
-            fontsize=7.0,
-            fontweight="medium",
-            color=PALETTE["muted"],
-            ha="left",
-            va="center",
-            annotation_clip=False,
-        )
+            f"RMW = {rmw:g} nm", xy=(rmw, 0.03), xycoords=axes[0].get_xaxis_transform(),
+            xytext=(5, 0), textcoords="offset points", fontsize=7.5, color=muted, va="bottom",
+        )  # fmt: skip
+        _legend(axes[0], loc="upper right", title="Decay exponent outside the RMW", handles=handles)
+        axes[0].set_xlabel("Radius from the storm centre, r (nm)")
+        axes[0].set_ylabel("1-min sustained wind, v (kt)")
+        add_panel_label(axes[0], "a", "Radial profile", x_offset=-30.0)
 
-        axes[0].axvline(rmw, color=PALETTE["faint"], linestyle=(0, (3, 3)), linewidth=0.8, zorder=2)
-        axes[0].annotate(
-            f"RMW {rmw:g} nm",
-            xy=(rmw, 0.035),
-            xycoords=axes[0].get_xaxis_transform(),
-            xytext=(6, 0),
-            textcoords="offset points",
-            fontsize=7.5,
-            color=PALETTE["muted"],
-            va="bottom",
-        )
-        axes[0].set_xlabel("Radius from the storm centre (nm)")
-        axes[0].set_ylabel("1-minute sustained wind (kt)")
-        _panel_label(axes[0], "Radial profile")
-
+        # -- b: motion asymmetry at the RMW -------------------------------------
         bearing = np.linspace(-180, 180, 361)
         delta = ((bearing + 180) % 360) - 180
         asymmetry = asymmetry_factor * translation_speed * np.sin(np.deg2rad(delta))
         symmetric_wind = float(symmetric_vmax(vmax, translation_speed, asymmetry_factor))
         total_wind = symmetric_wind + asymmetry
         span = float(total_wind.max() - total_wind.min())
-        axes[1].set_ylim(total_wind.min() - 0.35 * span, total_wind.max() + 0.42 * span)
-        axes[1].axhline(
-            symmetric_wind, color=PALETTE["faint"], linestyle=(0, (3, 3)), linewidth=0.8
-        )
-        axes[1].plot(bearing, total_wind, color=PALETTE["purple"], linewidth=2.0, zorder=4)
+        axes[1].set_ylim(total_wind.min() - 0.35 * span, total_wind.max() + 0.35 * span)
+        axes[1].axhline(symmetric_wind, color=muted, linestyle=(0, (3, 2.5)), linewidth=0.8)
+        colour = PALETTE["accent"]
+        axes[1].plot(bearing, total_wind, color=colour, linewidth=2.0, zorder=4)
         for side, sign in (("right of track", 1.0), ("left of track", -1.0)):
-            axes[1].annotate(
-                side,
-                xy=(90.0 * sign, 0.035),
-                xycoords=axes[1].get_xaxis_transform(),
-                ha="center",
-                va="bottom",
-                fontsize=7.5,
-                color=PALETTE["muted"],
-            )
-        _series_label(
-            axes[1],
-            (-180.0, symmetric_wind),
-            f"symmetric wind, {symmetric_wind:.1f} kt",
-            None,
-            dx=6.0,
-            dy=7.0,
-            fontsize=7.5,
-            colour_text=PALETTE["muted"],
-            va="bottom",
-        )
+            axes[1].annotate(side, xy=(90.0 * sign, 0.03), xycoords=axes[1].get_xaxis_transform(),
+                             ha="center", va="bottom", fontsize=7.5, color=muted)  # fmt: skip
+        axes[1].annotate(
+            f"Symmetric component, {symmetric_wind:.1f} kt", xy=(-180.0, symmetric_wind),
+            xytext=(5, 4), textcoords="offset points", fontsize=7.5, color=muted,
+            ha="left", va="bottom",
+        )  # fmt: skip
         peak = float(total_wind.max())
-        _series_label(
-            axes[1],
-            (90.0, peak),
-            f"{peak:.0f} kt",
-            PALETTE["purple"],
-            dx=8.0,
-            dy=9.0,
-            va="bottom",
-        )
+        axes[1].plot([90.0], [peak], "o", ms=5.0, color=colour, mec=PALETTE["surface"], mew=0.9,
+                     zorder=5)  # fmt: skip
+        axes[1].annotate(
+            f"{peak:.0f} kt = vmax", xy=(90.0, peak), xytext=(0, 7), textcoords="offset points",
+            fontsize=8.0, color=ink, ha="center", va="bottom",
+        )  # fmt: skip
+        trough = float(total_wind.min())
+        axes[1].annotate(
+            f"{trough:.1f} kt", xy=(-90.0, trough), xytext=(0, -7), textcoords="offset points",
+            fontsize=8.0, color=ink, ha="center", va="top",
+        )  # fmt: skip
         axes[1].set_xlim(-180, 180)
         axes[1].set_xticks([-180, -90, 0, 90, 180])
-        axes[1].yaxis.set_major_locator(MaxNLocator(nbins=4, steps=[1, 2, 5, 10], integer=True))
-        axes[1].set_xlabel("Bearing relative to the storm's heading (deg)")
-        axes[1].set_ylabel("Wind at RMW (kt)")
-        _panel_label(axes[1], f"Motion asymmetry at {translation_speed:g} kt")
+        axes[1].yaxis.set_major_locator(MaxNLocator(nbins=5, steps=[1, 2, 5, 10], integer=True))
+        axes[1].set_xlabel("Bearing relative to the storm heading (°)")
+        axes[1].set_ylabel("1-min sustained wind at the RMW (kt)")
+        add_panel_label(axes[1], "b", f"Motion asymmetry, translation {translation_speed:g} kt",
+                        x_offset=-30.0)  # fmt: skip
 
         if title:
             if subtitle is None:
                 subtitle = (
-                    f"A {vmax:g} kt storm with a {rmw:g} nm radius of maximum wind, "
-                    f"translating at {translation_speed:g} kt"
+                    f"vmax {vmax:g} kt, RMW {rmw:g} nm, translation speed {translation_speed:g} "
+                    f"kt, asymmetry factor {asymmetry_factor:g} · v = vmax (RMW / r)ⁿ outside "
+                    "the RMW"
                 )
-            add_header(axes[0], title, subtitle, pad=26.0)
+            add_header(axes[0], title, subtitle, pad=26.0, x_offset=-30.0)
     return fig, axes
 
 
@@ -532,15 +409,15 @@ def plot_vulnerability(
     ax: Axes | None = None,
     construction_types: list[str] | None = None,
     wind_range: tuple[float, float] = (0.0, 180.0),
-    title: str | None = "Damage rises steeply through the major-hurricane range",
+    title: str | None = "Wind damage ratio by construction type",
     subtitle: str | None = None,
     theme: str | None = None,
 ) -> tuple[Figure, Axes]:
     """Plot damage ratio vs. wind speed per construction type.
 
-    Each curve is labelled where it passes half damage, so there is no legend
-    to decode; the Saffir-Simpson categories run along the top of the plot area
-    and a quiet second scale gives the wind speed in m/s.
+    One curve per construction type with a key; the half-damage wind of each
+    curve is marked. The Saffir-Simpson categories run along the top of the
+    plot area and a secondary axis gives the same wind speed in m/s.
 
     Parameters
     ----------
@@ -574,6 +451,7 @@ def plot_vulnerability(
     """
     with style_context(_resolve_theme(theme, ax)):
         import matplotlib.pyplot as plt
+        from matplotlib.lines import Line2D
 
         if vulnerability is None:
             from natcat.vulnerability import WindVulnerability
@@ -584,74 +462,74 @@ def plot_vulnerability(
         types = construction_types or list(params.keys()) or ["default"]
 
         if ax is None:
-            fig, ax = plt.subplots(figsize=(7.8, 4.3))
-            fig.subplots_adjust(left=0.078, right=0.975, top=0.745, bottom=0.145)
+            fig, ax = plt.subplots(figsize=(7.8, 4.4))
+            fig.subplots_adjust(left=0.085, right=0.965, top=0.72, bottom=0.14)
         else:
             fig = ax.figure
-        _frame(ax)
+        _journal_frame(ax)
 
         wind = np.linspace(wind_range[0], wind_range[1], 400)
         colours = _series_colours(len(types))
-        crossings: list[float] = []
+        handles = []
         for construction, colour in zip(types, colours, strict=False):
             damage_ratio = np.asarray(
                 vulnerability.damage_ratio(wind, construction_types=[construction] * len(wind))
             )
             ax.plot(wind, damage_ratio, color=colour, linewidth=2.0, zorder=4)
             above = np.flatnonzero(damage_ratio >= 0.5)
-            crossings.append(float(wind[above[0]]) if above.size else float(wind[-1]))
+            label = str(construction)
+            if above.size and above[0] > 0:
+                # Wind of half damage, interpolated between the two bracketing samples.
+                i = above[0]
+                half = float(np.interp(0.5, damage_ratio[i - 1 : i + 1], wind[i - 1 : i + 1]))
+                ax.plot([half], [0.5], "o", ms=5.0, color=colour, mec=PALETTE["surface"],
+                        mew=0.9, zorder=5)  # fmt: skip
+                label = f"{construction}, half damage at {half:.0f} kt"
+            handles.append(Line2D([], [], color=colour, linewidth=2.0, marker="o", ms=4.5,
+                                  mec=PALETTE["surface"], mew=0.8, label=label))  # fmt: skip
 
+        ax.axhline(0.5, color=PALETTE["muted"], linewidth=0.7, linestyle=(0, (3, 2.5)), zorder=2)
         ax.set_xlim(wind_range)
-        ax.set_ylim(0, 1.16)
+        ax.set_ylim(0, 1.14)
         ax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
-        # Each curve is labelled where it passes half damage. Curves whose half-damage
-        # winds are close get their captions staggered so they never overlap.
-        order = np.argsort(crossings)
-        gap = 0.085 if np.any(np.diff(np.sort(crossings)) < 0.09 * np.ptp(wind_range)) else 0.0
-        label_y = np.empty(len(types))
-        label_y[order] = _spread([0.5] * len(types), gap, limits=(0.06, 0.86))
-        for construction, colour, crossing, y_label in zip(
-            types, colours, crossings, label_y, strict=False
-        ):
-            _series_label(ax, (crossing, y_label), str(construction), colour, dx=10.0, dy=-1.0)
-
-        _category_rail(ax, wind_range[1])
-        ax.set_xlabel("1-minute sustained wind speed (kt)")
-        ax.set_ylabel("Damage ratio (share of value lost)")
+        _category_rail(ax, wind_range[1], y=0.94)
+        ax.set_xlabel("1-min sustained wind speed (kt)")
+        ax.set_ylabel("Damage ratio (loss / exposed value)")
+        _legend(ax, loc="upper left", bbox=(0.0, 0.84), title="Construction type",
+                handles=handles)  # fmt: skip
 
         secax = ax.secondary_xaxis(
             "top", functions=(lambda kt: kt * _KT_TO_MS, lambda ms: ms / _KT_TO_MS)
         )
-        secax.set_xlabel("")
-        secax.spines["top"].set_visible(False)
-        secax.tick_params(length=0, labelsize=7.5, labelcolor=PALETTE["faint"], pad=2)
-        ax.annotate(
-            "m/s",
-            xy=(1.0, 1.0),
-            xycoords="axes fraction",
-            xytext=(6, 3),
-            textcoords="offset points",
-            fontsize=7.5,
-            color=PALETTE["faint"],
-            ha="left",
-            va="bottom",
-            annotation_clip=False,
+        secax.spines["top"].set_visible(True)
+        secax.spines["top"].set_color(PALETTE["spine"])
+        secax.spines["top"].set_linewidth(0.7)
+        secax.tick_params(
+            axis="x",
+            which="both",
+            direction="out",
+            colors=PALETTE["spine"],
+            labelcolor=PALETTE["muted"],
+            labelsize=8,
+            length=3.5,
+            width=0.7,
         )
+        secax.set_xlabel("1-min sustained wind speed (m/s)", color=PALETTE["ink"], labelpad=5)
 
         if title:
             if subtitle is None:
                 subtitle = (
-                    "Share of exposed value lost against 1-minute sustained wind · "
-                    "Saffir-Simpson categories along the top"
+                    "Mean damage ratio against 1-min sustained wind · Saffir-Simpson "
+                    "categories along the top"
                 )
-            add_header(ax, title, subtitle, pad=26.0)
+            add_header(ax, title, subtitle, pad=42.0, x_offset=-30.0)
     return fig, ax
 
 
 def plot_rmw_heuristic(
     ax: Axes | None = None,
     *,
-    title: str | None = "Radius of maximum wind when the record has none",
+    title: str | None = "Radius of maximum wind against intensity",
     subtitle: str | None = None,
     theme: str | None = None,
 ) -> tuple[Figure, Axes]:
@@ -688,58 +566,59 @@ def plot_rmw_heuristic(
 
         if ax is None:
             fig, ax = plt.subplots(figsize=(7.8, 4.3))
-            fig.subplots_adjust(left=0.078, right=0.975, top=0.775, bottom=0.145)
+            fig.subplots_adjust(left=0.085, right=0.975, top=0.79, bottom=0.14)
         else:
             fig = ax.figure
-        _frame(ax)
+        _journal_frame(ax)
 
         latitudes = (15.0, 25.0, 35.0)
         colours = _sequential_colours(len(latitudes))
         winds = np.linspace(20.0, _C5_PLOT_CEILING, 200)
         handles = []
         for latitude, colour in zip(latitudes, colours, strict=False):
-            ax.plot(winds, willoughby_rmw(winds, latitude), color=colour, linewidth=2.0, zorder=4)
-            handles.append(Line2D([], [], color=colour, lw=2.4, label=f"{latitude:.0f}°N"))
+            ax.plot(winds, willoughby_rmw(winds, latitude), color=colour, linewidth=1.8, zorder=4)
+            handles.append(
+                Line2D(
+                    [],
+                    [],
+                    color=colour,
+                    lw=1.8,
+                    label=f"Willoughby et al. (2006), {latitude:.0f}° N",
+                )
+            )
 
         edges = [0.0, *[edge for edge, _ in _RMW_HEURISTIC_STEPS]]
         values = [rmw for _, rmw in _RMW_HEURISTIC_STEPS]
         ax.step(
             edges[:-1] + [edges[-1]], values + [values[-1]], where="post",
-            color=PALETTE["muted"], linewidth=1.4, linestyle=(0, (4, 3)), zorder=3,
+            color=PALETTE["muted"], linewidth=1.3, linestyle=(0, (4, 2.5)), zorder=3,
         )  # fmt: skip
-        _series_label(
-            ax,
-            (6.0, 80.0),
-            "Legacy step table",
-            None,
-            dx=0.0,
-            dy=8.0,
-            fontsize=8.5,
-            colour_text=PALETTE["muted"],
-            va="bottom",
-        )
+        handles = handles[::-1] + [
+            Line2D(
+                [],
+                [],
+                color=PALETTE["muted"],
+                lw=1.3,
+                ls=(0, (4, 2.5)),
+                label="Legacy intensity-class step table",
+            )  # fmt: skip
+        ]
 
         ax.set_xlim(0, _C5_PLOT_CEILING)
         ax.set_ylim(0, 104)
         ax.set_yticks([0, 20, 40, 60, 80])
-        _category_rail(ax, _C5_PLOT_CEILING)
-        ax.set_xlabel("Maximum sustained wind speed (kt)")
-        ax.set_ylabel("Radius of maximum wind (nm)")
-        _legend(
-            ax,
-            loc="upper right",
-            bbox=(1.0, 0.90),
-            title="WILLOUGHBY ET AL. (2006)",
-            handles=handles[::-1],
-        )
+        _category_rail(ax, _C5_PLOT_CEILING, y=0.955)
+        ax.set_xlabel("Maximum sustained wind, vmax (kt)")
+        ax.set_ylabel("Radius of maximum wind, RMW (nm)")
+        _legend(ax, loc="upper right", bbox=(1.0, 0.88), handles=handles)
 
         if title:
             if subtitle is None:
                 subtitle = (
-                    "Willoughby et al. (2006) at three latitudes, against the legacy "
-                    "intensity-class step table"
+                    "Used for track fixes without an observed RMW · Willoughby et al. (2006) "
+                    "eq. 7a at three latitudes, and the legacy step table"
                 )
-            add_header(ax, title, subtitle, pad=10.0)
+            add_header(ax, title, subtitle, pad=10.0, x_offset=-30.0)
     return fig, ax
 
 
@@ -750,11 +629,16 @@ def plot_annual_loss_distribution(
     bins: int = 50,
     log_y: bool = True,
     show_aal: bool = True,
-    title: str | None = "Most years cost little; a few cost almost everything",
+    title: str | None = "Distribution of simulated annual aggregate loss",
     subtitle: str | None = None,
     theme: str | None = None,
 ) -> tuple[Figure, Axes]:
     """Histogram of simulated annual aggregate losses.
+
+    Log-spaced bins on a logarithmic loss axis; years without loss cannot be
+    placed on it and are counted in the subtitle. The average annual loss
+    (AAL) is marked with its 95 % sampling interval (normal approximation,
+    ``1.96`` standard errors of the mean over the simulated years).
 
     Parameters
     ----------
@@ -768,8 +652,7 @@ def plot_annual_loss_distribution(
         Use a log-scaled y axis (recommended: annual loss distributions are
         heavily right-skewed).
     show_aal : bool, default True
-        Draw a vertical line at the mean (AAL) with a currency-formatted
-        callout.
+        Mark the mean (AAL) and its 95 % sampling interval.
     title : str, optional
         Header of the figure; ``None`` draws no header.
     subtitle : str, optional
@@ -788,91 +671,167 @@ def plot_annual_loss_distribution(
     """
     with style_context(_resolve_theme(theme, ax)):
         import matplotlib.pyplot as plt
-        from matplotlib.ticker import FuncFormatter
+        from matplotlib.lines import Line2D
+        from matplotlib.patches import Patch
+        from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter, NullLocator
 
         losses = np.asarray(annual_losses, dtype=float)
         if ax is None:
             fig, ax = plt.subplots(figsize=(8.2, 4.3))
-            fig.subplots_adjust(left=0.078, right=0.975, top=0.775, bottom=0.145)
+            fig.subplots_adjust(left=0.085, right=0.975, top=0.79, bottom=0.14)
         else:
             fig = ax.figure
-        _frame(ax)
+        _journal_frame(ax)
 
         # Annual losses are heavy-tailed: log-spaced bins on a log axis keep the body
         # and the tail legible at the same time. Zero-loss years are reported in text.
         positive = losses[losses > 0]
         n_zero = int(losses.size - positive.size)
+        colour = PALETTE["accent"]
+        handles: list = []
         if positive.size:
             low = max(float(positive.min()), 1e3)
             high = float(positive.max())
             edges = np.logspace(np.log10(low), np.log10(high * 1.0001), bins + 1)
-            ax.hist(
-                positive,
-                bins=edges,
-                color=PALETTE["accent"],
-                alpha=0.9,
-                edgecolor=PALETTE["surface"],
-                linewidth=0.5,
-                zorder=3,
-            )
+            ax.hist(positive, bins=edges, color=colour, alpha=0.85, edgecolor=PALETTE["surface"],
+                    linewidth=0.5, zorder=3)  # fmt: skip
             ax.set_xscale("log")
-            _decade_ticks(ax, "x")
+            log_ticks(ax, "x")
             format_currency_axis(ax, axis="x")
+            handles.append(
+                Patch(
+                    facecolor=colour,
+                    alpha=0.85,
+                    edgecolor="none",
+                    label=f"Simulated years per bin ({positive.size:,} with loss)",
+                )
+            )
         if log_y:
             ax.set_yscale("log")
-            _decade_ticks(ax, "y", subs=(1.0, 2.0, 5.0))
+            ax.yaxis.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0), numticks=12))
+            ax.yaxis.set_minor_locator(NullLocator())
+            ax.yaxis.set_minor_formatter(NullFormatter())
             ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"{v:,.0f}"))
-        # Headroom above the tallest bar, so the callout has clear air inside the plot.
+        # Headroom above the tallest bar for the key.
         counts = max((patch.get_height() for patch in ax.patches), default=0.0)
         if counts > 0:
-            ax.set_ylim(0.8 if log_y else 0.0, counts * (2.6 if log_y else 1.3))
+            ax.set_ylim(0.7 if log_y else 0.0, counts * (3.2 if log_y else 1.45))
 
         if show_aal and losses.size:
             aal = float(losses.mean())
-            ax.axvline(aal, color=PALETTE["accent_orange"], linewidth=1.6, zorder=5)
-            left, right = ax.get_xlim()
-            on_right = np.log10(max(aal, 1e-9)) > 0.5 * (np.log10(left) + np.log10(right))
-            caption = f"Average annual loss  {_usd(aal)}"
-            # Left of the rule the caption must end before it: chip, gap and text width in points.
-            reach = 22.0 + 0.56 * 9.0 * len(caption)
-            _series_label(
-                ax,
-                (aal, 0.995),
-                caption,
-                PALETTE["accent_orange"],
-                coords="blend",
-                dx=-reach if on_right else 9.0,
-                dy=-6.0,
-                fontsize=9.0,
-                weight="semibold",
-                va="top",
-            )
-        if n_zero:
-            ax.annotate(
-                f"{n_zero:,} of {losses.size:,} years with no modelled loss",
-                xy=(0.0, 1.0),
-                xycoords="axes fraction",
-                xytext=(6, -8),
-                textcoords="offset points",
-                fontsize=8.5,
-                color=PALETTE["muted"],
-                ha="left",
-                va="top",
-            )
+            mark = PALETTE["accent_orange"]
+            if losses.size > 1:
+                half = 1.96 * float(np.std(losses, ddof=1) / np.sqrt(losses.size))
+                if aal - half > 0:
+                    ax.axvspan(aal - half, aal + half, color=mark, alpha=0.2, linewidth=0,
+                               zorder=2)  # fmt: skip
+                    handles.append(Patch(facecolor=mark, alpha=0.2, edgecolor="none",
+                                         label=f"AAL 95% interval, {_usd(aal - half)}–"
+                                         f"{_usd(aal + half)}".replace("$", r"\$")))  # fmt: skip
+            ax.axvline(aal, color=mark, linewidth=1.6, zorder=5)
+            handles.insert(1, Line2D([], [], color=mark, linewidth=1.6,
+                                     label=f"Average annual loss (AAL), {_usd(aal)}"))  # fmt: skip
+        if handles:
+            _legend(ax, loc="upper left", handles=handles)
 
-        ax.set_xlabel("Annual aggregate loss")
-        ax.set_ylabel("Simulated years" + (" (log scale)" if log_y else ""))
+        ax.set_xlabel("Annual aggregate loss (USD)")
+        ax.set_ylabel("Number of simulated years")
 
         if title:
             if subtitle is None:
+                zero = f" · {n_zero:,} years with zero loss not shown" if n_zero else ""
                 subtitle = (
-                    f"Gross loss per simulated year, USD · {losses.size:,} years · log-spaced bins"
+                    f"Ground-up loss per simulated year, USD · n = {losses.size:,} years{zero} · "
+                    f"{bins} log-spaced bins"
                 )
-            add_header(ax, title, subtitle, pad=10.0)
+            add_header(ax, title, subtitle, pad=10.0, x_offset=-30.0)
     return fig, ax
 
 
-def _ep_callout(
+def _sampling_band(sample: np.ndarray, level: float, *, n_grid: int = 240,
+                   smooth_decades: float = 0.05):  # fmt: skip
+    """Smoothed order-statistic sampling interval of an exceedance curve.
+
+    Distribution-free: for an exceedance probability ``p`` the loss is the
+    ``q = 1 - p`` quantile of the ``n`` simulated years, and its ``level``
+    confidence interval runs between the order statistics at ranks
+    ``n q -/+ z sqrt(n q (1 - q))`` (normal approximation to the binomial rank
+    distribution). The interval is evaluated on a log-spaced probability grid
+    from the smallest probability the sample constrains, ``p_min = z^2 / (n +
+    z^2)`` (below it the upper rank falls beyond the largest simulated year),
+    up to the largest probability with a positive lower bound. Ranks are
+    interpolated in log loss and both bounds are lightly smoothed in log-log
+    space (Gaussian, ``smooth_decades`` of probability), which removes the
+    saw-tooth that the few, widely spaced tail years give a piecewise-linear
+    interpolation without moving the interval.
+
+    Returns
+    -------
+    tuple of numpy.ndarray and float
+        ``(probability, low, high, p_min)``, the arrays empty when the sample
+        is too small to constrain any probability.
+    """
+    from scipy.ndimage import gaussian_filter1d
+    from scipy.stats import norm
+
+    values = np.sort(np.asarray(sample, dtype=float))
+    n = values.size
+    z = float(norm.ppf(0.5 + level / 2.0))
+    p_min = z * z / (n + z * z)
+    empty = np.array([], dtype=float)
+    positive = values > 0
+    if n < 2 or positive.sum() < 2 or p_min >= 1.0:
+        return empty, empty, empty, p_min
+    grid = np.geomspace(p_min * 1.0005, 1.0 - 1.0 / n, n_grid)
+    q = 1.0 - grid
+    spread = z * np.sqrt(n * q * (1.0 - q))
+    low_rank, high_rank = n * q - spread, n * q + spread
+    ranks = np.arange(1, n + 1, dtype=float)
+    first_positive = float(ranks[positive][0])
+    ok = (low_rank >= first_positive) & (high_rank <= n)
+    if ok.sum() < 3:
+        return empty, empty, empty, p_min
+    log_values = np.log10(values[positive])
+    pos_ranks = ranks[positive]
+    log_low = np.interp(low_rank[ok], pos_ranks, log_values)
+    log_high = np.interp(high_rank[ok], pos_ranks, log_values)
+    step = float(np.log10(grid[1] / grid[0]))
+    sigma = smooth_decades / step
+    log_low = gaussian_filter1d(log_low, sigma, mode="nearest")
+    log_high = gaussian_filter1d(log_high, sigma, mode="nearest")
+    return grid[ok], 10.0**log_low, 10.0**log_high, p_min
+
+
+def _fill_band_fading(ax: Axes, probability: np.ndarray, low: np.ndarray, high: np.ndarray,
+                      colour: str, alpha: float, *, fade_decades: float = 0.3,
+                      zorder: float = 2.0) -> None:  # fmt: skip
+    """Fill a band between ``low`` and ``high`` that fades out at its low-probability end.
+
+    The band is drawn at ``alpha`` down to ``fade_decades`` above its smallest
+    probability and fades to transparent over that last stretch, so it ends
+    where the sample stops constraining it without a hard edge.
+    """
+    from matplotlib.colors import LinearSegmentedColormap, to_rgb
+    from matplotlib.patches import PathPatch
+
+    outline = ax.fill_betweenx(probability, low, high, facecolor="none", edgecolor="none")
+    clip = PathPatch(outline.get_paths()[0], transform=ax.transData, facecolor="none",
+                     edgecolor="none")  # fmt: skip
+    outline.remove()
+    p_lo, p_hi = float(probability.min()), float(probability.max())
+    edges = np.geomspace(p_lo, p_hi, 400)
+    centres = np.sqrt(edges[:-1] * edges[1:])
+    t = np.clip(np.log10(centres / p_lo) / fade_decades, 0.0, 1.0)
+    weight = t * t * (3.0 - 2.0 * t)
+    rgb = to_rgb(colour)
+    cmap = LinearSegmentedColormap.from_list("natcat_band", [(*rgb, 0.0), (*rgb, alpha)])
+    x_edges = [float(np.min(low)) * 0.5, float(np.max(high)) * 2.0]
+    mesh = ax.pcolormesh(x_edges, edges, weight[:, None], cmap=cmap, vmin=0.0, vmax=1.0,
+                         shading="flat", antialiased=False, linewidth=0, zorder=zorder)  # fmt: skip
+    mesh.set_clip_path(clip)
+
+
+def _ep_table(
     ax: Axes,
     ep,
     kinds: Sequence[str],
@@ -880,78 +839,77 @@ def _ep_callout(
     colours: dict,
     labels: dict,
     *,
-    anchor: float = 1.16,
-) -> None:
-    """Aligned callout of the AAL and the return-period losses, right of the axes.
+    rect: Sequence[float] = (1.21, 0.18, 0.5, 0.82),
+    notes: Sequence[str] = (),
+) -> Axes:
+    """A small booktabs-style table of return-period losses and the AAL, right of the axes.
 
-    Laid out in points from the axes' top-right, so the columns stay aligned at
-    any figure size, and set entirely in the ink colours with a colour chip per
-    curve instead of coloured text.
+    Set at tick-label size in the ink colours; a colour chip beside each column
+    head ties the column to its curve. Returns the (axis-less) table axes.
     """
-    columns = [104.0 + 62.0 * i for i in range(len(kinds))]
+    from matplotlib.lines import Line2D
 
-    def text(dx, dy, string, *, size, colour, weight="normal", ha="left"):
-        ax.annotate(
-            string,
-            xy=(anchor, 1.0),
-            xycoords="axes fraction",
-            xytext=(dx, dy),
-            textcoords="offset points",
-            fontsize=size,
-            color=colour,
-            fontweight=weight,
-            ha=ha,
-            va="top",
-            annotation_clip=False,
-            zorder=9,
-        )
+    table = ax.inset_axes(list(rect))
+    table.set_axis_off()
+    table.set_xlim(0.0, 1.0)
+    table.set_ylim(0.0, 1.0)
+    size = 8.0
+    height_pts = table.get_window_extent().height * 72.0 / ax.figure.dpi or 200.0
+    row = (size * 1.75) / max(height_pts, 1.0)
+    columns = [0.64 + 0.36 * i for i in range(len(kinds))] if len(kinds) > 1 else [0.95]
+    if len(kinds) == 2:
+        columns = [0.63, 0.98]
 
-    text(0, -1, "AVERAGE ANNUAL LOSS", size=6.8, colour=PALETTE["muted"], weight="medium")
-    text(0, -12, _usd(ep.aal), size=17.0, colour=PALETTE["ink"], weight="semibold")
+    def rule(y, width):
+        table.add_line(Line2D([0.0, 0.98], [y, y], color=PALETTE["spine"], linewidth=width,
+                              transform=table.transAxes, clip_on=False))  # fmt: skip
 
-    y = -48.0
-    text(0, y, "MODELLED LOSS BY RETURN PERIOD", size=6.8, colour=PALETTE["muted"], weight="medium")
-    y -= 13.0
-    for kind, column in zip(kinds, columns, strict=False):
-        _chip(
-            ax,
-            (anchor, 1.0),
-            colours.get(kind, PALETTE["ink"]),
-            dx=column - 40.0,
-            dy=y - 3.0,
-            coords="axes",
-            size=5.5,
+    def cell(x, y, text, *, ha="left", colour=None, weight="normal"):
+        table.text(x, y, text, transform=table.transAxes, fontsize=size, ha=ha, va="center",
+                   color=colour or PALETTE["ink"], fontweight=weight, clip_on=False)  # fmt: skip
+
+    y = 1.0
+    cell(0.0, y - row * 0.5, "Modelled loss (USD)", weight="semibold")
+    y -= row * 1.15
+    rule(y, 0.8)
+    y -= row * 0.6
+    cell(0.0, y, "Return period", colour=PALETTE["muted"])
+    for kind, x in zip(kinds, columns, strict=False):
+        cell(x, y, labels.get(kind, kind.upper()), ha="right", colour=PALETTE["muted"])
+        width = (
+            len(labels.get(kind, kind))
+            * size
+            * 0.62
+            / (table.get_window_extent().width * 72.0 / ax.figure.dpi)
         )
-        text(
-            column - 31.0,
-            y,
-            labels.get(kind, kind).upper(),
-            size=7.2,
-            colour=PALETTE["muted"],
-            weight="medium",
-        )
-    y -= 14.0
+        _chip(table, (x - width - 0.045, y), colours.get(kind, PALETTE["ink"]), coords="axes",
+              size=5.0)  # fmt: skip
+    y -= row * 0.6
+    rule(y, 0.5)
+    y -= row * 0.6
     for rp in highlight_rps:
-        text(0, y, f"1 in {rp:,}", size=9.0, colour=PALETTE["muted"])
-        for kind, column in zip(kinds, columns, strict=False):
+        cell(0.0, y, f"{rp:,} yr")
+        for kind, x in zip(kinds, columns, strict=False):
             loss = float(np.atleast_1d(ep.loss_at_return_period(rp, kind=kind))[0])
-            text(
-                column, y, _usd(loss), size=9.5, colour=PALETTE["ink"], weight="medium", ha="right"
-            )
-        y -= 15.0
-
-    # One sentence reading the table back, so the rail carries a finding and not
-    # only a grid of numbers.
-    if kinds and highlight_rps and ep.aal > 0:
-        rp = max(highlight_rps)
-        worst = float(np.atleast_1d(ep.loss_at_return_period(rp, kind=kinds[0]))[0])
-        text(
-            0,
-            y - 12.0,
-            f"A 1-in-{rp:,} year costs about\n{worst / ep.aal:,.0f} times the average year.",
-            size=8.5,
-            colour=PALETTE["muted"],
-        )
+            cell(x, y, _usd(loss), ha="right")
+        y -= row
+    y += row * 0.4
+    rule(y, 0.5)
+    y -= row * 0.6
+    cell(0.0, y, "AAL")
+    cell(columns[0], y, _usd(ep.aal), ha="right")
+    y -= row * 0.6
+    rule(y, 0.8)
+    losses = np.asarray(ep.annual_losses, dtype=float)
+    lines = list(notes)
+    if losses.size > 1:
+        stderr = float(np.std(losses, ddof=1) / np.sqrt(losses.size))
+        lines.insert(0, f"AAL standard error {_usd(stderr)} ({losses.size:,} years)")
+    if lines:
+        table.text(0.0, y - row * 0.45, "\n".join(lines), transform=table.transAxes,
+                   fontsize=7.0, color=PALETTE["muted"], ha="left", va="top",
+                   linespacing=1.5, clip_on=False)  # fmt: skip
+    return table
 
 
 def plot_ep_curve(
@@ -966,34 +924,37 @@ def plot_ep_curve(
     title: str | None = "Loss exceedance probability",
     subtitle: str | None = None,
     theme: str | None = None,
+    confidence: float | None = 0.9,
+    table: bool = True,
 ) -> tuple[Figure, Axes]:
-    """Plot AEP/OEP exceedance-probability curves with return-period markers.
+    """Plot AEP/OEP exceedance-probability curves with a return-period loss table.
 
-    The headline numbers (the average annual loss and the loss at each
-    highlighted return period) are set as an aligned callout table beside the
-    plot rather than as labels on the curve, so nothing collides and the
-    figure can be read from its numbers alone.
+    Log-log axes with minor ticks, a secondary return-period axis of the same
+    quantity, the empirical exceedance of the simulated years as points, a
+    distribution-free sampling interval around the first curve where the
+    simulation constrains it, the threshold above which the generalised-Pareto
+    tail replaces the empirical curve, and a small table of the loss at each
+    highlighted return period and the average annual loss beside the plot.
 
     Parameters
     ----------
     ep : natcat.financial.ExceedanceProbability
         Fitted exceedance-probability object exposing ``curve(kind)``,
         ``aep_empirical``/``oep_empirical``, ``tail_fit(kind)``,
-        ``loss_at_return_period(rp, kind)`` and ``aal``.
+        ``loss_at_return_period(rp, kind)``, ``aal`` and ``annual_losses``.
     kinds : tuple[str, ...], default ("aep", "oep")
-        Which curve(s) to draw.
+        Which curve(s) to draw. The first carries the sampling interval.
     ax : matplotlib.axes.Axes, optional
-        Existing axes to draw on. The callout table is drawn to the right of
-        the axes, so leave room for it.
+        Existing axes to draw on. The table is drawn to the right of the
+        axes, so leave room for it (or pass ``table=False``).
     show_empirical : bool, default True
         Overlay empirical exceedance points as small markers.
     show_tail_threshold : bool, default True
-        Draw a vertical line at each curve's GPD tail threshold.
+        Draw a vertical line at the GPD tail threshold of the first curve.
     return_period_axis : bool, default True
-        Add a quiet secondary right-hand axis showing the same quantity as a
-        return period in years.
+        Add a right-hand axis showing the same quantity as a return period.
     highlight_rps : tuple[int, ...], default (10, 50, 100, 250)
-        Return periods (years) to mark on the curves and list in the callout.
+        Return periods (years) to mark on the curves and list in the table.
     title : str, optional
         Header of the figure; ``None`` draws no header.
     subtitle : str, optional
@@ -1001,6 +962,11 @@ def plot_ep_curve(
     theme : {"light", "dark"}, optional
         Theme to draw in. Defaults to the theme of ``ax``'s figure, or to
         ``default_theme("chart")``.
+    confidence : float, optional, default 0.9
+        Level of the sampling interval around the first curve (order
+        statistics of the simulated years, binomial ranks); ``None`` draws none.
+    table : bool, default True
+        Draw the return-period table right of the axes.
 
     Returns
     -------
@@ -1012,80 +978,80 @@ def plot_ep_curve(
     """
     with style_context(_resolve_theme(theme, ax)):
         import matplotlib.pyplot as plt
-        from matplotlib.ticker import FuncFormatter
+        from matplotlib.lines import Line2D
+        from matplotlib.patches import Patch
+        from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
         if ax is None:
-            fig, ax = plt.subplots(figsize=(8.8, 4.3))
-            fig.subplots_adjust(left=0.072, right=0.60, top=0.775, bottom=0.155)
+            fig, ax = plt.subplots(figsize=(8.6, 4.2))
+            fig.subplots_adjust(left=0.085, right=0.625 if table else 0.9, top=0.80, bottom=0.13)
         else:
             fig = ax.figure
-        _frame(ax)
+        _journal_frame(ax, grid="y")
 
         colours = {"aep": PALETTE["accent"], "oep": PALETTE["accent_orange"]}
-        labels = {"aep": "AEP (annual)", "oep": "OEP (occurrence)"}
+        labels = {"aep": "AEP (aggregate)", "oep": "OEP (occurrence)"}
         short = {"aep": "AEP", "oep": "OEP"}
-        thresholds: list[float] = []
-        # The first kind is the primary curve: drawn last in z so it stays readable
-        # where the two curves run together.
+        handles: list = []
+        threshold = None
+        band_floor = None
 
         for depth, kind in enumerate(kinds):
             colour = colours.get(kind, PALETTE["ink"])
             curve = ep.curve(kind=kind)
+            losses = curve["loss"].to_numpy(dtype=float)
+            probability = curve["probability"].to_numpy(dtype=float)
+
+            if depth == 0 and confidence:
+                band_p, low, high, p_min = _sampling_band(ep._sample(kind), confidence)
+                if band_p.size:
+                    band_floor = float(band_p.min())
+                    _fill_band_fading(ax, band_p, low, high, colour, 0.18)
+                    band_label = (
+                        f"{short.get(kind, kind.upper())} {100 * confidence:.0f}% sampling interval"
+                    )
+                    handles.append(
+                        Patch(facecolor=colour, alpha=0.18, edgecolor="none", label=band_label)
+                    )
 
             if show_empirical:
                 empirical_fn = getattr(ep, f"{kind}_empirical", None)
-                if empirical_fn is not None:
-                    losses = curve["loss"].to_numpy()
-                    stride = max(1, len(losses) // 40)
-                    sampled = losses[::stride]
-                    ax.scatter(
-                        sampled,
-                        np.asarray(empirical_fn(sampled)),
-                        s=11,
-                        color=colour,
-                        alpha=0.45,
-                        linewidths=0,
-                        zorder=3 - 0.1 * depth,
-                    )
+                sample = np.sort(ep._sample(kind))
+                sample = sample[sample > 0]
+                if empirical_fn is not None and sample.size:
+                    # Every simulated year in the tail, a thinned sample of the body.
+                    stride = max(1, sample.size // 60)
+                    shown = np.unique(np.concatenate([sample[::stride], sample[-40:]]))
+                    ax.scatter(shown, np.asarray(empirical_fn(shown)), s=7, color=colour,
+                               alpha=0.55, linewidths=0, zorder=3 - 0.1 * depth)  # fmt: skip
 
-            ax.plot(
-                curve["loss"],
-                curve["probability"],
-                color=colour,
-                linewidth=2.0,
-                label=labels.get(kind, kind.upper()),
-                zorder=5 - 0.1 * depth,
-            )
-
-            if show_tail_threshold:
-                try:
-                    threshold = ep.tail_fit(kind=kind)[-1]
-                except (RuntimeError, ValueError, TypeError):
-                    threshold = None
-                if threshold is not None:
-                    thresholds.append(float(threshold))
-                    # One neutral rule per curve: the two thresholds sit within a few
-                    # per cent of each other, and series-coloured rules would mix.
-                    ax.axvline(
-                        threshold,
-                        color=PALETTE["faint"],
-                        linestyle=(0, (2, 3)),
-                        linewidth=0.9,
-                        alpha=0.6,
-                        zorder=2,
-                    )
+            ax.plot(losses, probability, color=colour, linewidth=1.7,
+                    zorder=5 - 0.1 * depth)  # fmt: skip
+            handles.insert(depth, Line2D([], [], color=colour, linewidth=1.7,
+                                         label=labels.get(kind, kind.upper())))  # fmt: skip
 
             for rp in highlight_rps:
                 loss_rp = float(np.atleast_1d(ep.loss_at_return_period(rp, kind=kind))[0])
-                ax.scatter(
-                    [loss_rp],
-                    [1.0 / rp],
-                    color=colour,
-                    edgecolor=PALETTE["surface"],
-                    linewidth=1.1,
-                    s=34,
-                    zorder=7 - 0.1 * depth,
-                )
+                ax.scatter([loss_rp], [1.0 / rp], color=colour, edgecolor=PALETTE["surface"],
+                           linewidth=0.9, s=26, zorder=7 - 0.1 * depth)  # fmt: skip
+
+            if show_tail_threshold and depth == 0:
+                try:
+                    threshold = float(ep.tail_fit(kind=kind)[-1])
+                except (RuntimeError, ValueError, TypeError):
+                    threshold = None
+
+        if show_empirical:
+            handles.append(Line2D([], [], color=PALETTE["muted"], marker="o", markersize=3.2,
+                                  linestyle="none", alpha=0.8,
+                                  label="Empirical, simulated years"))  # fmt: skip
+        if threshold is not None:
+            ax.axvline(threshold, color=PALETTE["muted"], linestyle=(0, (1.5, 2.5)),
+                       linewidth=0.9, zorder=2)  # fmt: skip
+            quantile = getattr(ep, "tail_quantile", None)
+            where = f"{100 * quantile:.0f}th percentile" if quantile else "threshold"
+            handles.append(Line2D([], [], color=PALETTE["muted"], linestyle=(0, (1.5, 2.5)),
+                                  linewidth=0.9, label=f"GPD tail above {where}"))  # fmt: skip
 
         ax.set_xscale("log")
         ax.set_yscale("log")
@@ -1094,38 +1060,46 @@ def plot_ep_curve(
         )
         positive = positive[positive > 0]
         if positive.size:
-            ax.set_xlim(left=max(1e6, float(np.percentile(positive, 1))))
-        _decade_ticks(ax, "x")
+            low_x = max(1e6, float(np.percentile(positive, 1)))
+            low_x = 10.0 ** np.floor(np.log10(low_x))
+            high_x = 10.0 ** np.ceil(np.log10(positive.max()))
+            ax.set_xlim(low_x, high_x)
+        ax.set_ylim(1.0 / max(1000.0, ep.n_years) * 0.8, 1.0)
+        log_ticks(ax, "both")
         format_currency_axis(ax, axis="x")
-        _decade_ticks(ax, "y")
-        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: "" if v <= 0 else f"{100 * v:g}%"))
-        ax.set_xlabel("Loss (USD, log scale)")
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: "" if v <= 0 else f"{v:g}"))
+        ax.set_xlabel("Loss (USD)")
         ax.set_ylabel("Annual exceedance probability")
-
-        if show_tail_threshold and thresholds:
-            ax.annotate(
-                "generalised-Pareto tail\nfitted beyond here →",
-                xy=(min(thresholds), 1.0),
-                xycoords=ax.get_xaxis_transform(),
-                xytext=(-7, -5),
-                textcoords="offset points",
-                fontsize=7.5,
-                color=PALETTE["faint"],
-                ha="right",
-                va="top",
-                linespacing=1.4,
-            )
 
         if return_period_axis:
             secax = ax.secondary_yaxis("right", functions=(_safe_reciprocal, _safe_reciprocal))
-            secax.set_ylabel("")
-            secax.spines["right"].set_visible(False)
-            secax.tick_params(length=0, labelsize=8, labelcolor=PALETTE["faint"], pad=3)
+            secax.spines["right"].set_visible(True)
+            secax.spines["right"].set_color(PALETTE["spine"])
+            secax.spines["right"].set_linewidth(0.7)
+            secax.yaxis.set_major_locator(LogLocator(base=10.0, numticks=12))
+            secax.yaxis.set_minor_locator(LogLocator(base=10.0, subs=np.arange(2, 10), numticks=12))
+            secax.yaxis.set_minor_formatter(NullFormatter())
+            secax.tick_params(axis="y", which="both", direction="out", colors=PALETTE["spine"],
+                              labelcolor=PALETTE["muted"], labelsize=8)  # fmt: skip
+            secax.tick_params(axis="y", which="major", length=3.5, width=0.7)
+            secax.tick_params(axis="y", which="minor", length=2.0, width=0.5)
             secax.yaxis.set_major_formatter(
-                FuncFormatter(lambda v, _p: "" if v <= 0 else f"{v:,.0f} yr")
+                FuncFormatter(lambda v, _p: "" if v <= 0 else f"{v:,.0f}")
             )
+            secax.set_ylabel("Return period (years)", color=PALETTE["ink"], labelpad=6)
 
-        _ep_callout(ax, ep, kinds, highlight_rps, colours, short)
+        ax.legend(handles=handles, loc="lower left", frameon=False, fontsize=7.5,
+                  labelcolor=PALETTE["ink"], handlelength=1.8, handletextpad=0.6,
+                  labelspacing=0.45, borderaxespad=0.6)  # fmt: skip
+
+        if table:
+            notes = []
+            if band_floor is not None:
+                notes.append(
+                    f"{100 * confidence:.0f}% interval: order statistics of the simulated\n"
+                    f"years, defined to 1-in-{1.0 / band_floor:,.0f} years"
+                )
+            _ep_table(ax, ep, kinds, highlight_rps, colours, short, notes=notes)
 
         if title:
             if subtitle is None:
@@ -1184,17 +1158,18 @@ def plot_land_decay(
     with style_context(_resolve_theme(theme, ax)):
         import matplotlib.pyplot as plt
         from matplotlib.lines import Line2D
+        from matplotlib.patches import Patch
 
         if ax is None:
-            fig, ax = plt.subplots(figsize=(8.0, 4.5))
-            fig.subplots_adjust(left=0.078, right=0.975, top=0.775, bottom=0.145)
+            fig, ax = plt.subplots(figsize=(8.0, 4.6))
+            fig.subplots_adjust(left=0.085, right=0.87, top=0.79, bottom=0.13)
         else:
             fig = ax.figure
-        _frame(ax)
+        _journal_frame(ax)
 
         hours = np.linspace(0.0, max_hours, 200)
         colours = _series_colours(len(classes))
-        handles: list[Line2D] = []
+        handles: list = []
         for (low, high), colour in zip(classes, colours, strict=False):
             part = segments[
                 (segments["wind_at_landfall_kt"] >= low)
@@ -1208,90 +1183,85 @@ def plot_land_decay(
             centres = grouped.median().index.to_numpy()
             ax.fill_between(
                 centres, grouped.quantile(0.25).to_numpy(), grouped.quantile(0.75).to_numpy(),
-                color=colour, alpha=0.18, lw=0, zorder=2,
+                color=colour, alpha=0.16, lw=0, zorder=2,
             )  # fmt: skip
             n_storms = part["storm"].nunique()
             wind_0 = float(part["wind_at_landfall_kt"].mean())
             if legacy_factor is not None:
                 ax.plot(
                     hours, wind_0 * legacy_factor**hours, color=colour, lw=1.1,
-                    ls=(0, (4, 3)), alpha=0.75, zorder=3,
+                    ls=(0, (4, 2.5)), alpha=0.8, zorder=3,
                 )  # fmt: skip
-            ax.plot(hours, model.step(wind_0, hours), color=colour, lw=2.0, zorder=4)
+            ax.plot(hours, model.step(wind_0, hours), color=colour, lw=1.9, zorder=4)
             ax.plot(
-                centres, grouped.median().to_numpy(), "o", color=colour, ms=5.0,
-                markeredgecolor=PALETTE["surface"], markeredgewidth=0.9, zorder=5,
+                centres, grouped.median().to_numpy(), "o", color=colour, ms=4.6,
+                markeredgecolor=PALETTE["surface"], markeredgewidth=0.8, zorder=5,
             )  # fmt: skip
             handles.append(
-                Line2D([], [], color=colour, lw=2.4, label=f"{low:.0f}-{min(high, 150):.0f} kt"
-                       f"  (n={n_storms})")
+                Line2D([], [], color=colour, lw=1.9, label=f"{low:.0f}–{min(high, 150):.0f} kt, "
+                       f"n = {n_storms} storms")
             )  # fmt: skip
 
+        muted = PALETTE["muted"]
         style_handles = [
-            Line2D(
-                [], [], color=PALETTE["muted"], lw=2.0, label="fitted decay, with background wind"
-            ),
-            Line2D(
-                [],
-                [],
-                color=PALETTE["muted"],
-                lw=1.1,
-                ls=(0, (4, 3)),
-                label=f"legacy {legacy_factor:g}/h, no floor" if legacy_factor else "",
-            ),  # fmt: skip
-            Line2D(
-                [],
-                [],
-                color=PALETTE["muted"],
-                lw=0,
-                marker="o",
-                ms=5.0,
-                markeredgecolor=PALETTE["surface"],
-                markeredgewidth=0.9,
-                label="observed median per 3 h",
-            ),  # fmt: skip
-        ]
-        if legacy_factor is None:
-            style_handles.pop(1)
+            Line2D([], [], color=muted, lw=0, marker="o", ms=4.6,
+                   markeredgecolor=PALETTE["surface"], markeredgewidth=0.8,
+                   label="Observed median per 3-h bin"),
+            Patch(facecolor=muted, alpha=0.3, edgecolor="none",
+                  label="Observed inter-quartile range"),
+            Line2D([], [], color=muted, lw=1.9, label="Fitted decay towards a background wind"),
+        ]  # fmt: skip
+        if legacy_factor is not None:
+            style_handles.append(
+                Line2D(
+                    [],
+                    [],
+                    color=muted,
+                    lw=1.1,
+                    ls=(0, (4, 2.5)),
+                    label=f"Legacy rule, × {legacy_factor:g} per hour",
+                )
+            )
 
-        levels = ((64.0, "hurricane force"), (34.0, "tropical-storm force"))
-        for level, caption in levels:
-            ax.axhline(level, color=PALETTE["faint"], lw=0.8, ls=(0, (1, 3)), zorder=1)
+        # Reference wind thresholds, labelled outside the plot area on the right.
+        for level, caption in ((64.0, "64 kt\nhurricane"), (34.0, "34 kt\ntropical storm")):
+            ax.axhline(level, color=muted, lw=0.7, ls=(0, (1, 2.5)), zorder=1)
             ax.annotate(
-                f"{level:.0f} kt · {caption}",
-                xy=(max_hours, level),
-                xytext=(-2, 4),
+                caption,
+                xy=(1.0, level),
+                xycoords=("axes fraction", "data"),
+                xytext=(5, 0),
                 textcoords="offset points",
                 fontsize=7.5,
-                color=PALETTE["faint"],
-                ha="right",
-                va="bottom",
-                zorder=1,
+                color=muted,
+                ha="left",
+                va="center",
+                linespacing=1.25,
+                annotation_clip=False,
             )
 
         ax.set_xlim(0, max_hours)
+        ax.set_xticks(np.arange(0, max_hours + 1, 6))
         ax.set_ylim(0, None)
-        ax.set_xlabel("Hours after landfall")
+        ax.set_xlabel("Time after landfall (h)")
         ax.set_ylabel("Maximum sustained wind (kt)")
-        first = _legend(ax, loc="upper right", title="WIND AT LANDFALL", handles=handles)
+        first = _legend(ax, loc="upper right", title="Wind at landfall", handles=handles)
         ax.add_artist(first)
         # Hang the line-style key off the measured bottom of the intensity key, so the
         # two blocks never collide at any figure size.
         fig.canvas.draw()
         extent = first.get_window_extent(fig.canvas.get_renderer())
-        below = extent.transformed(ax.transAxes.inverted()).y0 - 0.035
-        second = _legend(
-            ax, loc="upper right", bbox=(1.0, below), fontsize=8.0, handles=style_handles
-        )
-        # Give the key enough air above the highest reference line that it reads as a key
-        # and not as another caption on that line.
+        below = extent.transformed(ax.transAxes.inverted()).y0 - 0.03
+        second = _legend(ax, loc="upper right", bbox=(1.0, below), handles=style_handles)
+        # Keep the keys clear of the data: raise the upper y limit until the lower key
+        # sits above the highest observed band in its horizontal span.
         fig.canvas.draw()
         foot = (
             second.get_window_extent(fig.canvas.get_renderer())
             .transformed(ax.transAxes.inverted())
             .y0
         )
-        ceiling = max(level for level, _ in levels) * 1.14
+        ceiling = 64.0 * 1.12
         top = ax.get_ylim()[1]
         if foot > 0.05 and foot * top < ceiling:
             ax.set_ylim(0, ceiling / foot)
@@ -1299,8 +1269,8 @@ def plot_land_decay(
         if title:
             if subtitle is None:
                 subtitle = (
-                    "Median observed wind per 3-hour bin with its inter-quartile band, "
-                    "against the fitted model"
+                    "Median observed wind per 3-hour bin with its inter-quartile range, "
+                    "against the fitted decay model"
                 )
-            add_header(ax, title, subtitle, pad=10.0)
+            add_header(ax, title, subtitle, pad=10.0, x_offset=-30.0)
     return fig, ax

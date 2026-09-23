@@ -31,6 +31,7 @@ from natcat.plotting.style import (
     PALETTE,
     active_theme,
     add_header,
+    add_panel_label,
     default_theme,
     figure_theme,
     style_context,
@@ -118,11 +119,22 @@ def _slim_colorbar(
         mappable, cax=cax, orientation="horizontal", extend=extend, extendfrac=0.04, **kwargs
     )
     cbar.outline.set_visible(False)
-    cbar.ax.tick_params(labelsize=7.5, length=0, pad=3, colors=PALETTE["muted"])
+    cbar.ax.tick_params(
+        labelsize=7.5, length=2.5, width=0.5, direction="out", pad=2.5, colors=PALETTE["spine"],
+        labelcolor=PALETTE["muted"],
+    )  # fmt: skip
     cbar.ax.set_title(
-        label, loc="left", fontsize=8, fontweight="medium", color=PALETTE["ink"], pad=4
+        label, loc="left", fontsize=8, fontweight="normal", color=PALETTE["ink"], pad=4
     )
     return cbar
+
+
+def _map_scale_bar(ax: Axes, **kwargs) -> None:
+    """A kilometre scale bar (see :func:`natcat.plotting.maps._scale_bar`) on a GeoAxes."""
+    if hasattr(ax, "add_feature"):
+        from natcat.plotting.maps import _scale_bar
+
+        _scale_bar(ax, **kwargs)
 
 
 def _map_panel(
@@ -177,11 +189,13 @@ def _map_panel(
         gl.top_labels = False
         gl.right_labels = False
         gl.left_labels = left_labels
-        gl.xlabel_style = {"size": 7.5, "color": PALETTE["faint"]}
-        gl.ylabel_style = {"size": 7.5, "color": PALETTE["faint"]}
+        gl.xlabel_style = {"size": 7.5, "color": PALETTE["muted"]}
+        gl.ylabel_style = {"size": 7.5, "color": PALETTE["muted"]}
+        gl.xpadding = 4
+        gl.ypadding = 4
     for spine in ax.spines.values():
-        spine.set_edgecolor(PALETTE["grid"])
-        spine.set_linewidth(1.0)
+        spine.set_edgecolor(PALETTE["spine"])
+        spine.set_linewidth(0.7)
     return ccrs
 
 
@@ -226,46 +240,83 @@ def _scatter_panel(
     title: str,
     band_ms: float = 10.0,
     key: bool = False,
+    letter: str | None = None,
 ) -> None:
-    """One modelled-versus-observed scatter with the marine baseline behind it."""
+    """One modelled-versus-observed scatter with the marine baseline behind it.
+
+    The bias and RMSE of both wind fields against the same observations sit
+    in a small table in the empty lower-right corner (under the 1:1 band).
+    """
+    import matplotlib.patheffects as path_effects
+    from matplotlib.ticker import MultipleLocator
+
+    from natcat.plotting.calibration import _journal_axes, _stat_table
+    from natcat.plotting.style import add_panel_label
+
+    _journal_axes(ax)
     finite = np.isfinite(observed_kt)
     top = float(np.nanmax([observed_kt[finite].max(initial=0.0), np.nanmax(land_kt)])) * 1.08
     top = max(top, 40.0)
     line = np.array([0.0, top])
     band = band_ms / _KT_TO_MS
     ax.fill_between(line, line - band, line + band, color=PALETTE["accent"], alpha=0.08, lw=0)
-    ax.plot(line, line, color=PALETTE["faint"], lw=1.0, zorder=3)
+    ax.plot(line, line, color=PALETTE["muted"], lw=0.9, zorder=6)
     ax.scatter(
-        observed_kt, marine_kt, s=13, facecolor="none", edgecolor=PALETTE["muted"], lw=0.6,
-        alpha=0.75, label="Marine wind field", zorder=4, rasterized=True,
+        observed_kt, marine_kt, s=11, facecolor="none", edgecolor=PALETTE["muted"], lw=0.55,
+        alpha=0.7, label="Marine wind field (no land surface)", zorder=4, rasterized=True,
     )  # fmt: skip
     ax.scatter(
-        observed_kt, land_kt, s=14, color=PALETTE["accent"], alpha=0.65, lw=0,
-        label="Land surface", zorder=5, rasterized=True,
+        observed_kt, land_kt, s=12, color=PALETTE["accent"], alpha=0.6, lw=0,
+        label="Land-surface wind field", zorder=5, rasterized=True,
     )  # fmt: skip
     ax.set_xlim(0.0, top)
     ax.set_ylim(0.0, top)
     ax.set_aspect("equal", adjustable="box")
+    step = 20.0 if top <= 110 else 40.0
+    ax.xaxis.set_major_locator(MultipleLocator(step))
+    ax.yaxis.set_major_locator(MultipleLocator(step))
+    ax.xaxis.set_minor_locator(MultipleLocator(step / 4))
+    ax.yaxis.set_minor_locator(MultipleLocator(step / 4))
     ax.set_xlabel("Observed (kt)")
     ax.set_ylabel("Modelled (kt)")
-    ax.grid(axis="both", color=PALETTE["grid"], linewidth=0.7)
+    halo = [path_effects.withStroke(linewidth=2.6, foreground=PALETTE["surface"])]
     ax.annotate(
-        f"within $\\pm${band_ms:.0f} m/s of\nthe observation", (0.62 * top, 0.62 * top - band),
-        xytext=(4, -4), textcoords="offset points", rotation=45, rotation_mode="anchor",
-        transform_rotates_text=True, ha="left", va="top", fontsize=7.5, color=PALETTE["faint"],
-        linespacing=1.4,
+        f"\u00b1{band_ms:.0f} m/s", (0.80 * top, 0.80 * top - band),
+        xytext=(3, -3), textcoords="offset points", rotation=45, rotation_mode="anchor",
+        transform_rotates_text=True, ha="left", va="top", fontsize=7.5, color=PALETTE["muted"],
+        path_effects=halo, zorder=7,
     )  # fmt: skip
+    ax.annotate(
+        "1:1", (0.86 * top, 0.86 * top), xytext=(-3, 3), textcoords="offset points",
+        rotation=45, rotation_mode="anchor", transform_rotates_text=True, ha="right",
+        va="bottom", fontsize=7.5, color=PALETTE["muted"], path_effects=halo, zorder=7,
+    )  # fmt: skip
+    marine, land = _error_metrics(marine_kt, observed_kt), _error_metrics(land_kt, observed_kt)
+    _stat_table(
+        ax,
+        [
+            ("m/s, n = " + f"{land['n']:,}", "bias \u00b7 RMSE"),
+            ("Marine", f"{marine['bias']:+.1f} \u00b7 {marine['rmse']:.1f}"),
+            ("Land surface", f"{land['bias']:+.1f} \u00b7 {land['rmse']:.1f}"),
+        ],
+        x=0.52,
+        y=0.20,
+        fontsize=7.2,
+    )
     if key:
         legend = ax.legend(
-            loc="upper left", fontsize=8.5, frameon=False, scatterpoints=1, handletextpad=0.5,
-            labelspacing=0.55, borderpad=0.0,
+            loc="upper left", fontsize=7.5, scatterpoints=1, handletextpad=0.4,
+            labelspacing=0.45, borderaxespad=0.3, labelcolor=PALETTE["ink"],
         )  # fmt: skip
         for handle in legend.legend_handles:
-            handle.set_sizes([34])
+            handle.set_sizes([26])
             handle.set_alpha(1.0)
         for text in legend.get_texts():
-            text.set_color(PALETTE["ink"])
-    _panel_title(ax, title)
+            text.set_path_effects(halo)
+    if letter:
+        add_panel_label(ax, letter, title, x_offset=-34.0)
+    else:
+        _panel_title(ax, title)
 
 
 def plot_station_validation(
@@ -280,17 +331,18 @@ def plot_station_validation(
 ) -> tuple[Figure, np.ndarray]:
     """Four-panel validation of the over-land wind field against station winds.
 
-    Top row: modelled versus observed peak 1-minute sustained wind and peak
-    3-second gust, with the marine wind field drawn behind the land-surface
-    result so the two can be read against the same observations. Bottom left:
-    bias, mean absolute error and root-mean-square error in m/s for both, with
-    the published Reask Metryc US value marked, and with a flat-factor control
+    Panels **a**, **b**: modelled versus observed peak 1-minute sustained
+    wind and peak 3-second gust, with the marine wind field drawn behind the
+    land-surface result so the two can be read against the same observations,
+    and the bias and RMSE of both in a small table. Panel **c**: bias, mean
+    absolute error and root-mean-square error in m/s for both, with the
+    published Reask Metryc US value marked, and with a flat-factor control
     beside them -- the marine wind times one round number -- because that, not
     the unreduced marine wind, is the bar a land-surface model has to clear.
-    Bottom right: the distribution
-    of the error in the modelled wind *direction* at the time of the observed
-    peak, with and without the inflow angle -- the independent check on the
-    inflow-angle and sector convention, which no wind-speed statistic makes.
+    Panel **d**: the distribution of the error in the modelled wind
+    *direction* at the time of the observed peak, with and without the inflow
+    angle -- the independent check on the inflow-angle and sector
+    convention, which no wind-speed statistic makes.
 
     Parameters
     ----------
@@ -300,9 +352,9 @@ def plot_station_validation(
         ``model_direction_deg`` and the modelled columns
         ``model_<key>__sustained`` / ``model_<key>__gust`` for both keys below.
     title : str, optional
-        Headline of the figure header.
+        Title of the figure header.
     subtitle : str, optional
-        Second header line.
+        Second header line (data basis).
     marine_key, land_key : str
         Which modelled columns to draw as the baseline and as the land-surface
         result.
@@ -320,6 +372,11 @@ def plot_station_validation(
     tuple[matplotlib.figure.Figure, numpy.ndarray]
         The figure and its 2x2 array of axes.
     """
+    from matplotlib.ticker import MultipleLocator
+
+    from natcat.plotting.calibration import _halo, _journal_axes
+    from natcat.plotting.style import add_panel_label
+
     observed_sustained = frame["observed_sustained_kt"].to_numpy(dtype=np.float64)
     observed_gust = frame["observed_gust_kt"].to_numpy(dtype=np.float64)
     series = {
@@ -331,43 +388,47 @@ def plot_station_validation(
     with style_context(theme):
         import matplotlib.pyplot as plt
 
+        ink, muted = PALETTE["ink"], PALETTE["muted"]
         # The two scatter panels are square (equal aspect), so the top row is
         # given extra height and the figure kept narrow: otherwise each square
         # sits in a wide cell with a broad empty margin either side of it. No
-        # layout engine runs, because the header and the panel titles overhang
+        # layout engine runs, because the header and the panel labels overhang
         # their axes and would be paid for out of the panels' own width.
         fig, axes = plt.subplots(
-            2, 2, figsize=(10.4, 10.6), gridspec_kw={"height_ratios": (1.32, 1.0)}
+            2, 2, figsize=(10.2, 10.2), gridspec_kw={"height_ratios": (1.25, 1.0)}
         )
         fig.subplots_adjust(
-            left=0.072, right=0.985, top=0.895, bottom=0.055, wspace=0.16, hspace=0.30
+            left=0.075, right=0.985, top=0.895, bottom=0.075, wspace=0.20, hspace=0.30
         )
         _scatter_panel(
             axes[0, 0],
             observed_sustained,
             series[(marine_key, "sustained")],
             series[(land_key, "sustained")],
-            title="Peak 1-minute sustained wind\n(observed: peak 2-minute mean)",
+            title="Peak 1-min sustained wind (observed: peak 2-min mean)",
             key=True,
+            letter="a",
         )
         _scatter_panel(
             axes[0, 1],
             observed_gust,
             series[(marine_key, "gust")],
             series[(land_key, "gust")],
-            title="Peak 3-second gust\n(observed: 5-second gust $\\times$ 1.048)",
+            title="Peak 3-s gust (observed: 5-s gust \u00d7 1.048)",
+            letter="b",
         )
 
         ax = axes[1, 0]
+        _journal_axes(ax)
         entries = [
             (
                 "Marine, sustained",
                 _error_metrics(series[(marine_key, "sustained")], observed_sustained),
-                PALETTE["muted"],
-                "//",
+                muted,
+                "//////",
             ),  # fmt: skip
             (
-                f"Control: marine $\\times$ {flat_factor:.2f}, sustained",
+                f"Control: marine \u00d7 {flat_factor:.2f}, sustained",
                 _error_metrics(series[(marine_key, "sustained")] * flat_factor, observed_sustained),
                 PALETTE["purple"],
                 "",
@@ -381,8 +442,8 @@ def plot_station_validation(
             (
                 "Marine, gust",
                 _error_metrics(series[(marine_key, "gust")], observed_gust),
-                PALETTE["muted"],
-                "\\\\",
+                muted,
+                "\\\\\\\\\\\\",
             ),  # fmt: skip
             (
                 "Land, gust",
@@ -393,95 +454,102 @@ def plot_station_validation(
         ]
         names = ("bias", "mae", "rmse")
         x = np.arange(len(names))
-        width = 0.17
+        width = 0.16
         handles = []
         for offset, (label, values, color, hatch) in enumerate(entries):
             heights = [values[name] for name in names]
+            # Hatched bars are outlined, so the hatch reads on either ground.
             bars = ax.bar(
-                x + (offset - 2.0) * width, heights, width * 0.9, label=label,
-                color=color, hatch=hatch, edgecolor=PALETTE["surface"], lw=0.6, zorder=3,
+                x + (offset - 2.0) * width, heights, width * 0.88, label=label,
+                facecolor="none" if hatch else color, hatch=hatch, edgecolor=color,
+                lw=0.8, zorder=3,
             )  # fmt: skip
             handles.append(bars)
             for bar, height in zip(bars, heights, strict=True):
                 ax.annotate(
                     f"{height:.1f}",
                     (bar.get_x() + bar.get_width() / 2, height),
-                    xytext=(0, 3 if height >= 0 else -11),
-                    textcoords="offset points", ha="center", fontsize=7,
-                    color=PALETTE["ink"],
+                    xytext=(0, 2.5 if height >= 0 else -2.5),
+                    textcoords="offset points", ha="center",
+                    va="bottom" if height >= 0 else "top", fontsize=6.8, color=ink,
+                    path_effects=_halo(), zorder=6,
                 )  # fmt: skip
-        ax.axhline(0.0, color=PALETTE["faint"], lw=0.9, zorder=4)
-        ax.axhline(REASK_US["rmse_ms"], color=PALETTE["red"], lw=1.0, ls=":", zorder=4)
+        ax.axhline(0.0, color=PALETTE["spine"], lw=0.8, zorder=4)
+        ax.axhline(REASK_US["rmse_ms"], color=PALETTE["red"], lw=1.0, ls=(0, (1.5, 1.5)),
+                   zorder=4)  # fmt: skip
         handles.append(
-            Line2D(
-                [0],
-                [0],
-                color=PALETTE["red"],
-                lw=1.0,
-                ls=":",
-                label=f"Reask Metryc US gust RMSE {REASK_US['rmse_ms']:.2f} m/s",
-            )  # fmt: skip
-        )
-        ax.set_xticks(x, ("Bias", "Mean absolute\nerror", "Root-mean-square\nerror"))
-        ax.set_ylabel("Error against station winds (m/s)")
-        ax.grid(axis="y", color=PALETTE["grid"], linewidth=0.7)
-        ax.grid(axis="x", visible=False)
-        ax.tick_params(axis="x", length=0)
-        ax.margins(y=0.34)
-        legend = ax.legend(
-            handles=handles,
-            fontsize=8, frameon=False, ncols=2, loc="upper left", handlelength=1.4,
-            handletextpad=0.5, labelspacing=0.5, columnspacing=1.4, borderpad=0.0,
+            Line2D([], [], color=PALETTE["red"], lw=1.0, ls=(0, (1.5, 1.5)),
+                   label=f"Reask Metryc US gust RMSE, {REASK_US['rmse_ms']:.2f} m/s")
         )  # fmt: skip
-        for text in legend.get_texts():
-            text.set_color(PALETTE["ink"])
-        _panel_title(ax, f"Error summary, {len(frame):,} station-storm pairs")
+        ax.set_xticks(x, ("Bias", "Mean absolute error", "Root-mean-square error"))
+        ax.tick_params(axis="x", length=0)
+        ax.set_ylabel("Error against station winds (m/s)")
+        ax.yaxis.set_minor_locator(MultipleLocator(1))
+        low = min(min(v[1][n] for n in names) for v in entries)
+        high = max(max(v[1][n] for n in names) for v in entries)
+        ax.set_ylim(min(-2.0, low - 1.0), high * 1.55)
+        ax.legend(
+            handles=handles, fontsize=7.2, ncols=2, loc="upper left", handlelength=1.5,
+            handletextpad=0.5, labelspacing=0.45, columnspacing=1.2, borderaxespad=0.2,
+            labelcolor=ink,
+        )  # fmt: skip
+        add_panel_label(ax, "c", f"Error statistics, {len(frame):,} station-storm pairs",
+                        x_offset=-34.0)  # fmt: skip
 
         ax = axes[1, 1]
+        _journal_axes(ax)
         observed_direction = frame["observed_gust_direction_deg"].to_numpy(dtype=np.float64)
         errors = {
-            "With inflow angle 22.6 deg": (
+            "With inflow angle 22.6\u00b0": (
                 _direction_error(frame["model_direction_deg"], observed_direction),
                 PALETTE["accent"],
             ),
-            "No inflow angle (0 deg)": (
+            "No inflow angle": (
                 _direction_error(frame["model_direction_no_inflow_deg"], observed_direction),
-                PALETTE["muted"],
+                muted,
             ),
         }
         bins = np.arange(-180.0, 181.0, 10.0)
+        peak = 0
+        medians: list[tuple[float, str]] = []
         for label, (error, color) in errors.items():
             finite = error[np.isfinite(error)]
             if finite.size == 0:
                 continue
             median = float(np.median(finite))
-            ax.hist(
-                finite, bins=bins, histtype="step", lw=1.8, color=color,
-                label=f"{label}: median {median:+.0f} deg", zorder=4,
+            counts, _, _ = ax.hist(
+                finite, bins=bins, histtype="step", lw=1.5, color=color,
+                label=f"{label}: median {median:+.0f}\u00b0 (n = {finite.size:,})", zorder=4,
             )  # fmt: skip
-            ax.axvline(median, color=color, lw=1.0, ls="--", zorder=3)
-        ax.axvline(0.0, color=PALETTE["faint"], lw=1.0, zorder=3)
+            peak = max(peak, int(counts.max()))
+            medians.append((median, color))
+        top = peak * 1.32 if peak else 1.0
+        # The reference rules stop just above the histogram, below the key.
+        for median, color in medians:
+            ax.axvline(median, ymax=1.04 * peak / top, color=color, lw=0.9, ls=(0, (3, 2)),
+                       zorder=3)  # fmt: skip
+        ax.axvline(0.0, ymax=1.04 * peak / top if peak else 1.0, color=PALETTE["spine"],
+                   lw=0.8, zorder=3)  # fmt: skip
         ax.set_xlim(-180, 180)
         ax.set_xticks(np.arange(-180, 181, 90))
-        ax.set_xlabel("Modelled minus observed wind direction at the peak (deg)")
-        ax.set_ylabel("Stations")
-        ax.grid(axis="y", color=PALETTE["grid"], linewidth=0.7)
-        ax.grid(axis="x", visible=False)
-        ax.margins(y=0.26)
-        legend = ax.legend(
-            fontsize=8.5, frameon=False, loc="upper left", handlelength=1.4, labelspacing=0.55,
-            borderpad=0.0,
+        ax.xaxis.set_minor_locator(MultipleLocator(30))
+        ax.set_xlabel("Modelled minus observed direction at the peak (\u00b0)")
+        ax.set_ylabel("Station-storm pairs per 10\u00b0")
+        ax.set_ylim(0, top)
+        ax.legend(
+            fontsize=7.2, loc="upper left", handlelength=1.5, labelspacing=0.45,
+            borderaxespad=0.2, labelcolor=ink,
         )  # fmt: skip
-        for text in legend.get_texts():
-            text.set_color(PALETTE["ink"])
-        _panel_title(ax, "Wind direction: the inflow angle turns the\nmodelled wind the right way")
+        add_panel_label(ax, "d", "Wind-direction error at the observed gust peak",
+                        x_offset=-34.0)  # fmt: skip
 
         if title:
             add_header(
                 axes[0, 0],
                 title,
                 subtitle or "Modelled at the station, against the observed peak of the same storm",
-                pad=38.0,
+                pad=26.0,
+                x_offset=-34.0,
             )
     return fig, axes
 
@@ -545,9 +613,9 @@ def plot_site_coefficient_map(
                 ax = fig.add_subplot(1, 1, 1, projection=ccrs.PlateCarree())
             except ImportError:  # pragma: no cover - exercised only without cartopy
                 ax = fig.add_subplot(1, 1, 1)
+            fig.subplots_adjust(left=0.07, right=0.98, top=0.88, bottom=0.14)
         else:
             fig = ax.figure
-        fig.subplots_adjust(left=0.06, right=0.99, top=0.88, bottom=0.14)
         crs = _map_panel(ax, extent, base=False)
         kwargs = {"transform": crs.PlateCarree()} if crs is not None else {}
         # Stretch the scale over the land, where the quantity varies: open water
@@ -562,20 +630,23 @@ def plot_site_coefficient_map(
             coefficients.lon, coefficients.lat, field, cmap=_reduction_colormap(theme),
             shading="nearest", vmin=vmin, vmax=vmax, rasterized=True, zorder=2, **kwargs,
         )  # fmt: skip
+        wind = "1-min sustained wind" if measure == "sustained_1min" else "3-s gust"
         bar = _slim_colorbar(
             fig,
             ax,
             mesh,
-            "Sustained coefficient" if measure == "sustained_1min" else "Gust coefficient",
+            f"Site coefficient, over-land / over-water {wind} (dimensionless)",
             rect=(0.0, -0.105, 0.52, 0.020),
             extend="max" if vmax < 1.0 else "neither",
         )
         bar.ax.annotate(
-            "1.00 = open water, the wind unchanged",
-            xy=(1.0, 0.5), xycoords="axes fraction", xytext=(8, 0),
+            "1.00 = open water, wind unchanged",
+            xy=(1.0, 0.5), xycoords="axes fraction", xytext=(16, 0),
             textcoords="offset points", ha="left", va="center", fontsize=7.5,
             color=PALETTE["muted"],
         )  # fmt: skip
+        # Bottom left: open water, where the field is uniform.
+        _map_scale_bar(ax, loc=(0.04, 0.04), ha="left", fraction=0.2)
         label = "mean over sectors" if sector is None else f"sector {sector}"
         if title or subtitle:
             add_header(
@@ -680,14 +751,15 @@ def plot_wind_field_panels(
             )  # fmt: skip
             if track is not None:
                 _draw_track_line(ax, track, crs)
-            _panel_title(ax, name)
+            add_panel_label(ax, "abcdefghijklmnopqrstuvwxyz"[i % 26], name)
+        _map_scale_bar(axes[0], loc=(0.95, 0.05), fraction=0.3)
         _slim_colorbar(fig, axes[0], mesh, label, rect=(0.0, -0.155, 0.62, 0.022))
         if title:
             add_header(
                 axes[0],
                 title,
                 subtitle or "Peak wind over the whole storm, one shared colour scale",
-                pad=30.0,
+                pad=26.0,
             )
     return fig, axes
 
@@ -784,7 +856,7 @@ def plot_damage_comparison(
         except ImportError:  # pragma: no cover - exercised only without cartopy
             projection = {}
         axes = np.array([fig.add_subplot(1, 3, i + 1, **projection) for i in range(3)])
-        fig.subplots_adjust(left=0.035, right=0.995, top=0.845, bottom=0.155, wspace=0.05)
+        fig.subplots_adjust(left=0.035, right=0.995, top=0.845, bottom=0.18, wspace=0.05)
         for i, ax in enumerate(axes):
             _map_panel(ax, extent, left_labels=i == 0)
         crs = ccrs if projection else None
@@ -809,17 +881,17 @@ def plot_damage_comparison(
         if crs is not None:
             marker["transform"] = crs.PlateCarree()
 
-        for ax, (name, values) in zip(axes[:2], ratios.items(), strict=True):
+        for letter, ax, (name, values) in zip("ab", axes[:2], ratios.items(), strict=True):
             shown = values > 1e-3
             ax.scatter(lon, lat, color=tile_ground, **marker)
             damage = ax.scatter(
                 lon[shown], lat[shown], c=values[shown], cmap=damage_colormap(theme),
                 vmin=0.0, vmax=top, **marker,
             )  # fmt: skip
-            _panel_title(ax, name)
+            add_panel_label(ax, letter, name)
         _slim_colorbar(
-            fig, axes[0], damage, "Damage ratio (share of value lost)",
-            rect=(0.0, -0.115, 1.35, 0.022), extend="max",
+            fig, axes[0], damage, "Damage ratio (loss / total insured value)",
+            rect=(0.0, -0.15, 1.35, 0.022), extend="max",
         )  # fmt: skip
 
         first, second = ratios.values()
@@ -831,11 +903,11 @@ def plot_damage_comparison(
             cmap=_ratio_colormap(theme), norm=LogNorm(vmin=1.0 / max_fold, vmax=max_fold),
             **marker,
         )  # fmt: skip
-        _panel_title(axes[2], "Land damage relative to the default")
+        add_panel_label(axes[2], "c", "Ratio of the two damage ratios, b / a")
         ticks = [1.0 / max_fold, 0.5, 1.0, 2.0, max_fold]
         ratio_bar = _slim_colorbar(
-            fig, axes[2], change, "Damage ratio, land / default",
-            rect=(0.0, -0.115, 0.62, 0.022), extend="both", ticks=ticks,
+            fig, axes[2], change, "Damage ratio over land / damage ratio over water",
+            rect=(0.0, -0.15, 0.62, 0.022), extend="both", ticks=ticks,
         )  # fmt: skip
         ratio_bar.ax.set_xticklabels([f"{tick:g}×" for tick in ticks])
         ratio_bar.ax.minorticks_off()
@@ -843,6 +915,7 @@ def plot_damage_comparison(
         if track is not None:
             for ax in axes:
                 _draw_track_line(ax, track, crs)
+        _map_scale_bar(axes[0], loc=(0.05, 0.05), ha="left", fraction=0.3)
         if title:
             add_header(
                 axes[0],

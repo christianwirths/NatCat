@@ -49,7 +49,8 @@ All queries are vectorised. `loss_at_return_period` interpolates the empirical q
 tail threshold and inverts the GPD above it, which is how a 1,000-year simulation yields 250- and
 500-year losses.
 
-![AEP and OEP curves on a log-log scale](../assets/figures/ep_curves.png){ width="100%" }
+![AEP and OEP curves on a log-log scale](../assets/figures/ep_curves.png#only-light){ width="100%" }
+![AEP and OEP curves on a log-log scale](../assets/figures/ep_curves_dark.png#only-dark){ width="100%" }
 *Figure: empirical exceedance probability below the 95th percentile, GPD tail above it.*
 
 ## Plot

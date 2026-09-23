@@ -1,97 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 392" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="NatCat modelling chain">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 362" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="NatCat modelling chain">
+  <title>NatCat modelling chain</title>
   <defs>
-    <marker id="a-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,0.8 L9,5 L0,9.2 z" fill="#38BDF8"/></marker>
-    <marker id="a-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,0.8 L9,5 L0,9.2 z" fill="#7C8DA8"/></marker>
-    <marker id="a-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,0.8 L9,5 L0,9.2 z" fill="#A78BFA"/></marker>
-    <marker id="a-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,0.8 L9,5 L0,9.2 z" fill="#FBBF24"/></marker>
+    <marker id="pl-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#0072B2"/></marker>
+    <marker id="pl-neutral" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#6E7781"/></marker>
+    <marker id="pl-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#A8467F"/></marker>
+    <marker id="pl-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#B86E00"/></marker>
   </defs>
-
-  <rect x="0" y="0" width="1200" height="392" rx="16" fill="#0A101C"/>
-
-  <!-- Header -->
-  <text x="40" y="48" font-size="19" font-weight="600" fill="#E8EEF8">From a storm track to portfolio risk</text>
-  <text x="40" y="70" font-size="12" fill="#93A3BC">The NatCat modelling chain: hazard, vulnerability, exposure and financial loss metrics for tropical cyclones</text>
-
-  <!-- Row 1: single-event pipeline -->
-  <text x="40" y="104" font-size="10" font-weight="600" fill="#5F6F8A" letter-spacing="1.2">SINGLE-EVENT PIPELINE</text>
-  <g>
-    <rect x="40" y="118" width="180" height="74" rx="10" fill="#111B2E" stroke="#24324C" stroke-width="1"/>
-    <rect x="52" y="134" width="3.5" height="42" rx="1.75" fill="#38BDF8"/>
-    <text x="68" y="148" font-size="13.5" font-weight="600" fill="#E8EEF8">Storm track</text>
-    <text x="68" y="167" font-size="11" fill="#93A3BC">NHC ATCF best track</text>
-    <text x="68" y="182" font-size="11" fill="#93A3BC">or forecast</text>
-    <rect x="250" y="118" width="190" height="74" rx="10" fill="#111B2E" stroke="#24324C" stroke-width="1"/>
-    <rect x="262" y="134" width="3.5" height="42" rx="1.75" fill="#38BDF8"/>
-    <text x="278" y="148" font-size="13.5" font-weight="600" fill="#E8EEF8">Track processing</text>
-    <text x="278" y="167" font-size="11" fill="#93A3BC">interpolation, radius of</text>
-    <text x="278" y="182" font-size="11" fill="#93A3BC">maximum wind, motion</text>
-    <rect x="470" y="118" width="200" height="74" rx="10" fill="#111B2E" stroke="#24324C" stroke-width="1"/>
-    <rect x="482" y="134" width="3.5" height="42" rx="1.75" fill="#38BDF8"/>
-    <text x="498" y="148" font-size="13.5" font-weight="600" fill="#E8EEF8">Wind hazard</text>
-    <text x="498" y="167" font-size="11" fill="#93A3BC">parametric wind field fitted</text>
-    <text x="498" y="182" font-size="11" fill="#93A3BC">to observed wind radii</text>
-    <rect x="700" y="118" width="190" height="74" rx="10" fill="#111B2E" stroke="#24324C" stroke-width="1"/>
-    <rect x="712" y="134" width="3.5" height="42" rx="1.75" fill="#38BDF8"/>
-    <text x="728" y="148" font-size="13.5" font-weight="600" fill="#E8EEF8">Vulnerability</text>
-    <text x="728" y="167" font-size="11" fill="#93A3BC">damage ratio as a</text>
-    <text x="728" y="182" font-size="11" fill="#93A3BC">function of wind speed</text>
-    <rect x="920" y="118" width="240" height="74" rx="10" fill="#111B2E" stroke="#38BDF8" stroke-width="1.4"/>
-    <rect x="932" y="134" width="3.5" height="42" rx="1.75" fill="#38BDF8"/>
-    <text x="948" y="148" font-size="13.5" font-weight="600" fill="#E8EEF8">Loss</text>
-    <text x="948" y="167" font-size="11" fill="#93A3BC">per location and portfolio,</text>
-    <text x="948" y="182" font-size="11" fill="#93A3BC">ground-up and net of terms</text>
+  <text x="20" y="30" font-size="18" font-weight="600" fill="#1F2328">NatCat modelling chain for tropical-cyclone loss</text>
+  <text x="20" y="52" font-size="12" fill="#59636E">Modules and data flow: event generation, hazard, vulnerability and exposure to event loss and annual risk metrics</text>
+  <text x="20" y="88" font-size="10" font-weight="600" fill="#59636E" letter-spacing="1">SINGLE-EVENT PIPELINE</text>
+  <rect x="20" y="100" width="180" height="74" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#D0D7DE" stroke-width="1"/>
+    <rect x="32" y="116.0" width="3" height="42" rx="1.5" fill="#0072B2"/>
+    <text x="47" y="126.2" font-size="13.5" font-weight="600" fill="#1F2328">Storm track</text>
+    <text x="47" y="143.2" font-size="11.5" fill="#59636E">NHC ATCF best track</text>
+    <text x="47" y="159.2" font-size="11.5" fill="#59636E">or forecast</text>
+  <rect x="230" y="100" width="190" height="74" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#D0D7DE" stroke-width="1"/>
+    <rect x="242" y="116.0" width="3" height="42" rx="1.5" fill="#0072B2"/>
+    <text x="257" y="126.2" font-size="13.5" font-weight="600" fill="#1F2328">Track processing</text>
+    <text x="257" y="143.2" font-size="11.5" fill="#59636E">interpolation, radius of</text>
+    <text x="257" y="159.2" font-size="11.5" fill="#59636E">maximum wind, motion</text>
+  <rect x="450" y="100" width="200" height="74" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#D0D7DE" stroke-width="1"/>
+    <rect x="462" y="116.0" width="3" height="42" rx="1.5" fill="#0072B2"/>
+    <text x="477" y="126.2" font-size="13.5" font-weight="600" fill="#1F2328">Wind hazard</text>
+    <text x="477" y="143.2" font-size="11.5" fill="#59636E">parametric wind field fitted</text>
+    <text x="477" y="159.2" font-size="11.5" fill="#59636E">to observed wind radii</text>
+  <rect x="680" y="100" width="190" height="74" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#D0D7DE" stroke-width="1"/>
+    <rect x="692" y="116.0" width="3" height="42" rx="1.5" fill="#0072B2"/>
+    <text x="707" y="126.2" font-size="13.5" font-weight="600" fill="#1F2328">Vulnerability</text>
+    <text x="707" y="143.2" font-size="11.5" fill="#59636E">damage ratio as a</text>
+    <text x="707" y="159.2" font-size="11.5" fill="#59636E">function of wind speed</text>
+  <rect x="900" y="100" width="240" height="74" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#0072B2" stroke-width="1.2"/>
+    <rect x="912" y="116.0" width="3" height="42" rx="1.5" fill="#0072B2"/>
+    <text x="927" y="126.2" font-size="13.5" font-weight="600" fill="#1F2328">Event loss</text>
+    <text x="927" y="143.2" font-size="11.5" fill="#59636E">per location and portfolio,</text>
+    <text x="927" y="159.2" font-size="11.5" fill="#59636E">ground-up and net of terms</text>
+  <g stroke="#0072B2" stroke-width="1.4" fill="none" marker-end="url(#pl-blue)">
+    <line x1="202" y1="137.0" x2="227" y2="137.0"/>
+    <line x1="422" y1="137.0" x2="447" y2="137.0"/>
+    <line x1="652" y1="137.0" x2="677" y2="137.0"/>
+    <line x1="872" y1="137.0" x2="897" y2="137.0"/>
   </g>
-  <g stroke="#38BDF8" stroke-width="1.6" fill="none" marker-end="url(#a-cyan)">
-    <line x1="222" y1="155" x2="247" y2="155"/>
-    <line x1="442" y1="155" x2="467" y2="155"/>
-    <line x1="672" y1="155" x2="697" y2="155"/>
-    <line x1="892" y1="155" x2="917" y2="155"/>
+  <text x="20" y="238" font-size="10" font-weight="600" fill="#59636E" letter-spacing="1">EVENT GENERATION</text>
+  <text x="450" y="238" font-size="10" font-weight="600" fill="#59636E" letter-spacing="1">OPT-IN MODIFIER</text>
+  <text x="680" y="238" font-size="10" font-weight="600" fill="#59636E" letter-spacing="1">EXPOSURE</text>
+  <text x="900" y="238" font-size="10" font-weight="600" fill="#59636E" letter-spacing="1">RISK METRICS</text>
+  <rect x="20" y="250" width="180" height="74" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#D0D7DE" stroke-width="1"/>
+    <rect x="32" y="266.0" width="3" height="42" rx="1.5" fill="#6E7781"/>
+    <text x="47" y="276.2" font-size="13.5" font-weight="600" fill="#1F2328">Historical tracks</text>
+    <text x="47" y="293.2" font-size="11.5" fill="#59636E">Atlantic best tracks,</text>
+    <text x="47" y="309.2" font-size="11.5" fill="#59636E">1900&#8211;2020</text>
+  <rect x="230" y="250" width="190" height="74" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#D0D7DE" stroke-width="1"/>
+    <rect x="242" y="266.0" width="3" height="42" rx="1.5" fill="#6E7781"/>
+    <text x="257" y="276.2" font-size="13.5" font-weight="600" fill="#1F2328">Stochastic event set</text>
+    <text x="257" y="293.2" font-size="11.5" fill="#59636E">KDE genesis, Markov walk,</text>
+    <text x="257" y="309.2" font-size="11.5" fill="#59636E">fitted inland decay</text>
+  <rect x="450" y="250" width="200" height="74" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#D0D7DE" stroke-width="1"/>
+    <rect x="462" y="266.0" width="3" height="42" rx="1.5" fill="#A8467F"/>
+    <text x="477" y="276.2" font-size="13.5" font-weight="600" fill="#1F2328">Land surface</text>
+    <text x="477" y="293.2" font-size="11.5" fill="#59636E">land-cover roughness, eight</text>
+    <text x="477" y="309.2" font-size="11.5" fill="#59636E">wind sectors, gust factors</text>
+  <rect x="680" y="250" width="190" height="74" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#D0D7DE" stroke-width="1"/>
+    <rect x="692" y="266.0" width="3" height="42" rx="1.5" fill="#6E7781"/>
+    <text x="707" y="276.2" font-size="13.5" font-weight="600" fill="#1F2328">Exposure</text>
+    <text x="707" y="293.2" font-size="11.5" fill="#59636E">LitPop, OED portfolios,</text>
+    <text x="707" y="309.2" font-size="11.5" fill="#59636E">data centres, synthetic</text>
+  <rect x="900" y="250" width="240" height="74" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#B86E00" stroke-width="1.2"/>
+    <rect x="912" y="266.0" width="3" height="42" rx="1.5" fill="#B86E00"/>
+    <text x="927" y="276.2" font-size="13.5" font-weight="600" fill="#1F2328">Financial output</text>
+    <text x="927" y="293.2" font-size="11.5" fill="#59636E">AEP and OEP curves, return</text>
+    <text x="927" y="309.2" font-size="11.5" fill="#59636E">periods, average annual loss</text>
+  <g stroke="#6E7781" stroke-width="1.2" fill="none" marker-end="url(#pl-neutral)">
+    <line x1="202" y1="287.0" x2="227" y2="287.0"/>
+    <path d="M325,250 V218 Q325,212 331,212 H504 Q510,212 510,206 V177"/>
+    <path d="M775,250 V218 Q775,212 781,212 H954 Q960,212 960,206 V177"/>
   </g>
-
-  <!-- Row 2: inputs, modifier, exposure, risk metrics -->
-  <text x="40" y="254" font-size="10" font-weight="600" fill="#5F6F8A" letter-spacing="1.2">EVENT GENERATION</text>
-  <text x="470" y="254" font-size="10" font-weight="600" fill="#5F6F8A" letter-spacing="1.2">OPT-IN MODIFIER</text>
-  <text x="700" y="254" font-size="10" font-weight="600" fill="#5F6F8A" letter-spacing="1.2">EXPOSURE</text>
-  <text x="920" y="254" font-size="10" font-weight="600" fill="#5F6F8A" letter-spacing="1.2">RISK METRICS</text>
-  <g>
-    <rect x="40" y="268" width="180" height="74" rx="10" fill="#111B2E" stroke="#24324C" stroke-width="1"/>
-    <rect x="52" y="284" width="3.5" height="42" rx="1.75" fill="#7C8DA8"/>
-    <text x="68" y="298" font-size="13.5" font-weight="600" fill="#E8EEF8">Historical tracks</text>
-    <text x="68" y="317" font-size="11" fill="#93A3BC">Atlantic best tracks,</text>
-    <text x="68" y="332" font-size="11" fill="#93A3BC">1900&#8211;2020</text>
-    <rect x="250" y="268" width="190" height="74" rx="10" fill="#111B2E" stroke="#24324C" stroke-width="1"/>
-    <rect x="262" y="284" width="3.5" height="42" rx="1.75" fill="#7C8DA8"/>
-    <text x="278" y="298" font-size="13.5" font-weight="600" fill="#E8EEF8">Stochastic event set</text>
-    <text x="278" y="317" font-size="11" fill="#93A3BC">KDE genesis, Markov walk,</text>
-    <text x="278" y="332" font-size="11" fill="#93A3BC">fitted inland decay</text>
-    <rect x="470" y="268" width="200" height="74" rx="10" fill="#111B2E" stroke="#24324C" stroke-width="1"/>
-    <rect x="482" y="284" width="3.5" height="42" rx="1.75" fill="#A78BFA"/>
-    <text x="498" y="298" font-size="13.5" font-weight="600" fill="#E8EEF8">Land surface</text>
-    <text x="498" y="317" font-size="11" fill="#93A3BC">land-cover roughness, eight</text>
-    <text x="498" y="332" font-size="11" fill="#93A3BC">wind sectors, gust factors</text>
-    <rect x="700" y="268" width="190" height="74" rx="10" fill="#111B2E" stroke="#24324C" stroke-width="1"/>
-    <rect x="712" y="284" width="3.5" height="42" rx="1.75" fill="#7C8DA8"/>
-    <text x="728" y="298" font-size="13.5" font-weight="600" fill="#E8EEF8">Exposure</text>
-    <text x="728" y="317" font-size="11" fill="#93A3BC">LitPop, OED portfolios,</text>
-    <text x="728" y="332" font-size="11" fill="#93A3BC">data centres, synthetic</text>
-    <rect x="920" y="268" width="240" height="74" rx="10" fill="#111B2E" stroke="#FBBF24" stroke-width="1.4"/>
-    <rect x="932" y="284" width="3.5" height="42" rx="1.75" fill="#FBBF24"/>
-    <text x="948" y="298" font-size="13.5" font-weight="600" fill="#E8EEF8">Financial output</text>
-    <text x="948" y="317" font-size="11" fill="#93A3BC">AEP / OEP curves, return periods,</text>
-    <text x="948" y="332" font-size="11" fill="#93A3BC">average annual loss</text>
-  </g>
-  <g stroke="#7C8DA8" stroke-width="1.4" fill="none" marker-end="url(#a-slate)">
-    <line x1="222" y1="305" x2="247" y2="305"/>
-    <path d="M345,268 V228 Q345,220 353,220 H522 Q530,220 530,212 V195"/>
-    <path d="M795,268 V228 Q795,220 803,220 H972 Q980,220 980,212 V195"/>
-  </g>
-  <g stroke="#A78BFA" stroke-width="1.4" fill="none" stroke-dasharray="4 3" marker-end="url(#a-violet)">
-    <line x1="610" y1="268" x2="610" y2="195"/>
-  </g>
-  <g stroke="#FBBF24" stroke-width="1.6" fill="none" marker-end="url(#a-amber)">
-    <line x1="1080" y1="193" x2="1080" y2="265"/>
-  </g>
-
-  <text x="1160" y="372" font-size="11" font-weight="600" fill="#5F6F8A" text-anchor="end">natcat</text>
-  <text x="40" y="372" font-size="10.5" fill="#5F6F8A">Solid arrows: data flow. Dashed: optional land-surface wind reduction applied inside the hazard.</text>
+  <line x1="590" y1="250" x2="590" y2="177" stroke="#A8467F" stroke-width="1.2" stroke-dasharray="4 3" fill="none" marker-end="url(#pl-purple)"/>
+  <line x1="1060" y1="175" x2="1060" y2="247" stroke="#B86E00" stroke-width="1.4" fill="none" marker-end="url(#pl-orange)"/>
+  <line x1="20" y1="348" x2="46" y2="348" stroke="#6E7781" stroke-width="1.4" marker-end="url(#pl-neutral)"/>
+  <text x="54" y="352" font-size="11" fill="#59636E">Data flow</text>
+  <line x1="136" y1="348" x2="162" y2="348" stroke="#6E7781" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#pl-neutral)"/>
+  <text x="170" y="352" font-size="11" fill="#59636E">Optional land-surface wind reduction, applied inside the wind hazard</text>
 </svg>

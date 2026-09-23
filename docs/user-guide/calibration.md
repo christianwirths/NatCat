@@ -178,7 +178,8 @@ plotting.plot_wind_field_fit(radii, fit)
 Each returns `(fig, ax)` (`plot_wind_field_fit` returns `(fig, axes)`) and takes `theme=`; see
 [Plotting](plotting.md).
 
-![Modelled vs observed storm loss, before and after calibration](../assets/figures/calibration_scatter.png){ width="100%" }
+![Modelled vs observed storm loss, before and after calibration](../assets/figures/calibration_scatter.png#only-light){ width="100%" }
+![Modelled vs observed storm loss, before and after calibration](../assets/figures/calibration_scatter_dark.png#only-dark){ width="100%" }
 *Figure: modelled against observed loss; filled markers are the seven fitted wind-driven storms,
 hollow markers the mixed storms that were scored only.*
 

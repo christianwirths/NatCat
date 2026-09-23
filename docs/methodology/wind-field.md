@@ -59,7 +59,8 @@ v = rankine_vortex(r, vmax=100.0, rmw=25.0, exponent=None)   # None = use the re
 `TropicalCycloneHazard(..., decay_exponent=...)` and `max_wind_footprint(..., exponent=...)`
 expose the same choice.
 
-![Radial wind profile for varying decay exponents](../assets/figures/wind_profile.png){ width="100%" }
+![Radial wind profile for varying decay exponents](../assets/figures/wind_profile.png#only-light){ width="100%" }
+![Radial wind profile for varying decay exponents](../assets/figures/wind_profile_dark.png#only-dark){ width="100%" }
 *Figure: tangential wind vs. radius for the default intensity-dependent exponent and the fixed
 values 0.5, 1.0 and 2.0, at the same \(v_{\max}\) and \(R\).*
 
@@ -148,7 +149,8 @@ By threshold the current fit gives 1.07 at 34 kt, 0.97 at 50 kt and 1.07 at 64 k
 Michael at landfall (135 kt, RMW 15 nm), observed mean 34/50/64 kt radii were about 102/60/30 nm;
 natcat 0.1 modelled 236/109/67 nm.
 
-![Decay exponent and wind-radius bias, before and after the fit](../assets/figures/wind_field_fit.png){ width="100%" }
+![Decay exponent and wind-radius bias, before and after the fit](../assets/figures/wind_field_fit.png#only-light){ width="100%" }
+![Decay exponent and wind-radius bias, before and after the fit](../assets/figures/wind_field_fit_dark.png#only-dark){ width="100%" }
 *Figure: left, the decay exponent implied by observed radii against intensity, with the fitted
 relation and the constant 0.5 of natcat 0.1; right, median modelled/observed radius per category
 for both wind fields.*
@@ -183,7 +185,8 @@ above). It assigns 25 nm to Category 4 storms regardless of size; Michael (2018)
 landfall RMW of 6-10 nm, so the step table overstated its core by 2.5-4x. Extratropical fixes
 (`storm_type == "EX"`) have their RMW multiplied by 1.5, whether observed or filled.
 
-![RMW relations for missing values](../assets/figures/rmw_heuristic.png){ width="100%" }
+![RMW relations for missing values](../assets/figures/rmw_heuristic.png#only-light){ width="100%" }
+![RMW relations for missing values](../assets/figures/rmw_heuristic_dark.png#only-dark){ width="100%" }
 *Figure: RMW (nm) vs. maximum sustained wind (kt): the Willoughby relation at 15/25/35°N against the
 step table (dashed).*
 
