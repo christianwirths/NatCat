@@ -44,7 +44,9 @@ and `LossSimulator`.
   derived from the envelope (3), and a downtime model for BI (grid outage from site wind, on-site
   generation with fuel autonomy and resupply, per-component restoration and failure thresholds,
   integrated over the indemnity window to `bi_days`). `DataCentreParams`,
-  `DataCentreModel.components()/downtime()/coverage_losses()/describe()`. See
+  `DataCentreModel.components()/downtime()/availability_timeline()/coverage_losses()/describe()`
+  (`availability_timeline` returns the piecewise-constant `P`, `Q_env`, `Q_it` and `A` that
+  `downtime` integrates, as an `AvailabilityTimeline`). See
   [Data-centre model](methodology/data-centre.md) and
   [assumptions](methodology/data-centre-assumptions.md).
 - `natcat.vulnerability.uncertainty`: mean-preserving beta secondary uncertainty, one `cv` per
@@ -159,6 +161,11 @@ uniform roughness of 0.3 m scores 3.72; removing the direction or site pattern c
   `wind_field_fit.png`, `land_wind_validation.png`, `michael_land_surface.png`,
   `michael_land_damage.png`, `site_coefficient_map.png`, `calibration_land.png`,
   `michael_damage_evolution_land.gif`.
+- Data-centre and curve-library plots: `plot_datacentre_components`, `plot_datacentre_timeline`,
+  `plot_datacentre_wind_response`, `plot_datacentre_tiers`, `plot_datacentre_event`,
+  `plot_site_wind_reduction`, `plot_curve_library`. New figures `dc_components.png`,
+  `dc_timeline.png`, `dc_wind_response.png`, `dc_tier.png`, `dc_michael.png`, `dc_land.png`,
+  `curve_library.png`.
 
 **Docs**: [Curve library](methodology/curve-library.md),
 [Data-centre model](methodology/data-centre.md),

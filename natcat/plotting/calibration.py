@@ -33,6 +33,7 @@ from natcat.plotting.style import (
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
+    from matplotlib.offsetbox import AnchoredOffsetbox
 
     from natcat.calibration.calibrator import CalibrationResult
     from natcat.calibration.hazard import HazardGridResult
@@ -49,39 +50,54 @@ __all__ = [
 ]
 
 
-#: Candidate label offsets in points, tried in order: close first, then further
-#: out where a leader line is drawn.
-_LABEL_OFFSETS: tuple[tuple[float, float], ...] = (
-    (6.0, 0.0),
-    (-6.0, 0.0),
-    (5.0, 4.0),
-    (-5.0, 4.0),
-    (5.0, -4.0),
-    (-5.0, -4.0),
-    (0.0, 7.0),
-    (0.0, -8.0),
-    (16.0, 8.0),
-    (-16.0, 8.0),
-    (16.0, -10.0),
-    (-16.0, -10.0),
-    (24.0, 0.0),
-    (-24.0, 0.0),
-    (0.0, 20.0),
-    (0.0, -22.0),
+#: Unit directions of the eight candidate label positions around a marker, tried
+#: in order (right, left, the four diagonals, above, below), with the text
+#: alignment that keeps the label's near corner or edge on the marker's side.
+_LABEL_DIRECTIONS: tuple[tuple[float, float, str, str], ...] = (
+    (1.0, 0.0, "left", "center"),
+    (-1.0, 0.0, "right", "center"),
+    (0.72, 0.72, "left", "bottom"),
+    (-0.72, 0.72, "right", "bottom"),
+    (0.72, -0.72, "left", "top"),
+    (-0.72, -0.72, "right", "top"),
+    (0.0, 1.0, "center", "bottom"),
+    (0.0, -1.0, "center", "top"),
 )
 
 
-def _label_box(
-    px: float, py: float, dx: float, dy: float, width: float, height: float
+def _aligned_box(
+    px: float, py: float, width: float, height: float, ha: str, va: str, pad: float
 ) -> tuple[float, float, float, float]:
-    """Extent in points of a label offset by ``(dx, dy)`` from a point, with a margin.
+    """Extent ``(x0, y0, x1, y1)`` of a text anchored at ``(px, py)``, grown by ``pad``."""
+    left = px if ha == "left" else px - width if ha == "right" else px - width / 2
+    bottom = py if va == "bottom" else py - height if va == "top" else py - height / 2
+    return (left - pad, bottom - pad, left + width + pad, bottom + height + pad)
 
-    The box matches the alignment :func:`_place_point_labels` gives the text:
-    left-aligned right of the point, right-aligned left of it, centred on it.
-    """
-    left = px + dx if dx > 0 else px + dx - width if dx < 0 else px - width / 2
-    bottom = py + dy if dy > 0 else py + dy - height if dy < 0 else py - height / 2
-    return (left - 1.5, bottom - 1.0, left + width + 1.5, bottom + height + 1.0)
+
+def _boxes_overlap(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
+    return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
+
+
+def _circles_hit_box(centres: np.ndarray, radii: np.ndarray, box: tuple[float, ...]) -> bool:
+    """Whether any circle (display coordinates) intersects an axis-aligned box."""
+    if not len(centres):
+        return False
+    nearest_x = np.clip(centres[:, 0], box[0], box[2])
+    nearest_y = np.clip(centres[:, 1], box[1], box[3])
+    gap2 = (centres[:, 0] - nearest_x) ** 2 + (centres[:, 1] - nearest_y) ** 2
+    return bool((gap2 < radii**2).any())
+
+
+def _sample_polyline(ax: Axes, xy: np.ndarray, step_px: float) -> np.ndarray:
+    """Points every ``step_px`` pixels along a polyline given in data coordinates."""
+    display = ax.transData.transform(np.asarray(xy, dtype=np.float64))
+    samples = [display[:1]]
+    for start, end in zip(display[:-1], display[1:], strict=True):
+        length = float(np.hypot(*(end - start)))
+        count = max(int(length / step_px), 1)
+        t = np.linspace(0.0, 1.0, count + 1)[1:, None]
+        samples.append(start + t * (end - start))
+    return np.vstack(samples)
 
 
 def _place_point_labels(
@@ -94,83 +110,116 @@ def _place_point_labels(
     fontsize: float = 7.5,
     marker_radius: float = 4.5,
     obstacles: np.ndarray | None = None,
-) -> None:
-    """Annotate scattered points without letting the labels collide.
+    required: Sequence[bool] | np.ndarray | None = None,
+    avoid: Sequence = (),
+    lines: Sequence[np.ndarray] = (),
+    soft_lines: Sequence[np.ndarray] = (),
+) -> list[int]:
+    """Label scattered points directly beside their marker, without collisions.
 
-    For each point the first offset in :data:`_LABEL_OFFSETS` whose estimated
-    text box overlaps neither an already-placed label nor any data point is
-    used; when the chosen offset is far from the point, a hairline leader joins
-    the two so the label is still unambiguous. ``obstacles`` (an ``(n, 2)``
-    array in data coordinates) are further points no label may cover, e.g. the
-    starting losses. Each label's extent is measured once with the renderer.
+    Each label is tried at the eight positions of :data:`_LABEL_DIRECTIONS`
+    around its marker, just clear of it; the first whose text box, measured in
+    display coordinates after a draw, stays inside the axes and touches no
+    placed label, no marker, no ``obstacles`` point (an ``(n, 2)`` array in
+    data coordinates, e.g. the starting losses), no artist in ``avoid`` (a
+    legend, a table) and no polyline in ``lines`` is used. There are no leader
+    lines. Labels that are not ``required`` also keep a margin from every other
+    marker, so none can be read as a neighbour's, and are left out when no
+    position is free; a ``required`` label may, failing that, cross the
+    ``soft_lines`` (e.g. the 1:1 line) and, as a last resort, takes the
+    least-crowded position. Labels need no halo, since nothing lies under them.
+
+    Returns
+    -------
+    list of int
+        Indices of the points that received a label.
     """
-    ax.figure.canvas.draw()
-    renderer = ax.figure.canvas.get_renderer()
-    scale = 72.0 / ax.figure.dpi
-    points = ax.transData.transform(np.column_stack([x, y])) * scale  # pixels -> points
-    blockers, radii = points, np.full(len(points), marker_radius)
+    fig = ax.figure
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    px_per_pt = fig.dpi / 72.0
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    must = np.zeros(len(x), dtype=bool) if required is None else np.asarray(required, dtype=bool)
+    points = ax.transData.transform(np.column_stack([x, y]))
+    radius = marker_radius * px_per_pt
+
+    circles = [points]
+    radii = [np.full(len(points), radius)]
     if obstacles is not None and len(obstacles):
-        # Obstacles are small dots: they need a smaller clearance than the markers.
-        blockers = np.vstack([points, ax.transData.transform(obstacles) * scale])
-        radii = np.concatenate([radii, np.full(len(obstacles), 0.55 * marker_radius)])
-    order = np.argsort(-np.asarray(y, dtype=np.float64))
-    taken: list[tuple[float, float, float, float]] = []
+        circles.append(ax.transData.transform(np.asarray(obstacles, dtype=np.float64)))
+        radii.append(np.full(len(obstacles), 0.6 * radius))
+    for line in lines:
+        sampled = _sample_polyline(ax, line, 1.5 * px_per_pt)
+        circles.append(sampled)
+        radii.append(np.full(len(sampled), 0.8 * px_per_pt))
+    hard_centres, hard_radii = np.vstack(circles), np.concatenate(radii)
+    # Optional labels also keep a clear margin from every other marker, so a
+    # name can never be read as belonging to a neighbour.
+    clearance = np.zeros(len(hard_centres))
+    clearance[: len(points)] = 3.0 * px_per_pt
+    soft = [_sample_polyline(ax, line, 1.5 * px_per_pt) for line in soft_lines]
+    soft_centres = np.vstack(soft) if soft else np.empty((0, 2))
+    soft_radii = np.full(len(soft_centres), 0.8 * px_per_pt)
 
-    def overlaps(box: tuple[float, float, float, float]) -> bool:
-        for other in taken:
-            if box[0] < other[2] and box[2] > other[0] and box[1] < other[3] and box[3] > other[1]:
-                return True
-        return False
+    frame = ax.get_window_extent(renderer)
+    taken = [tuple(artist.get_window_extent(renderer).extents) for artist in avoid]
+    gap = radius + 1.8 * px_per_pt
+    pad = 1.0 * px_per_pt
 
-    def hits_a_point(box: tuple[float, float, float, float]) -> bool:
+    def candidates(index: int, width: float, height: float):
+        px, py = points[index]
+        for ux, uy, ha, va in _LABEL_DIRECTIONS:
+            box = _aligned_box(px + ux * gap, py + uy * gap, width, height, ha, va, pad)
+            yield (ux, uy, ha, va), box
+
+    def clashes(box: tuple[float, ...], index: int, strict: bool) -> int:
         inside = (
-            (blockers[:, 0] > box[0] - radii)
-            & (blockers[:, 0] < box[2] + radii)
-            & (blockers[:, 1] > box[1] - radii)
-            & (blockers[:, 1] < box[3] + radii)
-        )
-        return bool(inside.any())
+            box[0] >= frame.x0 and box[2] <= frame.x1 and box[1] >= frame.y0
+            and box[3] <= frame.y1
+        )  # fmt: skip
+        count = 0 if inside else 1
+        count += sum(_boxes_overlap(box, other) for other in taken)
+        # The label's own marker lies outside every candidate box by construction.
+        keep = np.ones(len(hard_centres), dtype=bool)
+        keep[index] = False
+        margin = clearance[keep] if strict and not must[index] else 0.0
+        count += _circles_hit_box(hard_centres[keep], hard_radii[keep] + margin, box)
+        if strict:
+            count += _circles_hit_box(soft_centres, soft_radii, box)
+        return count
 
+    placed: list[int] = []
+    order = sorted(range(len(x)), key=lambda i: (not must[i], -y[i]))
     for index in order:
-        label = labels[index]
-        probe = ax.text(0, 0, label, fontsize=fontsize, transform=None)
+        probe = ax.text(0, 0, labels[index], fontsize=fontsize, transform=None)
         extent = probe.get_window_extent(renderer)
         probe.remove()
-        width, height = extent.width * scale, extent.height * scale
-        px, py = points[index]
-
-        chosen = _LABEL_OFFSETS[-1]
-        for dx, dy in _LABEL_OFFSETS:
-            box = _label_box(px, py, dx, dy, width, height)
-            if not overlaps(box) and not hits_a_point(box):
-                chosen = (dx, dy)
-                break
-        taken.append(_label_box(px, py, *chosen, width, height))
-        dx, dy = chosen
-        far = (dx**2 + dy**2) ** 0.5 > 15.0
+        options = list(candidates(index, extent.width, extent.height))
+        chosen = next((opt for opt, box in options if not clashes(box, index, True)), None)
+        if chosen is None and must[index]:
+            chosen = next((opt for opt, box in options if not clashes(box, index, False)), None)
+            if chosen is None:
+                chosen = min(options, key=lambda item: clashes(item[1], index, True))[0]
+        if chosen is None:
+            continue
+        box = dict(options)[chosen]
+        taken.append(box)
+        placed.append(index)
+        ux, uy, ha, va = chosen
         ax.annotate(
-            label,
+            labels[index],
             (x[index], y[index]),
-            xytext=(dx, dy),
+            xytext=(ux * gap / px_per_pt, uy * gap / px_per_pt),
             textcoords="offset points",
             fontsize=fontsize,
             color=colors[index],
-            ha="left" if dx > 0 else "right" if dx < 0 else "center",
-            va="bottom" if dy > 0 else "top" if dy < 0 else "center",
+            ha=ha,
+            va=va,
             zorder=8,
             annotation_clip=False,
-            arrowprops=(
-                {
-                    "arrowstyle": "-",
-                    "color": PALETTE["spine"],
-                    "linewidth": 0.5,
-                    "shrinkA": 1.0,
-                    "shrinkB": 4.0,
-                }
-                if far
-                else None
-            ),
         )
+    return placed
 
 
 def plot_calibration(
@@ -207,7 +256,9 @@ def plot_calibration(
     show_initial : bool, default True
         Also draw the starting model's losses in grey.
     label_storms : bool, default True
-        Annotate calibrated points with the storm name.
+        Name storms directly beside their calibrated marker, without leader
+        lines: every fitted storm, and the others wherever the name fits
+        without touching another label, marker, hairline or the key.
     band_factor : float, default 2.0
         Shade the band within this factor of the 1:1 line.
     initial_label : str, default "Before calibration"
@@ -227,6 +278,8 @@ def plot_calibration(
     -------
     tuple[matplotlib.figure.Figure, matplotlib.axes.Axes]
     """
+    from matplotlib.patches import Patch
+
     from natcat.plotting.style import log_ticks
 
     with style_context(theme):
@@ -287,25 +340,43 @@ def plot_calibration(
         ax.set_xlabel("Observed loss (reference-year USD)")
         ax.set_ylabel("Modelled ground-up loss (USD)")
 
-        # Inline labels on the reference lines, instead of two legend entries
-        # the reader has to map back onto the geometry.
+        # The 1:1 line is named horizontally where it leaves the plot; the
+        # band gets a key entry rather than text rotated along the diagonal.
         span = np.log10(hi) - np.log10(lo)
-        anchor = 10 ** (np.log10(lo) + 0.30 * span)
-        ax.text(
-            anchor, anchor, "1:1", rotation=45, rotation_mode="anchor",
-            transform_rotates_text=True, ha="left", va="bottom", fontsize=7.5,
-            color=muted, zorder=2,
+        end = 10 ** (np.log10(lo) + 0.965 * span)
+        one_to_one = ax.annotate(
+            "1:1", (end, end), xytext=(-5, 0), textcoords="offset points", ha="right",
+            va="center", fontsize=7.5, color=muted, zorder=6,
         )  # fmt: skip
-        band_anchor = 10 ** (np.log10(lo) + 0.12 * span)
-        ax.text(
-            band_anchor, band_anchor / band_factor,
-            f"factor of {band_factor:g}", rotation=45, rotation_mode="anchor",
-            transform_rotates_text=True, ha="left", va="top", fontsize=7.5,
-            color=muted, zorder=2,
+
+        rows = [("Typical factor error, in sample", f"{10**result.rmse_log10:.2f}×")]
+        if loo_factor_error is not None:
+            rows.append(("Leave-one-out", f"{loo_factor_error:.2f}×"))
+        rows.append(("Before calibration", f"{10 ** np.sqrt(result.initial_objective):.2f}×"))
+        rows.append(("Storms fitted / shown", f"{int(in_fit.sum())} / {len(table)}"))
+        stats = _stat_table(ax, rows)
+
+        handles, _ = ax.get_legend_handles_labels()
+        handles.append(
+            Patch(facecolor=accent, alpha=0.16, edgecolor="none",
+                  label=f"Shaded: within a factor of {band_factor:g} of 1:1")
+        )  # fmt: skip
+        legend = ax.legend(
+            handles=handles, loc="lower right", fontsize=7.5, labelcolor=ink,
+            handletextpad=0.5, labelspacing=0.5, borderaxespad=0.4, scatterpoints=1,
         )  # fmt: skip
 
         if label_storms:
+            # Every fitted storm is named; the others only where the name fits
+            # beside its marker without touching anything, so the crowded
+            # middle stays readable. No leader lines.
             colours = [ink if fit else muted for fit in in_fit]
+            hairlines = (
+                [np.array([[o, s], [o, e]]) for o, s, e in zip(observed, initial, modelled,
+                                                             strict=True)]
+                if show_initial
+                else []
+            )  # fmt: skip
             _place_point_labels(
                 ax,
                 observed,
@@ -314,19 +385,11 @@ def plot_calibration(
                 colors=colours,
                 fontsize=7.2,
                 obstacles=np.column_stack([observed, initial]) if show_initial else None,
+                required=in_fit,
+                avoid=[legend, stats, one_to_one],
+                lines=hairlines,
+                soft_lines=[np.column_stack([line, line])],
             )
-
-        rows = [("Typical factor error, in sample", f"{10**result.rmse_log10:.2f}×")]
-        if loo_factor_error is not None:
-            rows.append(("Leave-one-out", f"{loo_factor_error:.2f}×"))
-        rows.append(("Before calibration", f"{10 ** np.sqrt(result.initial_objective):.2f}×"))
-        rows.append(("Storms fitted / shown", f"{int(in_fit.sum())} / {len(table)}"))
-        _stat_table(ax, rows)
-
-        ax.legend(
-            loc="lower right", fontsize=7.5, labelcolor=ink, handletextpad=0.5,
-            labelspacing=0.5, borderaxespad=0.4, scatterpoints=1,
-        )  # fmt: skip
 
         if title:
             add_header(
@@ -346,8 +409,10 @@ def _stat_table(
     y: float = 0.97,
     fontsize: float = 7.5,
     col_gap_points: float = 8.0,
-) -> None:
+) -> AnchoredOffsetbox:
     """A compact two-column table of ``(label, value)`` rows in axes fractions.
+
+    Returns the anchored box, so callers can keep other text clear of it.
 
     Labels in the muted ink, values right-aligned in the full ink, both at the
     tick-label size, without a frame (a plate would show as a box on a
@@ -377,6 +442,7 @@ def _stat_table(
     )  # fmt: skip
     box.set_zorder(20)
     ax.add_artist(box)
+    return box
 
 
 def plot_value_dependent_curves(

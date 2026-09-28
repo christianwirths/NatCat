@@ -71,7 +71,14 @@ still to be confirmed with an industry reader.
 Both wind curves use the library's logistic form. IT contents follow the envelope (decision Q14):
 water enters when the envelope fails, and energised equipment tolerates that far less than Hazus'
 generic contents model assumes. At \(\mathrm{DR}_{\text{env}}\) of 0.02 / 0.05 / 0.20 the DC
-relation gives 0.030 / 0.076 / 0.31, against the Hazus-generic 0.001 / 0.007 / 0.094.
+relation gives 0.026 / 0.069 / 0.295, against 0.009 / 0.026 / 0.130 for the generic commercial
+contents curve `wtc.contents.COM`.
+
+![Damage ratio of the envelope, M&E yard and IT contents against wind](../assets/figures/dc_components.png#only-light){ width="100%" }
+![Damage ratio of the envelope, M&E yard and IT contents against wind](../assets/figures/dc_components_dark.png#only-dark){ width="100%" }
+*Figure: a, damage ratio (dimensionless) of the three components of the Tier III worked-example site
+against 1-min sustained wind (kt); b, IT contents damage ratio against envelope damage ratio,
+with the generic commercial contents curve and the 1:1 line.*
 
 Ground-up loss per OED coverage. The yard loss is booked to the coverage its value came from, so
 the coverage columns stay additive against the submitted TIVs:
@@ -241,6 +248,12 @@ Tier I to Tier IV changes BI loss by 7 %, because no tier covers a 13-day grid o
 matters more: `gas_turbine` (pipeline-fed, unlimited autonomy) gives 16.01 BI days and 658,107, a
 28 % reduction.
 
+![BI days by Uptime tier and power type](../assets/figures/dc_tier.png#only-light){ width="100%" }
+![BI days by Uptime tier and power type](../assets/figures/dc_tier_dark.png#only-dark){ width="100%" }
+*Figure: a, BI days of the worked-example site against 1-min sustained wind (kt) for Tiers I–IV
+with tier-default fuel and capacity, and Tier III on a pipeline gas turbine; b, the same at
+100 kt (days).*
+
 ## Worked example
 
 One Tier III site from the [portfolio guide](../user-guide/data-centre-portfolio.md#building-one),
@@ -275,6 +288,12 @@ BI days = 101.974, so \(L_4\) = 15 M / 365 × 101.974 = 4,190,700. Total ground-
 BI days and 4,108,508. Had the submission stated `OtherTIV` 18 M and `BuildingTIV` 22 M, the same
 property loss would appear as \(L_1\) 6,817,325 and \(L_2\) 8,280,542.
 
+![Availability timeline of the worked-example site at 100 and 120 kt](../assets/figures/dc_timeline.png#only-light){ width="100%" }
+![Availability timeline of the worked-example site at 100 and 120 kt](../assets/figures/dc_timeline_dark.png#only-dark){ width="100%" }
+*Figure: power available P, envelope and IT in service Q_env and Q_it, and site availability A
+(share of IT load, dimensionless) against days after the storm, at 100 kt (a) and 120 kt (b); the
+shaded area is the BI days (22.1 d and 102.0 d).*
+
 At 120 kt the envelope threshold dominates. At 100 kt the power chain shows: the site runs at
 \(S_{\text{me}}\) 0.542 on its generators until day 2, then is dark for 11.2 days until the grid
 returns at 13.25 d, which is half of its 22.11 BI days. BI is far more non-linear in wind than
@@ -290,6 +309,12 @@ property damage:
 
 \(T_{\text{fuel}}\) is 5 days at 60 kt (resupply granted) and 2 days above 64 kt. At 140 kt IT
 damage reaches its cap of 0.85, since cabling, busway and containment survive a destroyed hall.
+
+![Outage and repair durations and loss by coverage against wind](../assets/figures/dc_wind_response.png#only-light){ width="100%" }
+![Outage and repair durations and loss by coverage against wind](../assets/figures/dc_wind_response_dark.png#only-dark){ width="100%" }
+*Figure: a, grid outage, component repair times and BI days (days) of the worked-example site
+against 1-min sustained wind (kt); b, its ground-up loss per OED coverage as a percentage of the
+115 M total insured value.*
 
 ## Parameters
 
@@ -345,6 +370,19 @@ Each item below is quantified on the worked-example site.
   `OtherTIV` with `other_is_mande` on.
 - **One occupancy, one peril.** Coverage 4 is zero for non-data-centre locations. Storm surge and
   flood are not modelled, although every documented Manhattan data-centre loss in Sandy was surge.
+- **Marine wind basis.** The curves and \(T_{\text{grid}}\) are evaluated on the package-default
+  marine 1-min wind. On the opt-in [land surface](land-surface.md), Michael's sustained wind at the
+  40 synthetic sites of the [portfolio guide](../user-guide/data-centre-portfolio.md) is a median
+  0.62 of the marine value (0.55–0.98). The data-centre parameters have not been re-expressed on
+  that basis, and a library run is not checked for the mismatch (see the
+  [curve library](curve-library.md) warning).
+
+![Over-land against marine peak wind at the data-centre sites during Hurricane Michael](../assets/figures/dc_land.png#only-light){ width="100%" }
+![Over-land against marine peak wind at the data-centre sites during Hurricane Michael](../assets/figures/dc_land_dark.png#only-dark){ width="100%" }
+*Figure: a, peak over-land 1-min sustained wind and 3-s gust (kt) against peak marine 1-min
+sustained wind (kt) at 40 synthetic data-centre sites during Hurricane Michael (2018); b,
+over-land / marine sustained ratio (dimensionless) across the sites. Land cover: ESA WorldCover
+2021, CC-BY 4.0.*
 
 ## Related pages
 

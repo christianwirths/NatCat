@@ -132,6 +132,22 @@ A figure that shows land cover must carry the ESA WorldCover CC-BY attribution, 
 station winds must name the Iowa Environmental Mesonet ASOS archive; pass both through
 `add_source_note`. See [Land surface](../methodology/land-surface.md).
 
+## Data centres and the curve library
+
+```python
+plotting.plot_datacentre_components(model)                     # component damage ratios; IT vs envelope
+plotting.plot_datacentre_timeline(model, winds=(100.0, 120.0)) # P, Q_env, Q_it and A(t) after a storm
+plotting.plot_datacentre_wind_response(model)                  # durations, BI days, loss by coverage
+plotting.plot_datacentre_tiers(model, reference_wind=100.0)    # BI days by tier and power type
+plotting.plot_datacentre_event(result, portfolio)              # one LossEngine event: BI days per site, loss by coverage
+plotting.plot_site_wind_reduction(marine, over_land, gust)     # over-land vs marine peak wind per site
+plotting.plot_curve_library(library)                           # building curves of a CurveLibrary
+```
+
+The first four draw the [worked-example site](../methodology/data-centre.md#worked-example) and
+default `model` to `DataCentreModel()`. The first three take `site={"NatCatTier": 1}` to override
+any of its columns; `plot_datacentre_tiers` takes `variants=`.
+
 ## Animation
 
 ```python

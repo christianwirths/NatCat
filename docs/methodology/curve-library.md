@@ -101,6 +101,12 @@ its parent and ends above it, because Hazus admits no contents damage until 20 %
 has failed. The fallback is much flatter than either because it is fitted on aggregate losses over
 gridded exposure, where each cell mixes stock and most of it is outside the eyewall.
 
+![Building damage curves of the curve library against wind](../assets/figures/curve_library.png#only-light){ width="100%" }
+![Building damage curves of the curve library against wind](../assets/figures/curve_library_dark.png#only-dark){ width="100%" }
+*Figure: mean damage ratio (dimensionless) of the shipped building curves, the data-centre M&E
+yard and the `UNK` fallback against 1-min sustained wind (kt); vertical rules mark the
+Saffir–Simpson categories.*
+
 ## Modifiers
 
 A modifier is a multiplicative factor driven by one exposure column, applied to every curve whose

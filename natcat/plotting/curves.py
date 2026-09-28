@@ -42,6 +42,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "plot_annual_loss_distribution",
+    "plot_curve_library",
     "plot_ep_curve",
     "plot_land_decay",
     "plot_rmw_heuristic",
@@ -523,6 +524,110 @@ def plot_vulnerability(
                     "categories along the top"
                 )
             add_header(ax, title, subtitle, pad=42.0, x_offset=-30.0)
+    return fig, ax
+
+
+#: Default series of :func:`plot_curve_library`: (curve id, label, colour role, line style).
+_LIBRARY_BUILDING_CURVES: tuple[tuple[str, str, str, str], ...] = (
+    ("wtc.building.RES", "Residential, light frame", "accent", "-"),
+    ("wtc.building.COM", "Commercial, engineered", "accent_orange", "-"),
+    ("wtc.building.IND", "Industrial, metal building", "green", "-"),
+    ("wtc.building.DC.envelope", "Data-centre envelope", "purple", "-"),
+    ("wtc.me.DC.yard", "Data-centre M&E yard", "red", "--"),
+)
+
+
+def plot_curve_library(
+    library=None,
+    *,
+    curves: Sequence[tuple[str, str, str, str]] | None = None,
+    fallback: str | None = "wtc.fallback.UNK",
+    wind_range: tuple[float, float] = (40.0, 170.0),
+    ax: Axes | None = None,
+    title: str | None = "Building damage curves in the curve library",
+    subtitle: str | None = None,
+    theme: str | None = None,
+) -> tuple[Figure, Axes]:
+    """Mean damage ratio of curve-library wind curves against wind.
+
+    One line per curve, with the Saffir-Simpson hurricane thresholds marked and
+    the calibrated aggregate fallback drawn dotted for comparison.
+
+    Parameters
+    ----------
+    library : natcat.vulnerability.CurveLibrary, optional
+        The library; ``None`` loads the packaged one.
+    curves : sequence of tuple, optional
+        ``(curve id, label, colour role, line style)`` per line, the colour role
+        a :data:`~natcat.plotting.style.PALETTE` key. Defaults to the building
+        curves of the four model classes and the data-centre M&E yard.
+    fallback : str or None, default "wtc.fallback.UNK"
+        Id of an aggregate curve to add dotted, evaluated at a 10 M location
+        value; ``None`` leaves it out.
+    wind_range : tuple of float, default (40, 170)
+        Wind range in knots.
+    ax : matplotlib.axes.Axes, optional
+        Existing axes to draw on.
+    title : str, optional
+        Header of the figure; ``None`` draws no header.
+    subtitle : str, optional
+        Second header line; defaults to the library version.
+    theme : {"light", "dark"}, optional
+        Theme to draw in. Defaults to the theme of ``ax``'s figure, or to
+        ``default_theme("chart")``.
+
+    Returns
+    -------
+    tuple[matplotlib.figure.Figure, matplotlib.axes.Axes]
+
+    Examples
+    --------
+    >>> fig, ax = plot_curve_library()
+    >>> len(ax.get_legend().get_texts())
+    6
+    """
+    if library is None:
+        from natcat.vulnerability import CurveLibrary
+
+        library = CurveLibrary.load()
+    series = list(curves) if curves is not None else list(_LIBRARY_BUILDING_CURVES)
+    wind = np.linspace(wind_range[0], wind_range[1], 261)
+
+    with style_context(_resolve_theme(theme, ax)):
+        import matplotlib.pyplot as plt
+
+        if ax is None:
+            fig, ax = plt.subplots(figsize=(7.6, 4.4))
+        else:
+            fig = ax.figure
+        for curve_id, label, role, style in series:
+            damage_ratio = np.asarray(library.get_by_id(curve_id).mdr(wind))
+            ax.plot(wind, damage_ratio, color=PALETTE[role], lw=2.0, ls=style, label=label)
+        if fallback is not None:
+            damage_ratio = np.asarray(
+                library.get_by_id(fallback).mdr(wind, tiv=np.full(wind.size, 1e7))
+            )
+            ax.plot(wind, damage_ratio, color=PALETTE["muted"], lw=1.6, ls=":",
+                    label="Fallback: calibrated Emanuel (2011)")  # fmt: skip
+        _journal_frame(ax)
+        ax.set_xlim(*wind_range)
+        ax.set_ylim(0, 1)
+        ax.set_xlabel("1-min sustained wind at 10 m (kt)")
+        ax.set_ylabel("Mean damage ratio (–)")
+        for category in ("C1", "C2", "C3", "C4", "C5"):
+            kt = SAFFIR_SIMPSON[category][0]
+            if wind_range[0] < kt < wind_range[1]:
+                ax.axvline(kt, color=PALETTE["grid"], lw=0.8, zorder=0)
+                ax.text(kt + 1, 0.975, category, color=PALETTE["muted"], fontsize=7.5, va="top")
+        ax.legend(loc="upper left", bbox_to_anchor=(0.0, 0.93), frameon=False, fontsize=8)
+
+        if title:
+            if subtitle is None:
+                subtitle = (
+                    f"Mean damage ratio by occupancy, curve library {library.version} · "
+                    "Hazus-derived logistic forms"
+                )
+            add_header(ax, title, subtitle)
     return fig, ax
 
 

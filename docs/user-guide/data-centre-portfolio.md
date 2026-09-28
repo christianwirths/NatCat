@@ -96,6 +96,11 @@ result.library_version                    # '2026.09.2'
 Coverage 2 is zero here because the synthetic portfolio has no `OtherTIV`: the M&E yard is split
 out of `BuildingTIV` and its loss is reported on coverage 1.
 
+![Downtime per site and loss by coverage for Hurricane Michael on the synthetic data-centre portfolio](../assets/figures/dc_michael.png#only-light){ width="100%" }
+![Downtime per site and loss by coverage for Hurricane Michael on the synthetic data-centre portfolio](../assets/figures/dc_michael_dark.png#only-dark){ width="100%" }
+*Figure: a, BI days per site against peak marine 1-min sustained wind (kt), by Uptime tier; b,
+ground-up loss per OED coverage (million USD) of Hurricane Michael on the 40-site portfolio above.*
+
 `result.locations` holds one row per location: `LocNumber`, `intensity_WTC`, `gu_1`..`gu_4`,
 `gross_1`..`gross_4` and `bi_days` (modelled downtime, NaN on non-data-centre rows). `bi_days` is
 capped by `BIPOI` and reduced by `BIWaitingPeriod`.

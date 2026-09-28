@@ -596,6 +596,64 @@ def test_bad_mask_length_raises(model: DataCentreModel):
         model.components(np.full(2, 100.0), portfolio, np.array([True]))
 
 
+# -- availability timeline --------------------------------------------------
+def worked_example_site(n: int = 1, **columns) -> Portfolio:
+    """The methodology page's worked example: 40 M / 60 M / 15 M BI, Tier III diesel."""
+    return make_portfolio(
+        n,
+        BuildingTIV=np.full(n, 40e6),
+        ContentsTIV=np.full(n, 60e6),
+        BITIV=np.full(n, 15e6),
+        NatCatTier=np.full(n, 3.0),
+        **columns,
+    )
+
+
+@pytest.mark.parametrize(("wind", "bi_days"), [(100.0, 22.113), (120.0, 101.974)])
+def test_availability_timeline_integrates_to_the_bi_days(
+    model: DataCentreModel, wind: float, bi_days: float
+):
+    portfolio = worked_example_site()
+    winds = np.array([wind])
+    damage = model.components(winds, portfolio)
+    downtime = model.downtime(damage, winds, portfolio)
+    timeline = model.availability_timeline(damage, winds, portfolio)
+
+    assert timeline.days_lost[0] == pytest.approx(downtime.bi_days[0], abs=1e-12)
+    assert downtime.bi_days[0] == pytest.approx(bi_days, abs=1e-3)
+    # Independently of the midpoint rule: sample A(t) finely and integrate 1 - A.
+    edges = timeline.breakpoints[0]
+    t = np.linspace(edges[0], edges[-1], 365 * 200 + 1)
+    interval = np.clip(np.searchsorted(edges, t, side="right") - 1, 0, edges.size - 2)
+    lost = np.sum((1.0 - timeline.availability[0][interval][:-1]) * np.diff(t))
+    assert lost == pytest.approx(downtime.bi_days[0], abs=1e-2)
+
+
+def test_availability_timeline_is_the_minimum_of_its_constraints(model: DataCentreModel):
+    winds = np.array([60.0, 100.0, 140.0])
+    portfolio = worked_example_site(3, BIWaitingPeriod=[0.0, 2.0, 0.0], BIPOI=[365, 365, 30])
+    damage = model.components(winds, portfolio)
+    timeline = model.availability_timeline(damage, winds, portfolio)
+
+    assert timeline.breakpoints.shape == (3, 9)
+    assert np.all(np.diff(timeline.breakpoints, axis=1) >= 0.0)
+    assert timeline.breakpoints[:, 0].tolist() == [0.0, 2.0, 0.0]
+    assert timeline.breakpoints[:, -1].tolist() == [365.0, 367.0, 30.0]
+    np.testing.assert_array_equal(
+        timeline.availability,
+        np.minimum(timeline.power, np.minimum(timeline.q_env, timeline.q_it)),
+    )
+    np.testing.assert_allclose(
+        timeline.days_lost, model.downtime(damage, winds, portfolio).bi_days, atol=1e-12
+    )
+
+
+def test_availability_timeline_checks_the_mask(model: DataCentreModel):
+    portfolio = make_portfolio(2)
+    with pytest.raises(ValueError, match="availability_timeline"):
+        model.availability_timeline(zero_damage(1), np.full(2, 100.0), portfolio)
+
+
 # -- the default mask -------------------------------------------------------
 def mixed_portfolio() -> Portfolio:
     """Two data centres with a warehouse between them."""

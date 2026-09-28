@@ -596,6 +596,158 @@ def fig_synthetic_tracks(ctx: FigureCache) -> None:
     _save(fig, FIGURES_DIR / "synthetic_tracks.png")
 
 
+# Data-centre explainer figures. All but the last two need no data files: they
+# evaluate the model on the methodology page's worked-example site.
+DATACENTRE_SOURCE = (
+    "Source: natcat DataCentreModel, curve library {library}, data-centre parameter set {params}"
+)
+#: The user guide's 40-site synthetic portfolio: (n, seed, (lat_min, lat_max, lon_min, lon_max)).
+DATACENTRE_PORTFOLIO = (40, 7, (29.3, 31.2, -87.0, -84.0))
+
+
+def _datacentre_model(ctx: FigureCache):
+    """The data-centre model on the packaged library, built once per run."""
+    model = getattr(ctx, "_datacentre_model", None)
+    if model is None:
+        from natcat.vulnerability import DataCentreModel
+
+        model = ctx._datacentre_model = DataCentreModel()
+    return model
+
+
+def _datacentre_source(ctx: FigureCache) -> str:
+    model = _datacentre_model(ctx)
+    return DATACENTRE_SOURCE.format(library=model.library.version, params=model.params.version)
+
+
+def _datacentre_michael(ctx: FigureCache):
+    """Michael on the user guide's synthetic data-centre portfolio.
+
+    The default (linear) track interpolation, not the spline of the map figures, so
+    the numbers match the user guide's ``by_coverage()`` output.
+    """
+    cached = getattr(ctx, "_datacentre_michael_cache", None)
+    if cached is None:
+        from natcat.exposure import synthetic_datacentre_portfolio
+        from natcat.tracks import load_best_track
+
+        n, seed, bounds = DATACENTRE_PORTFOLIO
+        track = load_best_track(MICHAEL_YEAR, MICHAEL_BASIN, MICHAEL_STORM_NUMBER)
+        portfolio = synthetic_datacentre_portfolio(n, seed=seed, bounds=bounds)
+        cached = ctx._datacentre_michael_cache = (track, portfolio)
+    return cached
+
+
+@figure("dc_components")
+def fig_dc_components(ctx: FigureCache) -> None:
+    from natcat.plotting import add_source_note, plot_datacentre_components
+
+    fig, _ = plot_datacentre_components(_datacentre_model(ctx))
+    add_source_note(fig, _datacentre_source(ctx))
+    _save(fig, FIGURES_DIR / "dc_components.png")
+
+
+@figure("dc_timeline")
+def fig_dc_timeline(ctx: FigureCache) -> None:
+    from natcat.plotting import add_source_note, plot_datacentre_timeline
+
+    fig, _ = plot_datacentre_timeline(_datacentre_model(ctx), winds=(100.0, 120.0))
+    add_source_note(fig, _datacentre_source(ctx))
+    _save(fig, FIGURES_DIR / "dc_timeline.png")
+
+
+@figure("dc_wind_response")
+def fig_dc_wind_response(ctx: FigureCache) -> None:
+    from natcat.plotting import add_source_note, plot_datacentre_wind_response
+
+    fig, _ = plot_datacentre_wind_response(_datacentre_model(ctx))
+    add_source_note(fig, _datacentre_source(ctx))
+    _save(fig, FIGURES_DIR / "dc_wind_response.png")
+
+
+@figure("dc_tier")
+def fig_dc_tier(ctx: FigureCache) -> None:
+    from natcat.plotting import add_source_note, plot_datacentre_tiers
+
+    fig, _ = plot_datacentre_tiers(_datacentre_model(ctx), reference_wind=100.0)
+    add_source_note(fig, _datacentre_source(ctx))
+    _save(fig, FIGURES_DIR / "dc_tier.png")
+
+
+@figure("dc_michael")
+def fig_dc_michael(ctx: FigureCache) -> None:
+    from natcat.hazards import TropicalCycloneHazard
+    from natcat.loss import LossEngine
+    from natcat.plotting import add_source_note, plot_datacentre_event
+    from natcat.vulnerability import LibraryVulnerability
+
+    model = _datacentre_model(ctx)
+    track, portfolio = _datacentre_michael(ctx)
+    engine = LossEngine(LibraryVulnerability(model.library), datacentre=model)
+    result = engine.compute(TropicalCycloneHazard(track), portfolio, event_id="AL142018")
+    n, seed, _ = DATACENTRE_PORTFOLIO
+    fig, _ = plot_datacentre_event(
+        result,
+        portfolio,
+        title="Hurricane Michael (2018) on a synthetic data-centre portfolio",
+        subtitle=(
+            f"{n} sites, Florida Panhandle and south Georgia; marine wind field; library curves "
+            "and downtime model"
+        ),
+    )
+    add_source_note(
+        fig,
+        f"Source: NHC ATCF best track AL142018; synthetic_datacentre_portfolio({n}, seed={seed}); "
+        "natcat LossEngine",
+    )
+    _save(fig, FIGURES_DIR / "dc_michael.png")
+
+
+@figure("dc_land")
+def fig_dc_land(ctx: FigureCache) -> None:
+    from natcat.hazards import TropicalCycloneHazard
+    from natcat.plotting import add_source_note, plot_site_wind_reduction
+
+    track, portfolio = _datacentre_michael(ctx)
+    coords = np.column_stack([portfolio.column("Latitude"), portfolio.column("Longitude")])
+    coords = coords.astype(float)
+    land = ctx.site_coefficients
+
+    def peak(**kwargs) -> np.ndarray:
+        return np.asarray(TropicalCycloneHazard(track, **kwargs).compute_intensity(coords), float)
+
+    marine = peak()
+    fig, _ = plot_site_wind_reduction(
+        marine,
+        peak(land_surface=land),
+        peak(land_surface=land, intensity_measure="gust_3s"),
+        title="Land surface at the data-centre sites, Hurricane Michael",
+        subtitle=(
+            f"{marine.size} synthetic sites; site coefficients from ESA WorldCover, 8 wind "
+            "sectors, 3 km upwind fetch"
+        ),
+    )
+    add_source_note(
+        fig,
+        "Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data "
+        "(2021), CC-BY 4.0 · NHC ATCF best track AL142018",
+    )
+    _save(fig, FIGURES_DIR / "dc_land.png")
+
+
+@figure("curve_library")
+def fig_curve_library(ctx: FigureCache) -> None:
+    from natcat.plotting import add_source_note, plot_curve_library
+
+    fig, _ = plot_curve_library(_datacentre_model(ctx).library)
+    add_source_note(
+        fig,
+        "Source: natcat curve library (Hazus 5.1 analogues); fallback fitted to 7 US landfall "
+        "losses",
+    )
+    _save(fig, FIGURES_DIR / "curve_library.png")
+
+
 def _simulation_source(ctx: FigureCache) -> str:
     """Source line shared by the figures drawn from the loss simulation."""
     exposure = "synthetic exposure" if ctx.args.skip_litpop else "LitPop exposure (CLIMADA)"

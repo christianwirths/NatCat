@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 __all__ = [
     "plot_damage_comparison",
     "plot_site_coefficient_map",
+    "plot_site_wind_reduction",
     "plot_station_validation",
     "plot_wind_field_panels",
 ]
@@ -280,16 +281,11 @@ def _scatter_panel(
     ax.set_xlabel("Observed (kt)")
     ax.set_ylabel("Modelled (kt)")
     halo = [path_effects.withStroke(linewidth=2.6, foreground=PALETTE["surface"])]
+    # A horizontal label at the upper end of the 1:1 line, and the band in the
+    # key, rather than text rotated along the diagonal.
     ax.annotate(
-        f"\u00b1{band_ms:.0f} m/s", (0.80 * top, 0.80 * top - band),
-        xytext=(3, -3), textcoords="offset points", rotation=45, rotation_mode="anchor",
-        transform_rotates_text=True, ha="left", va="top", fontsize=7.5, color=PALETTE["muted"],
-        path_effects=halo, zorder=7,
-    )  # fmt: skip
-    ax.annotate(
-        "1:1", (0.86 * top, 0.86 * top), xytext=(-3, 3), textcoords="offset points",
-        rotation=45, rotation_mode="anchor", transform_rotates_text=True, ha="right",
-        va="bottom", fontsize=7.5, color=PALETTE["muted"], path_effects=halo, zorder=7,
+        "1:1", (0.96 * top, 0.96 * top), xytext=(-5, 0), textcoords="offset points",
+        ha="right", va="center", fontsize=7.5, color=PALETTE["muted"], zorder=7,
     )  # fmt: skip
     marine, land = _error_metrics(marine_kt, observed_kt), _error_metrics(land_kt, observed_kt)
     _stat_table(
@@ -304,13 +300,21 @@ def _scatter_panel(
         fontsize=7.2,
     )
     if key:
+        from matplotlib.patches import Patch
+
+        handles, _ = ax.get_legend_handles_labels()
+        handles.append(
+            Patch(facecolor=PALETTE["accent"], alpha=0.16, edgecolor="none",
+                  label=f"Shaded: within \u00b1{band_ms:.0f} m/s of 1:1")
+        )  # fmt: skip
         legend = ax.legend(
-            loc="upper left", fontsize=7.5, scatterpoints=1, handletextpad=0.4,
-            labelspacing=0.45, borderaxespad=0.3, labelcolor=PALETTE["ink"],
+            handles=handles, loc="upper left", fontsize=7.5, scatterpoints=1,
+            handletextpad=0.4, labelspacing=0.45, borderaxespad=0.3, labelcolor=PALETTE["ink"],
         )  # fmt: skip
         for handle in legend.legend_handles:
-            handle.set_sizes([26])
-            handle.set_alpha(1.0)
+            if hasattr(handle, "set_sizes"):
+                handle.set_sizes([26])
+                handle.set_alpha(1.0)
         for text in legend.get_texts():
             text.set_path_effects(halo)
     if letter:
@@ -925,4 +929,100 @@ def plot_damage_comparison(
                 "calibrated curve",
                 pad=26.0,
             )
+    return fig, axes
+
+
+def plot_site_wind_reduction(
+    marine: Sequence[float],
+    sustained: Sequence[float],
+    gust: Sequence[float] | None = None,
+    *,
+    wind_range: tuple[float, float] = (20.0, 145.0),
+    ratio_range: tuple[float, float] = (0.5, 1.0),
+    title: str | None = "Land surface at the sites",
+    subtitle: str | None = None,
+    theme: str | None = None,
+) -> tuple[Figure, np.ndarray]:
+    """Over-land against marine peak wind at a set of sites, and their ratio.
+
+    Panel **a**: peak over-land 1-minute sustained wind (and 3-second gust, if
+    given) against the peak marine 1-minute sustained wind at each site, with
+    the 1:1 line. Panel **b**: histogram of the over-land / marine sustained
+    ratio across the sites, with its median marked.
+
+    Parameters
+    ----------
+    marine, sustained : array_like
+        ``(N,)`` peak marine and over-land 1-minute sustained wind per site, in
+        knots, e.g. from :meth:`TropicalCycloneHazard.compute_intensity
+        <natcat.hazards.TropicalCycloneHazard.compute_intensity>` without and
+        with ``land_surface=``.
+    gust : array_like, optional
+        ``(N,)`` peak over-land 3-second gust per site, in knots.
+    wind_range : tuple of float, default (20, 145)
+        Range of both wind axes of panel **a**, in knots.
+    ratio_range : tuple of float, default (0.5, 1.0)
+        Range of the ratio axis of panel **b**, split into 20 bins.
+    title : str, optional
+        Header of the figure; ``None`` draws no header.
+    subtitle : str, optional
+        Second header line; defaults to the number of sites.
+    theme : {"light", "dark"}, optional
+        Theme to draw in; defaults to the active chart theme.
+
+    Returns
+    -------
+    tuple[matplotlib.figure.Figure, numpy.ndarray]
+        The figure and its two axes.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> fig, axes = plot_site_wind_reduction(np.array([80.0, 100.0]), np.array([50.0, 70.0]))
+    >>> axes.shape
+    (2,)
+    """
+    from natcat.plotting.style import journal_axes
+
+    marine = np.asarray(marine, dtype=np.float64)
+    sustained = np.asarray(sustained, dtype=np.float64)
+    ratio = sustained / marine
+    median = float(np.median(ratio))
+
+    with style_context(theme):
+        import matplotlib.pyplot as plt
+
+        fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.3),
+                                 gridspec_kw={"wspace": 0.3, "width_ratios": [1.2, 1]})  # fmt: skip
+        a, b = axes
+        a.plot(wind_range, wind_range, color=PALETTE["grid"], lw=1, zorder=0)
+        a.text(wind_range[1] - 2.0, wind_range[1] - 2.0, "1:1", color=PALETTE["muted"],
+               fontsize=7.5, ha="right", va="top")  # fmt: skip
+        if gust is not None:
+            a.scatter(marine, np.asarray(gust, dtype=np.float64), s=30,
+                      color=PALETTE["accent_orange"], edgecolor=PALETTE["surface"], lw=0.6,
+                      label="Over-land 3-s gust", zorder=3)  # fmt: skip
+        a.scatter(marine, sustained, s=30, color=PALETTE["accent"], edgecolor=PALETTE["surface"],
+                  lw=0.6, label="Over-land 1-min sustained", zorder=3)  # fmt: skip
+        journal_axes(a, grid="y")
+        a.set_xlim(*wind_range)
+        a.set_ylim(*wind_range)
+        a.set_xlabel("Peak marine 1-min sustained wind at the site (kt)")
+        a.set_ylabel("Peak over-land wind at the site (kt)")
+        a.legend(loc="upper left", frameon=False, fontsize=8)
+        add_panel_label(a, "a", "Wind at each site")
+
+        b.hist(ratio, bins=np.linspace(ratio_range[0], ratio_range[1], 21),
+               color=PALETTE["accent"], edgecolor=PALETTE["surface"], lw=0.6)  # fmt: skip
+        b.axvline(median, color=PALETTE["ink"], lw=1.2, ls="--")
+        b.text(median + 0.024 * (ratio_range[1] - ratio_range[0]), b.get_ylim()[1] * 0.78,
+               f"median {median:.2f}", fontsize=8, color=PALETTE["ink"])  # fmt: skip
+        journal_axes(b, grid="y")
+        b.set_xlim(*ratio_range)
+        b.set_xlabel("Over-land / marine sustained wind (–)")
+        b.set_ylabel("Number of sites")
+        add_panel_label(b, "b", "Reduction factor across sites")
+
+        if title:
+            add_header(a, title, subtitle or f"{marine.size} sites", pad=26.0)
     return fig, axes
