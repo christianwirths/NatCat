@@ -310,7 +310,7 @@ def _category_key(ax: Axes, *, anchor: tuple[float, float] = (1.0, -0.125)) -> N
     ax.text(
         x0,
         anchor[1] + 0.030,
-        "Storm intensity (Saffir-Simpson)",
+        "Storm intensity (Saffir–Simpson)",
         transform=ax.transAxes,
         fontsize=8,
         fontweight="medium",
@@ -330,7 +330,14 @@ def _category_key(ax: Axes, *, anchor: tuple[float, float] = (1.0, -0.125)) -> N
                 0.018,
                 transform=ax.transAxes,
                 facecolor=SAFFIR_SIMPSON_COLORS[category],
-                edgecolor="none",
+                # The pale chips get a hairline on the light ground, as the pale
+                # track runs get a casing.
+                edgecolor=(
+                    PALETTE["spine"]
+                    if figure_theme(ax.figure) != "dark" and category in _PALE_ON_LIGHT
+                    else "none"
+                ),
+                linewidth=0.6,
                 clip_on=False,
                 zorder=10,
             )
@@ -608,6 +615,9 @@ _CATEGORY_TRACK_ALPHA: dict[str, float] = {
     "C5": 0.92,
 }
 
+#: Categories whose colour is too pale to read on the light basemap without a casing.
+_PALE_ON_LIGHT: frozenset[str] = frozenset({"C1", "C2"})
+
 #: Rank of each category, weakest first; used to draw intense segments last.
 _CATEGORY_RANK: dict[str, int] = {c: i for i, c in enumerate(SAFFIR_SIMPSON_ORDER)}
 
@@ -741,6 +751,8 @@ def _track_bundle(
         if by_category and "max_wind_speed_kt" in track:
             for category, polyline in _category_runs(track):
                 opacity = alpha if alpha is not None else _CATEGORY_TRACK_ALPHA[category]
+                if alpha is None and lift > 1.0 and category in _PALE_ON_LIGHT:
+                    opacity = 1.0  # opaque inside its casing, so it reads as yellow
                 polylines.append(polyline)
                 colors.append(to_rgba(SAFFIR_SIMPSON_COLORS[category], min(1.0, opacity * lift)))
                 ranks.append(_CATEGORY_RANK[category])
@@ -759,6 +771,26 @@ def _track_bundle(
     if not polylines:
         return None
     order = np.argsort(np.asarray(ranks), kind="stable")
+    if lift > 1.0 and by_category:
+        # On the light ground the pale categories (C1, C2: light yellows) get the
+        # thin dark casing single tracks have, so they read against light land
+        # and ocean; the stronger hues need none.
+        pale = [
+            i for i in order if SAFFIR_SIMPSON_ORDER[ranks[i]] in _PALE_ON_LIGHT and alpha is None
+        ]
+        if pale:
+            ax.add_collection(
+                LineCollection(
+                    [polylines[i] for i in pale],
+                    colors=[to_rgba(PALETTE["ink"], 0.22)] * len(pale),
+                    linewidths=linewidth + 0.8,
+                    capstyle="round",
+                    joinstyle="round",
+                    transform=ccrs.PlateCarree(),
+                    zorder=zorder - 0.05,
+                    rasterized=True,
+                )
+            )
     collection = LineCollection(
         [polylines[i] for i in order],
         colors=[colors[i] for i in order],
@@ -1257,6 +1289,16 @@ def plot_footprint(
             zorder=5,
             rasterized=True,
         )
+        # The coastline again, over the tiles: the exposure grid (LitPop, 2.5')
+        # and the 50 m coastline do not coincide, so without it the coast edge of
+        # the footprint reads as stray tiles in the sea and gaps (cells with no
+        # exposure tile) on land.
+        import cartopy.feature as cfeature
+
+        ax.add_feature(
+            cfeature.COASTLINE.with_scale("50m"), edgecolor=PALETTE["coast"], linewidth=0.7,
+            zorder=5.5,
+        )  # fmt: skip
 
         by_category = track is not None and "max_wind_speed_kt" in track.columns
         if track is not None:

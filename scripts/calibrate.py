@@ -557,7 +557,11 @@ def model_from_payload(payload: dict) -> EmanuelVulnerability:
         v_thresh_kt=float(payload["v_thresh_kt"]),
         v_half_kt=v_half,
         v_half_slope=float(payload["params"].get("v_half_slope", 0.0)),
-        v_half_bounds=(v_half - 1.0, 300.0),
+        # The lower clip bound must sit well below the fitted value: the figures
+        # draw the bootstrap and published bands with ``with_params``, which keeps
+        # these bounds, and a bound just under ``v_half`` would clip every lower
+        # ``v_half`` up to it (the band's upper edge would collapse onto the curve).
+        v_half_bounds=(min(100.0, v_half - 1.0), 300.0),
         intensity_basis=payload["basis"],
     )
 
@@ -642,14 +646,16 @@ def plot_land_figure(
             model = model_from_payload(payload)
             ax.plot(winds, model.damage_ratio(winds), color=colours[key], lw=1.8, zorder=4)
             # The onset rule stops below the key, so it never runs through its text.
-            ax.axvline(payload["v_thresh_kt"], ymax=1.0 / 1.42, color=colours[key], lw=0.8,
+            ax.axvline(payload["v_thresh_kt"], ymax=0.9 / 1.42, color=colours[key], lw=0.8,
                        ls=(0, (1.5, 2)), zorder=2)  # fmt: skip
             low, high = payload.get("v_half_bootstrap_90_kt") or (np.nan, np.nan)
             interval = f" ({low:.0f}\u2013{high:.0f})" if np.isfinite(low) else ""
             handles.append(
                 Line2D([], [], color=colours[key], lw=1.8,
-                       label=f"{short[key]}: v_thresh {payload['v_thresh_kt']:.0f} kt, "
-                             f"v_half {payload['params']['v_half_kt']:.0f} kt{interval}")
+                       label=rf"{short[key]}: $v_{{\mathrm{{thresh}}}}$ "
+                             f"{payload['v_thresh_kt']:.0f} kt, "
+                             rf"$v_{{\mathrm{{half}}}}$ {payload['params']['v_half_kt']:.0f} kt"
+                             f"{interval}")
             )  # fmt: skip
         if "land_gust" in payloads:  # only the gust curve is on the same wind as Hazus
             gusts = np.array(sorted(HAZUS_RESIDENTIAL_MDR_BY_GUST_KT))
@@ -663,7 +669,7 @@ def plot_land_figure(
             )  # fmt: skip
         handles.append(
             Line2D([], [], color=muted, lw=0.8, ls=(0, (1.5, 2)),
-                   label="v_thresh of each basis (fixed a priori)")
+                   label=r"$v_{\mathrm{thresh}}$ of each basis (fixed a priori)")
         )  # fmt: skip
         ax.set_xlim(20, 220)
         ax.set_ylim(0, 1.42)  # headroom for the key, above the saturation of every curve
@@ -671,10 +677,11 @@ def plot_land_figure(
         ax.yaxis.set_minor_locator(NullLocator())
         ax.xaxis.set_minor_locator(MultipleLocator(10))
         ax.set_xlabel("Wind speed on each curve's own basis (kt)")
-        ax.set_ylabel("Mean damage ratio")
+        ax.set_ylabel("Mean damage ratio (–)")
         ax.legend(
             handles=handles, loc="upper left", fontsize=7.2, labelcolor=ink, handlelength=1.8,
-            labelspacing=0.42, borderaxespad=0.2, title="v_half: fit (bootstrap 90 %)",
+            labelspacing=0.42, borderaxespad=0.2,
+            title=r"$v_{\mathrm{half}}$: fit (bootstrap 90 %)",
             title_fontsize=7.2, alignment="left",
         )  # fmt: skip
         ax.get_legend().get_title().set_color(muted)
@@ -701,7 +708,7 @@ def plot_land_figure(
         ax.set_xlim(-0.55, len(names) - 0.45)
         ax.tick_params(axis="x", length=0)
         ax.set_xlabel("Fitted storm (wind-driven reported damage)")
-        ax.set_ylabel("Modelled / observed loss")
+        ax.set_ylabel("Modelled / observed loss (–)")
         rows = [("Typical factor error", "in sample \u00b7 LOO")]
         for key_, payload in payloads.items():
             loo = payload.get("leave_one_out_factor_error")
@@ -736,13 +743,13 @@ def plot_land_figure(
                        markeredgecolor=PALETTE["surface"], label="Leave-one-out"),
                 Line2D([], [], color=muted, lw=1.1, ls=(0, (4, 2.5)), label="In sample"),
                 Line2D([], [], color=muted, lw=0, marker="o", ms=10, markerfacecolor="none",
-                       markeredgewidth=1.5, label="Shipped v_thresh"),
+                       markeredgewidth=1.5, label=r"Shipped $v_{\mathrm{thresh}}$"),
             ],
             loc="upper left", fontsize=7.2, labelcolor=ink, handlelength=2.0, ncols=3,
             columnspacing=1.4, borderaxespad=0.2,
         )  # fmt: skip
-        ax.set_xlabel("Damage onset v_thresh, fixed a priori (kt)")
-        ax.set_ylabel("Typical factor error")
+        ax.set_xlabel(r"Damage onset $v_{\mathrm{thresh}}$, fixed a priori (kt)")
+        ax.set_ylabel("Typical factor error (×)")
         ax.set_ylim(top=ax.get_ylim()[1] + 0.6)
         ax.xaxis.set_minor_locator(MultipleLocator(1))
         plotting.add_panel_label(ax, "c", "Factor error against the damage onset",
@@ -764,7 +771,7 @@ def plot_land_figure(
                           ["0", "20", "40", "60", "80", "100"])  # fmt: skip
             ax.tick_params(axis="x", length=0)
             ax.set_ylabel("Share of Michael's modelled loss (%)")
-            ax.set_xlabel("Distance to open water")
+            ax.set_xlabel("Distance to open water (km)")
             plotting.add_panel_label(ax, "d", "Michael (2018): loss by distance to open water",
                                      x_offset=-34.0)  # fmt: skip
         else:
@@ -779,8 +786,9 @@ def plot_land_figure(
         add_header(
             axes[0, 0],
             "Calibrated Emanuel damage curve on three wind bases",
-            f"v_half fitted per basis to {n_fit} wind-driven US landfalls (NHC reported "
-            f"damage{basis}); v_thresh fixed a priori; LitPop exposure",
+            rf"$v_{{\mathrm{{half}}}}$ fitted per basis to {n_fit} wind-driven US landfalls "
+            f"(NHC reported damage{basis}); "
+            r"$v_{\mathrm{thresh}}$ fixed a priori; LitPop exposure",
             pad=26.0,
             x_offset=-34.0,
         )
@@ -822,17 +830,20 @@ def render_figures(
         def draw_scatter():
             fig, _ = plotting.plot_calibration(
                 result,
-                initial_label="Before calibration: Emanuel (2011) default curve",
+                initial_label="Before calibration: CLIMADA default curve",
                 title="Modelled against observed loss per US hurricane landfall",
                 subtitle=(
                     f"{len(result.table)} landfalls, {n_fit} with wind-driven damage fitted; "
                     f"observed losses {norm}; log scales"
                 ),
                 loo_factor_error=marine.get("leave_one_out_factor_error"),
+                reference_year=reference_year if normalisation != "none" else None,
             )
             plotting.add_source_note(
                 fig,
-                f"Observed: NHC Tropical Cyclone Reports, {norm} \u00b7 Exposure: LitPop (CLIMADA)",
+                f"Observed: NHC Tropical Cyclone Reports, {norm} \u00b7 "
+                "Exposure: LitPop (CLIMADA)\n"
+                "Starting curve: CLIMADA default after Sealy & Strobl (2017)",
             )
             return fig
 
@@ -848,13 +859,15 @@ def render_figures(
                 interval=(low, high),
                 title="Calibrated damage function against published curves",
                 subtitle=(
-                    f"Emanuel (2011) form, v_half fitted to {n_fit} wind-driven US landfalls; "
+                    rf"Emanuel (2011) form, $v_{{\mathrm{{half}}}}$ fitted to {n_fit} wind-driven "
+                    "US landfalls; "
                     "over-water 1-minute sustained wind"
                 ),
             )
             plotting.add_source_note(
                 fig,
-                "Published range: Emanuel (2011), Eberenz et al. (2021) \u00b7 "
+                "Published range: Sealy & Strobl (2017, CLIMADA default), Eberenz et al. (2021) "
+                "\u00b7 "
                 f"Observed: NHC Tropical Cyclone Reports, {norm}",
             )
             return fig

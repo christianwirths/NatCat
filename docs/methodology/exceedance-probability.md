@@ -23,14 +23,16 @@ for OEP), the exceedance probability at \(x\) is the fraction of years above it:
 \hat{P}(L > x) = \frac{1}{N} \sum_{i=1}^{N} \mathbb{1}[L_i > x]
 \]
 
-It is unbiased where the sample is dense, but cannot resolve probabilities below about \(1/N\): a
-1,000-year simulation cannot directly estimate a 1-in-2,000-year loss.
+It is unbiased at every \(x\), with relative standard error \(\sqrt{(1-p)/(Np)}\) at
+exceedance probability \(p\): about 10 % at \(p\) = 0.1 and 32 % at \(p\) = 0.01 for
+\(N\) = 1,000. It cannot resolve probabilities below about \(1/N\): a 1,000-year simulation
+cannot directly estimate a 1-in-2,000-year loss.
 
 ## Generalised Pareto tail
 
 Above a threshold \(u\) (`tail_quantile`, default the 95th percentile), NatCat fits a generalised
 Pareto distribution (GPD, `scipy.stats.genpareto`) to the excesses \(L_i - u\). By the
-Pickands-Balkema-de Haan theorem, threshold exceedances of a well-behaved distribution converge to
+Pickands–Balkema–de Haan theorem, threshold exceedances of a well-behaved distribution converge to
 a GPD as the threshold rises.
 
 \[
@@ -44,8 +46,8 @@ automatically and are vectorised over thresholds.
 
 ![AEP and OEP curves, empirical below the tail threshold and GPD above it](../assets/figures/ep_curves.png#only-light){ width="100%" }
 ![AEP and OEP curves, empirical below the tail threshold and GPD above it](../assets/figures/ep_curves_dark.png#only-dark){ width="100%" }
-*Figure: exceedance probability vs. loss on a log-log scale; the kink at the 95th percentile marks
-the empirical/GPD transition.*
+*Figure: annual exceedance probability (dimensionless, right axis return period in years) against
+loss (USD) on log-log axes; the kink at the 95th percentile marks the empirical/GPD transition.*
 
 ## OEP is clipped to AEP
 
@@ -77,12 +79,11 @@ from natcat.financial import ExceedanceProbability
 
 ep = ExceedanceProbability.from_simulation(results, tail_quantile=0.95)
 print(f"AAL: ${ep.aal:,.0f}")
-print(f"1-in-100-year OEP loss: ${ep.loss_at_return_period(100, kind='oep'):,.0f}")
+oep_100 = float(ep.loss_at_return_period(100, kind="oep")[0])   # returns an array
+print(f"1-in-100-year OEP loss: ${oep_100:,.0f}")
 ```
 
 ## References
 
 - Coles, S. (2001). *An Introduction to Statistical Modeling of Extreme Values.* Springer Series in
   Statistics.
-- Grossi, P., & Kunreuther, H. (Eds.). (2005). *Catastrophe Modeling: A New Approach to Managing
-  Risk.* Springer.

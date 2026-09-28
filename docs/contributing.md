@@ -52,17 +52,26 @@ and skipped by default.
 mkdocs serve
 ```
 
-serves a live-reloading copy at `http://127.0.0.1:8000`. CI builds the static site with
+serves a live-reloading copy at `http://127.0.0.1:8000`. Before opening a PR, build it the way CI
+does:
 
 ```bash
 mkdocs build --strict
 ```
 
-which fails on warnings such as broken internal links or missing nav targets.
+The `validation` block in `mkdocs.yml` reports broken internal links, links to missing anchors,
+absolute links and pages left out of the nav as warnings, and `--strict` turns every warning into
+a failure. The Docs workflow (`.github/workflows/docs.yml`) deploys with
+`mkdocs gh-deploy --strict`, so a page that fails this check never reaches the published site.
+`docs/agents/` holds internal notes and is excluded from the build (`exclude_docs`).
+
+Links inside the example notebooks are not checked: `mkdocs-jupyter` renders each notebook at
+`notebooks/<name>/`, so write their links as site URLs two levels up, e.g.
+`../../methodology/calibration/#limitations`, and check them in the built site.
 
 ## Pull requests
 
 - Keep changes focused; prefer several small PRs over one large one.
-- Add or update tests for any behavior change.
+- Add or update tests for any behaviour change.
 - Run `ruff check` and `pytest` locally before opening a PR.
 - Update `docs/changelog.md` for any user-facing change.

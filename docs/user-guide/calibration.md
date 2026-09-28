@@ -48,6 +48,8 @@ reads your own CSV (insured losses, another country, another storm set). Require
 (`REQUIRED_COLUMNS`): `storm_id`, `name`, `year`, `basin`, `storm_number`, `observed_loss_usd`,
 `loss_year`. Optional columns:
 
+*Table: Optional columns of the observed-loss table; `weight` dimensionless, losses in USD.*
+
 | Column | Meaning |
 |---|---|
 | `damage_driver` | `wind` / `mixed` / `surge` / `flood`; copied to each case's `meta["damage_driver"]`. `scripts/calibrate.py` fits the `wind` rows only |
@@ -108,6 +110,8 @@ result = calibrator.fit(method="global", maxiter=200, seed=0)
 with `params` and `with_params`, including `EmanuelVulnerability`, `ValueDependentVulnerability`
 and `WindVulnerability`.
 
+*Table: `Calibrator` options; bounds in the parameter's own unit (kt for `v_half_kt`).*
+
 | Option | Effect |
 |---|---|
 | `param_names` | Fit only these parameters; the rest stay at their starting values. The shipped fit uses `["v_half_kt"]` |
@@ -119,6 +123,9 @@ If the optimiser does not improve on the start, `fit` keeps the starting paramet
 warning.
 
 `CalibrationResult` holds:
+
+*Table: Attributes of `CalibrationResult`; the objective is in squared \(\log_{10}\) units, losses
+in USD.*
 
 | Attribute | Content |
 |---|---|
@@ -168,6 +175,8 @@ plotting.plot_damage_functions(
 plotting.plot_wind_field_fit(radii, fit)
 ```
 
+*Table: Calibration plotting functions and what each draws; no units.*
+
 | Function | Draws |
 |---|---|
 | `plot_calibration` | Modelled vs observed loss, log-log, with the 1:1 line, a `band_factor` band (default 2), pre-calibration points and storm labels. Storms with `in_fit == False` in the table are hollow |
@@ -180,8 +189,9 @@ Each returns `(fig, ax)` (`plot_wind_field_fit` returns `(fig, axes)`) and takes
 
 ![Modelled vs observed storm loss, before and after calibration](../assets/figures/calibration_scatter.png#only-light){ width="100%" }
 ![Modelled vs observed storm loss, before and after calibration](../assets/figures/calibration_scatter_dark.png#only-dark){ width="100%" }
-*Figure: modelled against observed loss; filled markers are the seven fitted wind-driven storms,
-hollow markers the mixed storms that were scored only.*
+*Figure: modelled against observed loss (2018 USD); filled markers are the seven fitted wind-driven
+storms, hollow markers the mixed storms that were scored only; numbered markers are named under the
+statistics table.*
 
 ## Using the calibrated model
 
@@ -230,11 +240,15 @@ cases = cases_from_inputs(
 `scripts/calibrate.py --bases marine,land_sustained,land_gust --land-surface PATH` fits all three
 and writes them to `docs/assets/data/calibration_result.json` under `bases`:
 
-| Basis | \(v_{\text{half}}\) | In-sample | Leave-one-out |
+*Table: Shipped half-damage wind and loss-fit error per wind basis, seven wind-driven storms;
+\(v_{\text{half}}\) in kt on that basis's own wind, factor errors dimensionless (modelled /
+observed).*
+
+| Basis | \(v_{\text{half}}\) (kt) | In-sample factor error (×) | Leave-one-out factor error (×) |
 |---|---|---|---|
-| `marine_1min` (default) | 163 kt | 2.43x | 2.83x |
-| `land_sustained_1min` | 118 kt | 2.22x | 2.51x |
-| `land_gust_3s` | 168 kt | 2.18x | 2.46x |
+| `marine_1min` (default) | 163 | 2.43 | 2.83 |
+| `land_sustained_1min` | 118 | 2.22 | 2.51 |
+| `land_gust_3s` | 168 | 2.18 | 2.46 |
 
 Each basis has its own a-priori \(v_{\text{thresh}}\), which is never fitted.
 `EmanuelVulnerability.calibrated(basis)` returns a set and `EmanuelVulnerability.for_hazard(hazard)`
@@ -244,6 +258,8 @@ comparison is in the JSON as `basis_comparison`); see
 [Land surface](../methodology/land-surface.md).
 
 ## Reference
+
+*Table: Calibration signatures; winds in kt, radii in nm, `margin_deg` in degrees, losses in USD.*
 
 | Signature | Returns |
 |-----------|---------|

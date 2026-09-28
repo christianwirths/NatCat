@@ -27,10 +27,10 @@ import pandas as pd
 from natcat.plotting.curves import _resolve_theme
 from natcat.plotting.style import (
     PALETTE,
-    SAFFIR_SIMPSON,
     add_header,
     add_panel_label,
     journal_axes,
+    mark_saffir_simpson,
     style_context,
 )
 
@@ -68,7 +68,11 @@ _ROMAN = {1: "I", 2: "II", 3: "III", 4: "IV"}
 #: Colour role of each component, shared by every figure in this module.
 _COMPONENT_ROLES = {"envelope": "purple", "me": "red", "it": "accent", "bi": "accent_orange"}
 #: Colour role of each Uptime tier.
-_TIER_ROLES = {1: "red", 2: "accent_orange", 3: "accent", 4: "green"}
+#: One clearly distinct hue per Uptime tier (purple, orange, blue, green), the
+#: same in every data-centre figure; a Tier III variant keeps Tier III's hue.
+_TIER_ROLES = {1: "purple", 2: "accent_orange", 3: "accent", 4: "green"}
+#: Marker per tier on scatter plots, a second cue beside the colour.
+_TIER_MARKERS = {1: "s", 2: "D", 3: "o", 4: "^"}
 
 
 def worked_example_portfolio(n: int = 1, **columns: Any) -> Portfolio:
@@ -109,15 +113,13 @@ def _model(model: DataCentreModel | None) -> DataCentreModel:
     return DataCentreModel()
 
 
-def _category_lines(ax: Axes, top: float) -> None:
-    """Thin vertical rules at the Saffir-Simpson hurricane thresholds, labelled at ``top``."""
-    low, high = ax.get_xlim()
-    for category in ("C1", "C2", "C3", "C4", "C5"):
-        kt = SAFFIR_SIMPSON[category][0]
-        if not low < kt < high:
-            continue
-        ax.axvline(kt, color=PALETTE["grid"], lw=0.8, zorder=0)
-        ax.text(kt + 1, top, category, color=PALETTE["muted"], fontsize=7.5, va="top")
+def _category_lines(ax: Axes, top: float | None = None) -> None:
+    """Saffir-Simpson hurricane thresholds on the house convention.
+
+    ``top`` is kept for backward compatibility and ignored: the labels sit at
+    the top of the plot area, as in every other figure with a wind axis.
+    """
+    mark_saffir_simpson(ax)
 
 
 def _steps(edges: np.ndarray, values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -209,9 +211,9 @@ def plot_datacentre_components(
         a.set_ylim(0, 1)
         _category_lines(a, 0.99)
         a.set_xlabel(_WIND_LABEL)
-        a.set_ylabel("Damage ratio (–)")
+        a.set_ylabel("Mean damage ratio (–)")
         a.legend(loc="upper left", bbox_to_anchor=(0, 0.93), frameon=False, fontsize=8)
-        add_panel_label(a, "a", "Damage ratio per component")
+        add_panel_label(a, "a", "Mean damage ratio per component")
 
         envelope = np.linspace(0.0, 0.7, 200)
         it_dc = np.minimum(it_link.cap, it_link.a * envelope**it_link.b)
@@ -229,8 +231,8 @@ def plot_datacentre_components(
         journal_axes(b, grid="y")
         b.set_xlim(0, 0.7)
         b.set_ylim(0, 0.9)
-        b.set_xlabel("Envelope damage ratio (–)")
-        b.set_ylabel("Contents damage ratio (–)")
+        b.set_xlabel("Envelope mean damage ratio (–)")
+        b.set_ylabel("IT contents mean damage ratio (–)")
         b.legend(loc="upper left", frameon=False, fontsize=8)
         add_panel_label(b, "b", "IT damage follows the envelope")
 
@@ -238,7 +240,8 @@ def plot_datacentre_components(
             if subtitle is None:
                 subtitle = (
                     "Curves wtc.building.DC.envelope, wtc.me.DC.yard and wtc.contents.DC.it; "
-                    f"IT = min({it_link.cap:.2f}, {it_link.a:.2f} · DR_env^{it_link.b:.2f})"
+                    rf"$\mathrm{{DR}}_{{\mathrm{{IT}}}}$ = min({it_link.cap:.2f}, "
+                    rf"{it_link.a:.2f} $\mathrm{{DR}}_{{\mathrm{{env}}}}^{{\,{it_link.b:.2f}}}$)"
                 )
             add_header(a, title, subtitle, pad=26.0)
     return fig, axes
@@ -317,16 +320,19 @@ def plot_datacentre_timeline(
         for ax, (wind, downtime, timeline), letter in zip(axes, panels, "abcdefgh", strict=False):
             edges = timeline.breakpoints[0]
             x, available = _steps(edges, timeline.availability[0])
-            ax.fill_between(x, available, 1, color=PALETTE["accent_orange"], alpha=0.22, lw=0,
+            # A neutral fill: it reads on either ground and takes no hue from the
+            # component lines drawn over it.
+            ax.fill_between(x, available, 1, color=PALETTE["muted"], alpha=0.28, lw=0,
                             label="Lost availability = BI days")  # fmt: skip
             ax.plot(x, _steps(edges, timeline.power[0])[1], color=PALETTE["red"], lw=1.4,
-                    ls="--", label="Power available, P(t)")  # fmt: skip
+                    ls="--", label=r"Power available, $P(t)$")  # fmt: skip
             ax.plot(x, _steps(edges, timeline.q_env[0])[1], color=PALETTE["purple"], lw=1.4,
-                    ls="-.", label="Envelope in service, Q_env(t)")  # fmt: skip
+                    ls="-.", label=r"Envelope in service, $Q_{\mathrm{env}}(t)$")  # fmt: skip
             ax.plot(x, _steps(edges, timeline.q_it[0])[1], color=PALETTE["accent"], lw=1.4,
-                    ls=":", label="IT in service, Q_it(t)")  # fmt: skip
+                    ls=":", label=r"IT in service, $Q_{\mathrm{IT}}(t)$")  # fmt: skip
             ax.plot(x, available, color=PALETTE["ink"], lw=2.0,
-                    label="Site availability, A(t) = min(P, Q_env, Q_it)")  # fmt: skip
+                    label=r"Site availability, $A(t)$ = min($P$, $Q_{\mathrm{env}}$, "
+                          r"$Q_{\mathrm{IT}}$)")  # fmt: skip
             journal_axes(ax, grid="y")
             ax.set_xlim(0, max_days)
             ax.set_ylim(-0.03, 1.08)
@@ -350,7 +356,7 @@ def plot_datacentre_timeline(
         if title:
             if subtitle is None:
                 subtitle = (
-                    f"{_site_label(model, site)}; the shaded area above A(t) is the business "
+                    f"{_site_label(model, site)}; the shaded area above $A(t)$ is the business "
                     "interruption"
                 )
             add_header(axes[0], title, subtitle, pad=26.0)
@@ -494,7 +500,7 @@ def _default_tier_variants(
             "Tier III, gas turbine on pipeline",
             "Tier III, gas turbine",
             {"NatCatTier": 3, "NatCatOnsitePowerType": "gas_turbine"},
-            "purple",
+            "accent",
             "--",
         )
     )
@@ -581,6 +587,13 @@ def plot_datacentre_tiers(
         names = [variant[1] for variant in variants][::-1]
         colours = [PALETTE[variant[3]] for variant in variants][::-1]
         bars = bx.barh(names, at_reference[::-1], color=colours, height=0.6)
+        # A dashed variant (same hue as its tier) gets an outlined, hatched bar.
+        for rect, variant in zip(bars, variants[::-1], strict=True):
+            if variant[4] != "-":
+                rect.set_facecolor("none")
+                rect.set_edgecolor(PALETTE[variant[3]])
+                rect.set_hatch("//////")
+                rect.set_linewidth(1.0)
         for rect, value in zip(bars, at_reference[::-1], strict=True):
             bx.text(rect.get_width() + 0.4, rect.get_y() + rect.get_height() / 2,
                     f"{value:.1f} d", va="center", fontsize=8, color=PALETTE["ink"])  # fmt: skip
@@ -659,8 +672,8 @@ def plot_datacentre_event(
             mask = shown & (tier == level)
             if mask.any():
                 a.scatter(wind[mask], bi_days[mask], s=34, color=PALETTE[_TIER_ROLES[level]],
-                          edgecolor=PALETTE["surface"], lw=0.6, label=f"Tier {_ROMAN[level]}",
-                          zorder=3)  # fmt: skip
+                          marker=_TIER_MARKERS[level], edgecolor=PALETTE["surface"], lw=0.6,
+                          label=f"Tier {_ROMAN[level]}", zorder=3)  # fmt: skip
         mask = shown & ~np.isin(tier, [1, 2, 3, 4])
         if mask.any():
             a.scatter(wind[mask], bi_days[mask], s=34, facecolor="none",

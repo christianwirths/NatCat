@@ -54,6 +54,7 @@ __all__ = [
     "add_source_note",
     "apply_style",
     "journal_axes",
+    "mark_saffir_simpson",
     "category_colormap",
     "damage_colormap",
     "default_theme",
@@ -154,10 +155,12 @@ SAFFIR_SIMPSON_COLORS: Final[dict[str, str]] = {
     "TD": "#5EBAFF",
     "TS": "#00FAF4",
     "C1": "#FFF3A0",
-    "C2": "#FFE775",
-    "C3": "#FFC140",
-    "C4": "#FF8F20",
-    "C5": "#FF6060",
+    # C2-C5 are spaced so that neighbouring categories differ by at least 20
+    # CIELAB units (C1-C2 about 30); the NHC-like sequence is kept.
+    "C2": "#FFD84D",
+    "C3": "#FFB03A",
+    "C4": "#FF8420",
+    "C5": "#FF5A5A",
 }
 
 #: Default figure size for single-axes figures (curves, histograms, EP curves).
@@ -250,17 +253,19 @@ def category_colormap() -> tuple[ListedColormap, BoundaryNorm]:
 
 
 def damage_colormap(theme: str | None = None) -> ListedColormap:
-    """Perceptually uniform sequential colormap for damage ratios (the magma family).
+    """Sequential colormap for damage ratios: one violet hue, in both themes.
 
-    Both themes use a segment of matplotlib's ``magma``, whose lightness rises
-    monotonically, so equal steps in damage ratio read as equal steps in
-    colour and the scale survives grey-scale printing and colour-vision
-    deficiency. The direction follows the ground: on the light theme low
-    damage is a pale peach and high damage a deep violet; on the dark theme
-    low damage is a dim violet and high damage a pale yellow, so the damage
-    core is always the element with the most contrast. On the dark theme the
-    lowest tenth also fades in opacity, so the faint fringe of a footprint
-    merges into the base map instead of ending in an edge.
+    Damage is violet, wind is teal (:func:`wind_colormap`) and storm tracks
+    carry the warm Saffir-Simpson colours, so the three layers never share a
+    hue when they are drawn together. Lightness changes monotonically, so
+    equal steps in damage ratio read as equal steps in colour and the scale
+    survives grey-scale printing and colour-vision deficiency. The direction
+    follows the ground: on the light theme low damage is a pale lavender and
+    high damage a deep violet; on the dark theme low damage is a dim violet and
+    high damage a pale lilac, so the damage core is always the element with
+    the most contrast. On the dark theme the lowest tenth also fades in
+    opacity, so the faint fringe of a footprint merges into the base map
+    instead of ending in an edge.
 
     Parameters
     ----------
@@ -276,20 +281,26 @@ def damage_colormap(theme: str | None = None) -> ListedColormap:
     >>> damage_colormap().N
     256
     """
-    base = mpl.colormaps["magma"]
     if (theme or active_theme()) == "dark":
-        colors = base(np.linspace(0.30, 0.99, 256))
+        ramp = LinearSegmentedColormap.from_list(
+            "natcat_damage_dark_ramp",
+            ["#3A2263", "#5B3794", "#8459C0", "#AE86DF", "#D6BDF3", "#F4EBFF"],
+        )
+        colors = ramp(np.linspace(0.0, 1.0, 256))
         colors[:, 3] = np.clip(0.55 + 0.45 * np.linspace(0.0, 1.0, 256) / 0.12, 0.0, 1.0)
         return ListedColormap(colors, name="natcat_damage_dark")
-    return ListedColormap(base(np.linspace(0.92, 0.14, 256)), name="natcat_damage")
+    ramp = LinearSegmentedColormap.from_list(
+        "natcat_damage_ramp", ["#EDE3F6", "#CBB2E4", "#A283CD", "#7A52B3", "#532A92", "#2F0F63"]
+    )
+    return ListedColormap(ramp(np.linspace(0.0, 1.0, 256)), name="natcat_damage")
 
 
 def wind_colormap(n_bands: int, theme: str | None = None) -> ListedColormap:
-    """One cool hue in ``n_bands`` steps for wind-speed bands drawn over a damage layer.
+    """One teal hue in ``n_bands`` steps for wind speed, in both themes.
 
-    Cool against the warm damage ramp, so the two layers never read as one.
-    Blue-violet deepening with wind on the light theme; teal brightening to a
-    pale cyan on the dark theme.
+    Teal against the violet damage ramp and the warm track colours, so wind,
+    damage and track never read as one layer. On the light theme the teal
+    deepens with wind; on the dark theme it brightens to a pale cyan.
 
     Examples
     --------
@@ -301,8 +312,10 @@ def wind_colormap(n_bands: int, theme: str | None = None) -> ListedColormap:
             "natcat_wind_dark_ramp", ["#1D5068", "#2383A3", "#35B6D8", "#8BE4F3", "#E2FBFF"]
         )
         return ListedColormap(ramp(np.linspace(0.0, 1.0, n_bands)), name="natcat_wind_dark")
-    base = mpl.colormaps["BuPu"]
-    return ListedColormap(base(np.linspace(0.30, 1.0, n_bands)), name="natcat_wind")
+    ramp = LinearSegmentedColormap.from_list(
+        "natcat_wind_ramp", ["#BFE6EC", "#7CC7D6", "#3A9FBA", "#1A7596", "#0D4A6B"]
+    )
+    return ListedColormap(ramp(np.linspace(0.0, 1.0, n_bands)), name="natcat_wind")
 
 
 def _build_rc() -> dict[str, object]:
@@ -354,6 +367,9 @@ def _build_rc() -> dict[str, object]:
         "xtick.major.pad": 3.5,
         "ytick.major.pad": 3.5,
         "text.color": PALETTE["ink"],
+        # Math text (``$v_{\mathrm{thresh}}$``) in the body typeface, upright, so
+        # symbols with subscripts sit in the same type as the words around them.
+        "mathtext.default": "regular",
         "legend.frameon": False,
         "legend.fontsize": 8,
         "legend.labelcolor": PALETTE["ink"],
@@ -856,3 +872,85 @@ def journal_axes(ax: mpl.axes.Axes, *, grid: str = "y") -> None:
     ax.tick_params(axis="both", which="minor", length=2.0, width=0.5)
     ax.xaxis.label.set_color(PALETTE["ink"])
     ax.yaxis.label.set_color(PALETTE["ink"])
+
+
+#: Hurricane categories marked on wind axes by :func:`mark_saffir_simpson`.
+HURRICANE_CATEGORIES: Final[tuple[str, ...]] = ("C1", "C2", "C3", "C4", "C5")
+
+
+def mark_saffir_simpson(
+    ax: mpl.axes.Axes,
+    *,
+    categories: Sequence[str] = HURRICANE_CATEGORIES,
+    label_y: float = 0.985,
+    ymax: float = 1.0,
+    fontsize: float = 7.5,
+    axis: str = "x",
+) -> None:
+    """Mark the Saffir-Simpson thresholds on a wind axis, the one house convention.
+
+    A thin rule in the ``grid`` colour at the lower bound of each category
+    (1-min sustained wind, kt) and the category name in ``muted``: on an x wind
+    axis just right of the rule at the top of the plot area, on a y wind axis
+    (``axis="y"``) outside the plot area at the right end of the rule. Every
+    figure with a wind axis marks the categories this way; call it after the
+    axis limits are set.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        Axes whose x axis is 1-min sustained wind in knots.
+    categories : sequence of str, default ("C1", ..., "C5")
+        Keys of :data:`SAFFIR_SIMPSON` to mark, e.g. add ``"TS"`` for 34 kt.
+    label_y : float, default 0.985
+        Height of the labels' top edge, in axes fraction.
+    ymax : float, default 1.0
+        Top of the rules, in axes fraction (stop them below a key); x axis only.
+    fontsize : float, default 7.5
+    axis : {"x", "y"}, default "x"
+        Which axis carries the wind.
+
+    Examples
+    --------
+    >>> import matplotlib.pyplot as plt
+    >>> fig, ax = plt.subplots()
+    >>> ax.set_xlim(40, 170)
+    (40.0, 170.0)
+    >>> mark_saffir_simpson(ax)
+    >>> len(ax.lines)
+    5
+    """
+    if axis not in ("x", "y"):
+        raise ValueError(f"axis must be 'x' or 'y', got {axis!r}")
+    if axis == "y":
+        low, high = sorted(ax.get_ylim())
+        for category in categories:
+            kt = SAFFIR_SIMPSON[category][0]
+            if not low < kt < high:
+                continue
+            ax.axhline(kt, color=PALETTE["grid"], lw=0.8, zorder=0)
+            ax.annotate(
+                category, (1.0, kt), xycoords=ax.get_yaxis_transform(), xytext=(4, 0),
+                textcoords="offset points", ha="left", va="center", fontsize=fontsize,
+                color=PALETTE["muted"], annotation_clip=False,
+            )  # fmt: skip
+        return
+    low, high = sorted(ax.get_xlim())
+    transform = ax.get_xaxis_transform()
+    for category in categories:
+        kt = SAFFIR_SIMPSON[category][0]
+        if not low < kt < high:
+            continue
+        ax.axvline(kt, ymax=ymax, color=PALETTE["grid"], lw=0.8, zorder=0)
+        ax.annotate(
+            category,
+            (kt, label_y),
+            xycoords=transform,
+            xytext=(2.5, 0),
+            textcoords="offset points",
+            ha="left",
+            va="top",
+            fontsize=fontsize,
+            color=PALETTE["muted"],
+            annotation_clip=False,
+        )

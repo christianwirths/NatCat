@@ -13,6 +13,8 @@ catalog = SyntheticTCCatalog(seed=42).fit("data/raw")   # every b<basin>*.dat, p
 
 `fit` builds four sub-models, exposed as attributes:
 
+*Table: Sub-models `SyntheticTCCatalog.fit` builds; no units.*
+
 | Attribute | Model |
 |---|---|
 | `catalog.genesis` | `GenesisModel`: KDE over historical first fixes, land rejection, KNN(5) intensity and RMW |
@@ -62,6 +64,8 @@ simulator = LossSimulator(catalog, portfolio, vulnerability, buffer_deg=5.0, see
 results = simulator.run(n_years=1000, progress=True)
 ```
 
+*Table: `LossSimulator` options; `buffer_deg` in degrees, `freq` a pandas time step, winds in kt.*
+
 | Option | Default | Effect |
 |---|---|---|
 | `buffer_deg` | `5.0` | Pads the portfolio bounding box; storms that never enter it are skipped before any hazard is built |
@@ -73,13 +77,14 @@ results = simulator.run(n_years=1000, progress=True)
 | `sink` | `None` | Destination for per-location, per-coverage rows (see below) |
 | `keep_tracks` | `True` | Keep every processed track in `results.tracks` |
 
-Effect of `freq` on the Florida LitPop portfolio, 50 years, same seed:
+*Table: Effect of the track step `freq` on the Florida LitPop portfolio, 50 simulated years, same
+seed; losses in billion USD, run time relative to `"1h"`.*
 
-| `freq` | AAL | Second-largest annual loss | Run time |
+| `freq` | AAL (B USD) | Second-largest annual loss (B USD) | Run time (× `"1h"`) |
 |---|---|---|---|
-| `"1h"` | $3.8 B | $41 B | 1x |
-| `"15min"` | $4.6 B | $56 B | 3x |
-| `"5min"` (default) | $4.9 B | $62 B | 8x |
+| `"1h"` | 3.8 | 41 | 1 |
+| `"15min"` | 4.6 | 56 | 3 |
+| `"5min"` (default) | 4.9 | 62 | 8 |
 
 Use `"1h"` for exploration and the default for any number you quote.
 
@@ -88,6 +93,9 @@ Use `"1h"` for exploration and the default for any number you quote.
 drops real tropical-storm loss. `True` restores the natcat 0.1 behaviour.
 
 ## `SimulationResults`
+
+*Table: Attributes of `SimulationResults`; losses in the portfolio currency (USD for the bundled
+portfolios).*
 
 | Attribute | Type | Description |
 |---|---|---|
@@ -115,7 +123,7 @@ The simulator runs every storm through the loss engine, so it accepts an OED `Po
 legacy frame. `events["ground_up"]` is before policy terms and `events["gross"]` after;
 `annual_losses`, `max_event_losses` and the EP curves are gross. `events["loss"]` is an alias of
 `gross` for natcat < 0.2 code. Without terms the two are identical. See
-[Financial terms](financial-terms.md).
+[Policy terms](financial-terms.md).
 
 Only per-event totals stay in memory. Per-location, per-coverage rows go to an optional `sink`;
 `ParquetELTSink` writes one row group per event and needs `pip install "natcat[elt]"`.
@@ -133,6 +141,9 @@ elt.groupby("coverage")["gross"].sum()
 Continue to [Financial metrics](financial-metrics.md) for EP curves, return periods and AAL.
 
 ## Reference
+
+*Table: Stochastic-catalog and simulator signatures; winds in kt, RMW in nm, times in hours,
+`grid_size` in degrees.*
 
 | Signature | Returns |
 |---|---|

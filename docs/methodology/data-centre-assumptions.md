@@ -1,4 +1,4 @@
-# Data-centre vulnerability assumptions
+# Vulnerability parameter research
 
 This page is the research record behind every parameter in the data-centre
 [curve library](curve-library.md) and [data-centre model](data-centre.md): the source of each
@@ -7,8 +7,8 @@ pages describe what the model does; this one explains why.
 
 The shipped values live in `natcat/vulnerability/library/wtc_v1.yaml` (curves and modifiers) and
 `wtc_datacentre_v1.yaml` (everything else). Research date: 17 September 2026; all URLs accessed
-on that date. The working files are `.scratch/research/curve_params.yaml` and
-`.scratch/research/open-questions.md`.
+on that date. Section numbers (§) refer to the Hazus 7.0 Technical Manual; the
+[land-surface page](land-surface.md) cites Hazus 5.1, whose numbering may differ.
 
 !!! warning "Research values, not calibrated parameters"
     No OED-native data-centre calibration cases exist. Treat data-centre losses from this parameter
@@ -18,6 +18,8 @@ on that date. The working files are `.scratch/research/curve_params.yaml` and
 ## Parameter summary
 
 Wind speeds are 1-minute sustained at 10 m in knots; times in days.
+
+*Table: every shipped parameter with its source and confidence; thresholds and \(v_{50}\) in kt, \(k\) in 1/kt, times in days.*
 
 | Parameter | Value | Source | Confidence |
 |---|---|---|---|
@@ -76,7 +78,8 @@ ESDU gust model, validated for hurricanes by
 [Vickery & Skerlj (2005), J. Struct. Eng. 131(5):825–832](https://ascelibrary.org/doi/10.1061/%28ASCE%290733-9445%282005%29131%3A5%28825%29):
 the hourly-to-3-second factor is 1.57 at 4 m (§5.1) and ≈1.52 at 10 m, the 1-minute/hourly ratio
 ≈1.24, so 1.52 / 1.24 = 1.23. The published TC range is 1.20–1.29; ±4 % moves every \(v_{50}\) by
-±4–5 kt. Harper, Kepert & Ginger (2010), WMO/TD-No. 1555, would settle it.
+±4–5 kt. NatCat's [land surface](land-surface.md), built on Harper, Kepert & Ginger (2010), gives
+1.273 at \(z_0\) = 0.03 m; the curves keep the 1.23 they were extracted with.
 
 Hazus carries roughness as a building attribute (TERRAINID 1–5 = z0 0.03 / 0.15 / 0.35 / 0.70 /
 1.00 m). NatCat's default hazard has no roughness correction, so it is built into each curve: z0 = 0.35 m
@@ -87,8 +90,10 @@ wind, because rougher terrain raises the gust factor and debris count; this is H
 an extraction artefact.
 
 **Exposure mismatch (unresolved).** NatCat's default hazard returns an unadjusted best-track wind,
-effectively a marine exposure, while the curves assume open terrain. If so, every \(v_{50}\) should
-rise by 10–14 %. No adjustment has been made. The factor is high confidence; its applicability is
+effectively a marine exposure, while the curves assume open terrain. The land-surface chain turns a
+marine 1-minute wind into an open-terrain 3-second gust of 1.068 times it (sustained coefficient
+0.839, gust factor 1.273), so on the marine wind every \(v_{50}\) should rise by about 15 %
+(1.23 / 1.068 = 1.15; 1.12–1.21 over the published gust factors). No adjustment has been made. The factor is high confidence; its applicability is
 medium. The opt-in [land surface](land-surface.md) produces an over-land 3-second gust, the basis
 Hazus uses, but these curves have not been re-expressed on it.
 
@@ -120,6 +125,8 @@ the Hazus loss ratio first exceeds 0.1 %, rounded down.
 
 ## Building curves
 
+*Table: fitted logistic building curves; threshold and \(v_{50}\) in kt, \(k\) in 1/kt, scale and cv dimensionless.*
+
 | Class | threshold | \(v_{50}\) | \(k\) | scale | cv | Confidence |
 |---|---|---|---|---|---|---|
 | RES | 45 kt | 106.0 | 0.097 | 0.967 | 0.70 | high |
@@ -129,6 +136,8 @@ the Hazus loss ratio first exceeds 0.1 %, rounded down.
 | DC_me_yard | 45 kt | 112.0 | 0.075 | 0.750 | 0.60 | low |
 
 Fit against the Hazus mean damage ratio:
+
+*Table: Hazus against fitted mean damage ratio (dimensionless) by wind in kt (1-min sustained, 10 m).*
 
 | Class | 60 kt | 80 kt | 100 kt | 120 kt | 140 kt |
 |---|---|---|---|---|---|
@@ -172,6 +181,8 @@ Hazus has no data-centre class. The analogue is a 50/50 blend, both at z0 = 0.15
 Purpose-built data centres are precast, tilt-up or heavy steel, essentially windowless, with heavy
 decks, designed to Risk Category III/IV. Concrete-only is too optimistic (many shells have steel
 decks); all-configuration CECBL includes unprotected glazed buildings. Opening protection dominates:
+
+*Table: mean damage ratio (dimensionless) of DC shell variants at 100, 120 and 140 kt (1-min sustained, 10 m).*
 
 | Variant | MDR 100 kt | MDR 120 kt | MDR 140 kt |
 |---|---|---|---|
@@ -220,6 +231,8 @@ outdoor-plant capability on jurisdiction (Florida HVHZ) instead.
 class, the right quantity when building attributes are unknown, as in an OED portfolio without
 secondary modifiers.
 
+*Table: across-configuration coefficient of variation (dimensionless) of the Hazus loss ratio by wind in kt, and the adopted value.*
+
 | Class | 80 kt | 100 kt | 120 kt | 140 kt | adopted |
 |---|---|---|---|---|---|
 | RES | 1.04 | 0.64 | 0.31 | 0.12 | 0.70 |
@@ -235,6 +248,8 @@ wind-dependent.
 
 `DR_contents = min(cap, a · DR_building^b)`, fitted by log-log least squares of Hazus
 `DamLossDescID` 6 on 5 over building damage ratios 0.01–0.60.
+
+*Table: contents-from-building relations; \(a\), \(b\), cap and fit error dimensionless.*
 
 | Class | \(a\) | \(b\) | cap | Max fit error | Confidence |
 |---|---|---|---|---|---|
@@ -258,6 +273,8 @@ Offsetting this, a local breach affects only part of a large hall, so \(b\) stay
 cabling, busway, containment and some racks survive, so cap is 0.85. The Hazus relation fitted to
 the same archetype is \(a\) 0.965, \(b\) 1.612, cap 0.72. Evaluated:
 
+*Table: IT contents damage ratio against envelope damage ratio, Hazus relation and DC_IT; all dimensionless.*
+
 | DR_envelope | Hazus relation, DC archetype | DC_IT |
 |---|---|---|
 | 0.02 | 0.002 | 0.026 |
@@ -280,11 +297,12 @@ is in use.
 `other_is_mande` decides only how `BuildingTIV` is read. When true and `OtherTIV > 0`, the yard is
 `OtherTIV` and `BuildingTIV` is the envelope alone. When false, `BuildingTIV` includes the plant
 and is split by the fractions. Either way `OtherTIV` is outdoor plant booked to coverage 2 at the
-yard damage ratio. The flag convention is still to be confirmed with the industry contact.
+yard damage ratio. `other_is_mande` is a NatCat convention; set it to match how your submission
+reports M&E value.
 
 The split matters less than the label suggests. On the [worked example](data-centre.md#worked-example)
 (`BuildingTIV` 40 M, no `OtherTIV`, 120 kt), sweeping from 40/60 to 85/15 moves the coverage 1 loss
-from 15,998,778 to 13,296,047 against 15,097,867 shipped, about ±9 %. It has no effect on coverages
+from 15,998,778 to 13,296,047 USD against 15,097,867 shipped, +6.0 % and −11.9 %. It has no effect on coverages
 2–4, nor on any submission with `OtherTIV` and `other_is_mande` on. One real capex breakdown of a
 US hyperscale or colocation build would retire both fractions.
 
@@ -303,6 +321,8 @@ customer runs 1.5–3× longer.
 ([9 Sep](https://www.entergy.com/stormcenter/entergy-louisiana-hurricane-ida-update-9-8-21-noon),
 [20 Sep](https://www.entergy.com/stormcenter/entergy-louisiana-ida-update-9-20-2021)), which hold
 utility response roughly constant:
+
+*Table: Hurricane Ida parish anchors of the grid-outage curve; wind in kt (1-min sustained), outage in days.*
 
 | Parish | Local wind | Evidence | Implied mean |
 |---|---|---|---|
@@ -323,6 +343,8 @@ would dominate BI for large weak storms. 34 kt matches the outage literature: Ha
 use [duration of winds above 20 m/s](https://onlinelibrary.wiley.com/doi/10.1111/j.1539-6924.2009.01280.x)
 as a covariate, and [NHESS 23:1665 (2023)](https://nhess.copernicus.org/articles/23/1665/2023/)
 states poles "are designed to sustain wind speeds of around 20 m s⁻¹".
+
+*Table: modelled grid outage against wind with the observed evidence; wind in kt, outage in days.*
 
 | \(v\) (kt) | \(T_{\text{grid}}\) (d) | Evidence |
 |---|---|---|
@@ -357,17 +379,21 @@ county outage data (2014–2022+): ~2,000 county-storm pairs in place of nine ha
 `T_x = base_x + span_x · DR_x^gamma_x` days (0 when undamaged): return-to-operation, not full
 reinstatement.
 
+*Table: restoration parameters; base and span in days, gamma dimensionless.*
+
 | Component | base | span | gamma | Confidence |
 |---|---|---|---|---|
 | envelope | 2 | 200 | 0.80 | medium |
 | M&E | 3 | 270 | 0.70 | low |
 | IT | 7 | 180 | 0.70 | low |
 
-**Envelope.** Hazus loss of use (`DamLossDescID` 7) for the DC_envelope archetype fits base 0, span
-499, gamma 0.78 (14 / 38 / 76 / 177 / 298 days at DR 0.02 / 0.05 / 0.10 / 0.25 / 0.50). That is
-time to full repair. A data centre is gated by making the shell weathertight enough to re-energise
-(temporary roofing, boarding, dry-out), which the operator controls, so the span is ~40 % of Hazus:
-10.7 / 20.2 / 33.7 / 68 / 117 days. Hazus's own evidence agrees: among 50+ Houston fire stations
+**Envelope.** Hazus loss of use (`DamLossDescID` 7) for the DC_envelope archetype is 14 / 38 / 76 /
+177 / 298 days at DR 0.02 / 0.05 / 0.10 / 0.25 / 0.50; a power law with base 0, span 499 and gamma
+0.78 gives 23.6 / 48.2 / 82.8 / 169 / 291 days. That is time to full repair. A data centre is gated
+by making the shell weathertight enough to re-energise (temporary roofing, boarding, dry-out),
+which the operator controls, so the shipped curve gives 10.7 / 20.2 / 33.7 / 68 / 117 days: 40–46 %
+of the power law, and 38–44 % of the tabulated Hazus values at DR ≥ 0.10 (53 % and 77 % at 0.05
+and 0.02). Hazus's own evidence agrees: among 50+ Houston fire stations
 after Ike 2008, one with over 10 % building loss and active water ingress did not close, and only
 one closed at all (§8.1.8.2). For property reinstatement, use the full Hazus span.
 
@@ -409,6 +435,8 @@ that loses its fleet should be assumed slower than this curve.
 
 ## On-site power
 
+*Table: on-site power and failure-threshold parameters; times in days, wind in kt, thresholds as damage ratios.*
+
 | Parameter | Value | Source | Confidence |
 |---|---|---|---|
 | `switch_days` | 0.17 d (4 h) | Uptime TUI3026F | medium |
@@ -449,6 +477,8 @@ situation reports are the most tractable source to improve this. Pipeline gas (`
 Fill blank `NatCatOnsitePowerType`, `NatCatOnsiteCapacityFrac` and `NatCatFuelHours` by
 `NatCatTier`.
 
+*Table: tier defaults; \(c_0\) as a share of IT load, fuel in hours.*
+
 | Tier | Power type | \(c_0\) | Fuel hours | Runtime limited |
 |---|---|---|---|---|
 | I | diesel | 0.70 | 12 | yes |
@@ -472,6 +502,8 @@ Points from the primary standard:
   ([Uptime Journal](https://journal.uptimeinstitute.com/explaining-uptime-institutes-tier-classification-system/)).
 
 Fuel hours reflect market practice above the 12-hour minimum:
+
+*Table: stated fuel autonomy in public filings and trade press; hours as quoted.*
 
 | Source | Fuel autonomy |
 |---|---|
@@ -538,6 +570,8 @@ and IBC/IRC 2003. `YearBuilt` 0 or missing gets 1.0.
 
 ### RES
 
+*Table: RES year-built factors (dimensionless) by code era.*
+
 | Era | Factor (vs base) | vs post-2002 | Raw Hazus, vs post-2002 |
 |---|---|---|---|
 | pre-1995 | 1.45 | 4.1 | 6.4 |
@@ -562,6 +596,8 @@ A scalar cannot carry the wind dependence: the pre-1995 factor is 1.37 at 80 kt,
 
 ### COM
 
+*Table: COM year-built factors (dimensionless) by code era.*
+
 | Era | Factor (vs base) | vs post-2002 |
 |---|---|---|
 | pre-2002 | 1.40 | 2.5 |
@@ -573,6 +609,8 @@ requirement; the I-Codes require shutters throughout it (§9.4). A check on the 
 attribute alone gives a pre/post ratio of 3.8 at 80 kt falling to 2.1 at 120 kt, bracketing 2.5.
 
 ### IND
+
+*Table: IND year-built factors (dimensionless) by deck-quality proxy.*
 
 | Era (NatCat proxy) | Hazus attribute | Factor (vs base) |
 |---|---|---|
@@ -598,6 +636,8 @@ What happened to data centres, colocation sites, telecom central offices (COs) a
 rooms in past US and Caribbean hurricanes.
 
 ### Case table
+
+*Table: documented hurricane outcomes at data centres, COs and server rooms; winds as reported (kt or mph, sustained or gust as stated), durations as reported.*
 
 | Event | Facility | Documented local wind | Outcome | Duration | Source |
 |---|---|---|---|---|---|
@@ -663,10 +703,12 @@ Not in the model. Recommended: multiply \(S_{\text{me}}\) by
 \(P_{\text{run}}(t) = p_{\text{start}} \, e^{-\lambda \cdot 24t}\) (\(t\) in days),
 \(p_{\text{start}} = 0.97\), \(\lambda = 2.5 \times 10^{-3}\) /h, between the two published rate sets:
 
+*Table: generator survival \(p_{\text{start}} e^{-\lambda t}\) including fail-to-start, at 24, 72 and 168 h; fail to start per demand, fail to run per hour, survival in %.*
+
 | Rate set | Fail to start | Fail to run | 24 h | 72 h | 168 h |
 |---|---|---|---|---|---|
-| NRC/INL nuclear EDGs ([INL/RPT-23-73954](https://nrcoe.inl.gov/publicdocs/CompPerf/edg-2022.pdf), 242 units) | 2.22e-3 | 1.18e-3 /h | 97.2 % | 91.9 % | 82.0 % |
-| IEEE 493-2007 Table 10-6 (commercial standby) | 1.35e-2 | 5.36e-3 /h | 88.0 % | 68.0 % | 40.7 % |
+| NRC/INL nuclear EDGs ([INL/RPT-23-73954](https://nrcoe.inl.gov/publicdocs/CompPerf/edg-2022.pdf), 242 units) | 2.22e-3 | 1.18e-3 /h | 97.0 % | 91.7 % | 81.8 % |
+| IEEE 493-2007 Table 10-6 (commercial standby) | 1.35e-2 | 5.36e-3 /h | 86.7 % | 67.1 % | 40.1 % |
 | Adopted | 0.03 | 2.5e-3 /h | 91.4 % | 81.0 % | 63.7 % |
 
 Field evidence is worse: 28 of 69 hospitals (≈41 %) that lost utility power in Sandy found backup
@@ -723,7 +765,7 @@ assume II, not III/IV.
   run reliability, transfer-switch failure, municipal make-up water for cooling, and the Tier I/II
   generator runtime limit.
 - **Exposure convention:** Hazus curves assume open terrain; NatCat's wind is effectively marine.
-  \(v_{50}\) may be 10–14 % low.
+  \(v_{50}\) may be about 15 % low.
 - **Placeholders:** the shell/M&E value split and the `DC_me_yard` tier modifier have no source.
 - **Uncited:** the damping of the RES and COM year-built factors.
 - **Grid:** site wind stands in for the regional network outage; recommended utility-type

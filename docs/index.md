@@ -4,6 +4,10 @@ NatCat is a Python framework for tropical-cyclone catastrophe modelling. It turn
 into loss on a portfolio, and a historical track archive into a stochastic event set with
 exceedance-probability curves and average annual loss (AAL).
 
+**Status:** research and teaching framework, not a vendor or regulatory model; see
+[Limitations & validation](methodology/limitations.md). This documentation describes version
+0.2.0.dev0.
+
 <div class="grid cards" markdown>
 
 <div markdown>
@@ -55,7 +59,7 @@ synthetic catalogs for thousands of years.
 
 **Financial metrics**
 
-AEP and OEP curves with a generalized Pareto tail, return periods and AAL, net of location
+AEP and OEP curves with a generalised Pareto tail, return periods and AAL, net of location
 policy terms.
 
 </div>
@@ -89,19 +93,30 @@ print(f"Ground-up loss: ${calculator.total_loss:,.0f}")
 plotting.plot_footprint(result, extent=(-87.5, -83.5, 28.0, 31.5), portfolio=portfolio, track=track)
 ```
 
-## Where to go next
+## Validation at a glance
 
-| Section | Content |
-|---|---|
-| [Getting started](getting-started/installation.md) | Install, run the quickstart, get the data |
-| [User guide](user-guide/concepts.md) | Data model and workflows: single event, stochastic set, metrics, terms, calibration |
-| [Methodology](methodology/wind-field.md) | Wind field, vulnerability, track generator, EP engine, [limitations](methodology/limitations.md) |
-| [Land surface](methodology/land-surface.md) | Opt-in roughness and gust conversion by wind sector; level validated on 3,570 station peaks, spatial pattern not yet validated |
-| [Data centres](methodology/data-centre.md) | Component model, downtime and the [parameter research](methodology/data-centre-assumptions.md) |
-| [Examples](notebooks/01_single_event_loss.ipynb) | Runnable end-to-end notebooks |
-| [API reference](api/data.md) | Signatures for every public class and function |
+*Table: What each model component is checked against, and the headline error; factor errors
+are dimensionless (modelled / observed), wind errors in m/s or kt as stated.*
+
+| Component | Observations | Metric | Result |
+|---|---|---|---|
+| Wind field | 5,254 NHC wind radii, 131 Atlantic hurricanes (2004–2020) | Typical factor error on radii | 1.54× (1.54× cross-validated) |
+| Land surface | 3,570 station–storm peak winds (ASOS/AWOS) | RMSE of the 1-min sustained peak | 4.07 m/s (8.33 m/s without it) |
+| Storm loss | 7 wind-driven US landfalls | Typical factor error on loss | 2.43× (2.83× leave-one-out) |
+| Inland decay | 6,762 over-land fixes after landfall (1900–2020) | RMSE of the maximum wind | 8.7 kt |
+| Stochastic event set | – | – | Not validated |
+
+Details and links to the evidence are on the [validation summary](validation.md).
 
 ## Scope
 
 Tropical cyclone, Atlantic basin. The base classes `HazardModel` and `VulnerabilityModel` are
 peril-agnostic, so other perils can be added without changing the public API.
+
+## Citing and licence
+
+NatCat is released under the [MIT licence](https://github.com/christianwirths/NatCat/blob/main/LICENSE).
+To cite it, use the metadata in
+[`CITATION.cff`](https://github.com/christianwirths/NatCat/blob/main/CITATION.cff); see
+[How to cite](about/citing.md) for a formatted reference and the data attributions to carry with
+results.

@@ -123,7 +123,7 @@ model.describe()                                       # parameters in use, with
 ## Policy terms
 
 The engine applies OED location terms whenever the portfolio carries any; see
-[Financial terms](financial-terms.md).
+[Policy terms](financial-terms.md).
 
 ```python
 from natcat.exposure import Portfolio

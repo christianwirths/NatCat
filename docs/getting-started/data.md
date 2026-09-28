@@ -20,6 +20,8 @@ Hurricane Michael (2018), the 14th Atlantic storm of the season, is `bal142018.d
 
 ### A-deck and B-deck
 
+*Table: What the two ATCF decks contain and how NatCat uses them; no units.*
+
 | Deck | Content | Rows | Use |
 |---|---|---|---|
 | A (forecast) | Forecast techniques (`OFCL`, `AVNO`, `EMXI`, `HWRF`, ...) at lead times `TAU` per synoptic time | One per (tech, tau, wind-radius quadrant) | Operational forecast comparison |
@@ -35,7 +37,7 @@ row; `natcat.tracks.extract_past_trajectory` and `extract_future_trajectory` the
 ```python
 from natcat.data import download_archive, download_best_track
 
-path = download_best_track(2018, "al", 14)                    # one storm
+path = download_best_track(2018, "al", "14")                  # one storm
 paths = download_archive(range(1900, 2021), basin="al")       # stochastic-model fitting set
 ```
 
@@ -76,6 +78,9 @@ request, typically under `~/climada/data/exposures/litpop/`.
 
 The opt-in [land surface](../methodology/land-surface.md) uses two more open datasets. Both are
 downloaded on demand and cached under the data directory; neither is needed unless you opt in.
+
+*Table: Open datasets behind the opt-in land surface, where NatCat caches them and their licence;
+no units.*
 
 | Dataset | Source | Cache | Licence / attribution |
 |---|---|---|---|

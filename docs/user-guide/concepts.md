@@ -5,13 +5,16 @@ loss, extended with a stochastic event set and exceedance-probability metrics.
 
 ## Components
 
+*Table: The cat-model components, the question each answers and the NatCat classes that implement
+it; no units.*
+
 | Component | Question | NatCat class/function |
 |---|---|---|
 | Hazard | How intense is the peril at this location? | `natcat.hazards.TropicalCycloneHazard`, optionally with a [land surface](../methodology/land-surface.md) (`SiteCoefficients`) |
 | Vulnerability | What fraction of value is damaged at that intensity? | `natcat.vulnerability.EmanuelVulnerability` ([calibrated aggregate curve](../methodology/vulnerability.md)), `LibraryVulnerability` ([curve library](../methodology/curve-library.md)), `DataCentreModel`, `ValueDependentVulnerability`, `WindVulnerability` |
 | Exposure | What value is at risk, and where? | `natcat.exposure.Portfolio` (OED), `synthetic_portfolio`, `load_litpop_exposure` |
 | Loss | Combine the three into ground-up loss | `natcat.loss.LossEngine` (per coverage), `LossCalculator` |
-| Financial terms | What does the policy pay? | `natcat.financial.apply_location_terms` |
+| Policy terms | What does the policy pay? | `natcat.financial.apply_location_terms` |
 
 One track is one event. `natcat.stochastic.SyntheticTCCatalog` generates thousands of synthetic
 events, `natcat.loss.LossSimulator` runs the loss engine over every event in every simulated
@@ -43,7 +46,14 @@ Historical track archive -> SyntheticTCCatalog -> LossSimulator -> SimulationRes
 Both accept an [OED `Portfolio`](data-model.md#portfolio-oed) or a legacy DataFrame. With a
 `Portfolio`, losses come back per coverage (Building, Other, Contents, BI) and net of location
 deductibles and limits, and data centres use their own model. See
-[Data-centre portfolios](data-centre-portfolio.md) and [Financial terms](financial-terms.md).
+[Data-centre portfolios](data-centre-portfolio.md) and [Policy terms](financial-terms.md).
+
+## Package layout
+
+![natcat package layout by architectural layer](../assets/figures/architecture_packages.svg#only-light){ width="100%" }
+![natcat package layout by architectural layer](../assets/figures/architecture_packages_dark.svg#only-dark){ width="100%" }
+*Figure: I/O, model-component, engine and analytics/output layers of the `natcat` package, with
+`natcat.utils` as a shared dependency of every layer.*
 
 ## Design principles
 

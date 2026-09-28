@@ -21,13 +21,14 @@ against insured claims.
   from 5,254 NHC quadrant wind radii of 131 Atlantic storms (2004–2020), hurricane-strength fixes
   only. Tropical-storm fixes and other basins are extrapolations.
 - **No storm-size predictor.** Intensity and RMW alone leave a typical factor error of 1.54x on the
-  quadrant radii. Compact storms stay too wide: Michael's landfall 34 kt radii are about 1.4x the
+  quadrant radii. Compact storms stay too wide: Michael's landfall 34 kt radii are about 1.33x the
   observed.
 - **Climatological RMW.** `willoughby_rmw` gives every storm of a given intensity and latitude the
   same radius, so unusually compact or broad storms are misrepresented.
 - **No duration term.** A footprint keeps only the peak wind at each site, not how long it lasted.
 - **Marine wind by default.** Without a [land surface](land-surface.md), every wind is an over-water
-  1-minute sustained wind at 10 m, roughly 15–20 % above real over-land winds. The calibrated
+  1-minute sustained wind at 10 m: 1/0.839 = 1.19 times the land-surface chain's open-terrain
+  wind, and 1/0.71 = 1.4 times the average realised at the validation airports. The calibrated
   \(v_{\text{half}}\) absorbs that reduction implicitly, which holds only for terrain like the US
   coastal average.
 - **Footprints are sampled in time.** The default 5-minute step is accurate; a 1-hour `freq`
@@ -53,8 +54,8 @@ The [land surface](land-surface.md) is opt-in. Its gaps:
 - **Inflow angle about 13° too small over land.** The modelled wind direction at peak is a median
   13° clockwise of the observed one. This moves the upwind sector, not the wind speed; storm motion
   is also left out of the direction.
-- **Land cover postdates the storms.** ESA WorldCover is the 2020–2021 map. Michael flattened about
-  1.13 million ha of timber, so inside his swath the map overstates the roughness he met.
+- **Land cover postdates the storms.** ESA WorldCover is the 2021 map. Michael flattened about
+  1.13 million ha of timber, so inside its swath the map overstates the roughness the storm met.
 - **Built-up roughness probably too high for US suburbia.** WorldCover class 50 maps to the NLCD
   developed-intensity classes (\(z_0\) 0.394 m) and ignores developed open space, so winds are
   likely too low exactly where exposure sits.
@@ -63,7 +64,7 @@ The [land surface](land-surface.md) is opt-in. Its gaps:
 - **Roughness only.** No topographic speed-up, valley channelling or non-neutral stability.
 - **Validation data are biased low at the top.** 21 % of station-storm rows, mostly inside the
   damage swath, are excluded as suspected outages.
-- **Cost.** A footprint takes 1.17–1.9x the marine run time, and the coefficient grid needs about
+- **Cost.** Run time ×1.17 for a footprint and ×1.9 for a history against the marine run, and the coefficient grid needs about
   500 MB of downloads to build once.
 
 ## Vulnerability
@@ -90,7 +91,8 @@ The [land surface](land-surface.md) is opt-in. Its gaps:
 - **No value dependence.** `v_half_slope` is zero, so a 100 k USD rural tile and a 1 bn USD urban
   tile share one curve.
 - **Terrain-exposure convention unresolved.** Hazus curves assume open-terrain winds; NatCat's
-  default hazard is effectively marine, about 10–14 % higher. Library losses are likely biased high,
+  default hazard is effectively marine, so on it the library \(v_{50}\) values are about 15 % too
+  low ([curve library](curve-library.md#shipped-modifiers)). Library losses are likely biased high,
   and the library has not been re-expressed on the land-surface gust.
 - **Coverage 2 uses the building curve.** Fences, yards and canopies are assumed as fragile as the
   building.
@@ -109,7 +111,8 @@ The [land surface](land-surface.md) is opt-in. Its gaps:
 
 ## Data centres
 
-Parameter-level confidence is on the [assumptions page](data-centre-assumptions.md). Structural
+Parameter-level confidence is on the
+[vulnerability parameter research](data-centre-assumptions.md) page. Structural
 gaps in the [data-centre model](data-centre.md):
 
 - **Value split is a placeholder.** `value_split` envelope/M&E (0.55 / 0.45) is unsourced and moves
@@ -128,8 +131,8 @@ gaps in the [data-centre model](data-centre.md):
 
 ## Stochastic event set
 
-- **Atlantic only**, trained on ATCF best tracks 1900–2020, with no basin transfer or climate
-  adjustment.
+- **Atlantic only**, trained on ATCF best tracks 1900–2020 (\(\lambda\) = 12.36 storms/yr),
+  with no basin transfer or climate adjustment.
 - **Stationary.** No seasonality, ENSO conditioning or trend; the Poisson rate is the historical
   mean.
 - **Markov tracks.** Propagation depends only on the current grid cell, not on history or
@@ -137,9 +140,13 @@ gaps in the [data-centre model](data-centre.md):
   [Stochastic track generator](stochastic-track-generator.md).
 - **One inland decay curve.** `LandDecayModel` (rate 0.069/h, background 25.3 kt, RMSE 8.7 kt) has
   no dependence on terrain, size, speed or landfall angle.
-- **RMW is an unconstrained random walk.** Synthetic storms drift to large radii (catalog median
-  about 60 nm against 15–40 nm observed) at high intensity. The `max_wind_kt` and `max_rmw_nm` caps
-  limit the worst cases, but the loss tail is too heavy.
+- **RMW is an unconstrained random walk.** At major-hurricane intensity the synthetic 90th-percentile
+  RMW is 75 nm against 20 nm historical, and 8.5 % of synthetic fixes exceed 100 nm (1.7 %
+  historical). The `max_wind_kt` and `max_rmw_nm` caps limit the worst cases, but the loss tail is
+  likely too heavy.
+- **Too few hurricanes, too far north.** A quarter fewer synthetic storms reach hurricane strength,
+  and 15 % of major-hurricane fixes lie at or north of 40°N (0.6 % historical). See
+  [Validation and known biases](stochastic-track-generator.md#validation-and-known-biases).
 
 ## Exposure
 
@@ -157,7 +164,7 @@ gaps in the [data-centre model](data-centre.md):
 ## Financial metrics
 
 - **Location terms only.** No policy layer or reinsurance; "gross" means gross of reinsurance, net
-  of location terms ([Financial terms](../user-guide/financial-terms.md)).
+  of location terms ([Policy terms](../user-guide/financial-terms.md)).
 - **Site terms are pro-rated to coverages** by share of net loss, a reporting convention rather
   than an adjusting rule.
 - **No cross-peril or cross-line correlation.**

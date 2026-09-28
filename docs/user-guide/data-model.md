@@ -8,6 +8,8 @@ page is the column reference.
 One row per time step, sorted by `time`. Returned by `load_best_track`, `prepare_track` and every
 stochastic-catalog track; expected by `TropicalCycloneHazard`.
 
+*Table: Columns of a processed track; units per row.*
+
 | Column | Dtype | Unit | Notes |
 |---|---|---|---|
 | `time` | `datetime64[ns]` | | Unique, ascending |
@@ -41,6 +43,8 @@ threshold and duplicate times break interpolation. `radius_max_wind_nm` stays `N
 numpy arrays, so no downstream component reads a column by name. Code tables live in
 `natcat/exposure/data/oed_codes.yaml`.
 
+*Table: OED location columns NatCat reads; units per row, amounts in the location currency.*
+
 | Column | Dtype | Unit | Notes |
 |---|---|---|---|
 | `PortNumber`, `AccNumber`, `LocNumber` | `str` | | Together unique; the portfolio key |
@@ -65,12 +69,14 @@ Defaults for missing optional columns: occupancy `1000`, construction `5000`, `B
 OED has no data-centre resilience fields, so NatCat adds four. They are validated like OED
 columns and may be blank, in which case the data-centre model uses tier defaults.
 
-| Column | Dtype | Allowed |
-|---|---|---|
-| `NatCatTier` | `float` | 1, 2, 3, 4 (Uptime Institute) |
-| `NatCatOnsitePowerType` | `str` | `none`, `diesel`, `gas_turbine`, `mixed` |
-| `NatCatOnsiteCapacityFrac` | `float` | 0–1 |
-| `NatCatFuelHours` | `float` | ≥ 0 |
+*Table: NatCat extension columns for data centres; units per row.*
+
+| Column | Dtype | Unit | Allowed |
+|---|---|---|---|
+| `NatCatTier` | `float` | | 1, 2, 3, 4 (Uptime Institute) |
+| `NatCatOnsitePowerType` | `str` | | `none`, `diesel`, `gas_turbine`, `mixed` |
+| `NatCatOnsiteCapacityFrac` | `float` | fraction of IT load | 0–1 |
+| `NatCatFuelHours` | `float` | h | ≥ 0 |
 
 ### Accessors
 
@@ -108,6 +114,8 @@ columns are dropped.
 The plain DataFrame schema of natcat < 0.2, still accepted by `LossCalculator`, `LossSimulator`
 and the calibration cases. Produced by `synthetic_portfolio` and `load_litpop_exposure`.
 
+*Table: Columns of the legacy exposure frame; units per row.*
+
 | Column | Dtype | Unit | Notes |
 |---|---|---|---|
 | `location_id` | `str`/`int` | | Unique per row |
@@ -119,6 +127,8 @@ and the calibration cases. Produced by `synthetic_portfolio` and `load_litpop_ex
 ## Loss result
 
 `LossCalculator.compute` on a legacy frame returns the portfolio columns plus:
+
+*Table: Columns `LossCalculator.compute` adds to a legacy frame; units per row.*
 
 | Column | Dtype | Unit |
 |---|---|---|

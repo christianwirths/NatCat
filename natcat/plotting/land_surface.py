@@ -245,41 +245,48 @@ def _scatter_panel(
 ) -> None:
     """One modelled-versus-observed scatter with the marine baseline behind it.
 
+    Inputs are in knots; the panel is drawn in m/s, the unit of every error
+    statistic, of the band and of the published reference it is read against.
     The bias and RMSE of both wind fields against the same observations sit
-    in a small table in the empty lower-right corner (under the 1:1 band).
+    in a small table in the empty lower-right corner (under the 1:1 band). The
+    key (``key=True``) is set in one row above the panel, clear of the data.
     """
     import matplotlib.patheffects as path_effects
     from matplotlib.ticker import MultipleLocator
+    from matplotlib.transforms import ScaledTranslation
 
     from natcat.plotting.calibration import _journal_axes, _stat_table
     from natcat.plotting.style import add_panel_label
 
     _journal_axes(ax)
-    finite = np.isfinite(observed_kt)
-    top = float(np.nanmax([observed_kt[finite].max(initial=0.0), np.nanmax(land_kt)])) * 1.08
-    top = max(top, 40.0)
+    observed_ms, marine_ms, land_ms = (
+        np.asarray(v, dtype=np.float64) * _KT_TO_MS for v in (observed_kt, marine_kt, land_kt)
+    )
+    finite = np.isfinite(observed_ms)
+    top = float(np.nanmax([observed_ms[finite].max(initial=0.0), np.nanmax(land_ms)])) * 1.08
+    top = max(top, 20.0)
     line = np.array([0.0, top])
-    band = band_ms / _KT_TO_MS
+    band = band_ms
     ax.fill_between(line, line - band, line + band, color=PALETTE["accent"], alpha=0.08, lw=0)
     ax.plot(line, line, color=PALETTE["muted"], lw=0.9, zorder=6)
     ax.scatter(
-        observed_kt, marine_kt, s=11, facecolor="none", edgecolor=PALETTE["muted"], lw=0.55,
+        observed_ms, marine_ms, s=11, facecolor="none", edgecolor=PALETTE["muted"], lw=0.55,
         alpha=0.7, label="Marine wind field (no land surface)", zorder=4, rasterized=True,
     )  # fmt: skip
     ax.scatter(
-        observed_kt, land_kt, s=12, color=PALETTE["accent"], alpha=0.6, lw=0,
+        observed_ms, land_ms, s=12, color=PALETTE["accent"], alpha=0.6, lw=0,
         label="Land-surface wind field", zorder=5, rasterized=True,
     )  # fmt: skip
     ax.set_xlim(0.0, top)
     ax.set_ylim(0.0, top)
     ax.set_aspect("equal", adjustable="box")
-    step = 20.0 if top <= 110 else 40.0
+    step = 10.0 if top <= 55 else 20.0
     ax.xaxis.set_major_locator(MultipleLocator(step))
     ax.yaxis.set_major_locator(MultipleLocator(step))
     ax.xaxis.set_minor_locator(MultipleLocator(step / 4))
     ax.yaxis.set_minor_locator(MultipleLocator(step / 4))
-    ax.set_xlabel("Observed (kt)")
-    ax.set_ylabel("Modelled (kt)")
+    ax.set_xlabel("Observed (m/s)")
+    ax.set_ylabel("Modelled (m/s)")
     halo = [path_effects.withStroke(linewidth=2.6, foreground=PALETTE["surface"])]
     # A horizontal label at the upper end of the 1:1 line, and the band in the
     # key, rather than text rotated along the diagonal.
@@ -307,9 +314,14 @@ def _scatter_panel(
             Patch(facecolor=PALETTE["accent"], alpha=0.16, edgecolor="none",
                   label=f"Shaded: within \u00b1{band_ms:.0f} m/s of 1:1")
         )  # fmt: skip
+        # Above the panel, between the header and the panel title: in the plot
+        # area every corner holds data (over-predictions fill the upper left).
+        shift = ScaledTranslation(-34.0 / 72.0, 24.0 / 72.0, ax.figure.dpi_scale_trans)
+        above = ax.transAxes + shift
         legend = ax.legend(
-            handles=handles, loc="upper left", fontsize=7.5, scatterpoints=1,
-            handletextpad=0.4, labelspacing=0.45, borderaxespad=0.3, labelcolor=PALETTE["ink"],
+            handles=handles, loc="lower left", bbox_to_anchor=(0.0, 1.0), bbox_transform=above,
+            fontsize=7.5, scatterpoints=1, ncols=3, handletextpad=0.4, columnspacing=1.6,
+            borderaxespad=0.0, borderpad=0.0, labelcolor=PALETTE["ink"],
         )  # fmt: skip
         for handle in legend.legend_handles:
             if hasattr(handle, "set_sizes"):
@@ -469,18 +481,31 @@ def plot_station_validation(
                 lw=0.8, zorder=3,
             )  # fmt: skip
             handles.append(bars)
-            for bar, height in zip(bars, heights, strict=True):
+            for name, bar, height in zip(names, bars, heights, strict=True):
+                # A value label that would sit on the published-RMSE rule (drawn
+                # over the gust RMSE bars) goes just above the rule instead.
+                anchor = height
+                if name == "rmse" and "gust" in label and 0 <= REASK_US["rmse_ms"] - height < 0.9:
+                    anchor = REASK_US["rmse_ms"]
                 ax.annotate(
                     f"{height:.1f}",
-                    (bar.get_x() + bar.get_width() / 2, height),
+                    (bar.get_x() + bar.get_width() / 2, anchor),
                     xytext=(0, 2.5 if height >= 0 else -2.5),
                     textcoords="offset points", ha="center",
                     va="bottom" if height >= 0 else "top", fontsize=6.8, color=ink,
                     path_effects=_halo(), zorder=6,
                 )  # fmt: skip
         ax.axhline(0.0, color=PALETTE["spine"], lw=0.8, zorder=4)
-        ax.axhline(REASK_US["rmse_ms"], color=PALETTE["red"], lw=1.0, ls=(0, (1.5, 1.5)),
-                   zorder=4)  # fmt: skip
+        # The published value is a gust RMSE: the rule spans only the two gust
+        # bars of the RMSE group, the only bars it can be compared with.
+        rmse_group = names.index("rmse")
+        gust_offsets = [i for i, entry in enumerate(entries) if "gust" in entry[0]]
+        ax.hlines(
+            REASK_US["rmse_ms"],
+            rmse_group + (min(gust_offsets) - 2.0) * width - 0.5 * width,
+            rmse_group + (max(gust_offsets) - 2.0) * width + 0.5 * width,
+            color=PALETTE["red"], lw=1.2, ls=(0, (1.5, 1.5)), zorder=5,
+        )  # fmt: skip
         handles.append(
             Line2D([], [], color=PALETTE["red"], lw=1.0, ls=(0, (1.5, 1.5)),
                    label=f"Reask Metryc US gust RMSE, {REASK_US['rmse_ms']:.2f} m/s")
@@ -497,8 +522,12 @@ def plot_station_validation(
             handletextpad=0.5, labelspacing=0.45, columnspacing=1.2, borderaxespad=0.2,
             labelcolor=ink,
         )  # fmt: skip
-        add_panel_label(ax, "c", f"Error statistics, {len(frame):,} station-storm pairs",
-                        x_offset=-34.0)  # fmt: skip
+        n_sustained = _error_metrics(series[(land_key, "sustained")], observed_sustained)["n"]
+        n_gust = _error_metrics(series[(land_key, "gust")], observed_gust)["n"]
+        add_panel_label(
+            ax, "c", f"Error statistics (n = {n_sustained:,} sustained, {n_gust:,} gust)",
+            x_offset=-34.0,
+        )  # fmt: skip
 
         ax = axes[1, 1]
         _journal_axes(ax)
@@ -552,7 +581,7 @@ def plot_station_validation(
                 axes[0, 0],
                 title,
                 subtitle or "Modelled at the station, against the observed peak of the same storm",
-                pad=26.0,
+                pad=44.0,
                 x_offset=-34.0,
             )
     return fig, axes
@@ -736,7 +765,9 @@ def plot_wind_field_panels(
         import matplotlib.pyplot as plt
 
         n = len(values)
-        fig = plt.figure(figsize=(0.4 + 4.0 * n, 5.6))
+        # Narrow panels: the type is set in points, so at the width a README or a
+        # docs column shows the figure (~900 px) small panels keep it legible.
+        fig = plt.figure(figsize=(0.35 + 3.0 * n, 4.55))
         try:
             import cartopy.crs as ccrs
 
@@ -744,7 +775,7 @@ def plot_wind_field_panels(
         except ImportError:  # pragma: no cover - exercised only without cartopy
             projection = {}
         axes = np.array([fig.add_subplot(1, n, i + 1, **projection) for i in range(n)])
-        fig.subplots_adjust(left=0.045, right=0.995, top=0.855, bottom=0.145, wspace=0.06)
+        fig.subplots_adjust(left=0.06, right=0.995, top=0.835, bottom=0.17, wspace=0.07)
         ramp = cmap if cmap is not None else _wind_ramp(theme)
         for i, (ax, (name, array)) in enumerate(zip(axes, values.items(), strict=True)):
             crs = _map_panel(ax, extent, left_labels=i == 0)
@@ -757,13 +788,21 @@ def plot_wind_field_panels(
                 _draw_track_line(ax, track, crs)
             add_panel_label(ax, "abcdefghijklmnopqrstuvwxyz"[i % 26], name)
         _map_scale_bar(axes[0], loc=(0.95, 0.05), fraction=0.3)
-        _slim_colorbar(fig, axes[0], mesh, label, rect=(0.0, -0.155, 0.62, 0.022))
+        # The shared scale spans the first two panels, under the longitude labels,
+        # at a fixed place rather than floating under one panel.
+        fig.canvas.draw()
+        first, second = axes[0].get_position(), axes[min(1, n - 1)].get_position()
+        width = (second.x1 - first.x0) / first.width if n > 1 else 0.9
+        bar = _slim_colorbar(fig, axes[0], mesh, label, rect=(0.0, -0.20, width, 0.03))
+        bar.ax.tick_params(labelsize=8.5)
+        bar.ax.title.set_fontsize(9.0)
         if title:
             add_header(
                 axes[0],
                 title,
                 subtitle or "Peak wind over the whole storm, one shared colour scale",
                 pad=26.0,
+                subtitle_size=9.0,
             )
     return fig, axes
 
@@ -852,7 +891,9 @@ def plot_damage_comparison(
         import matplotlib.pyplot as plt
         from matplotlib.colors import LogNorm
 
-        fig = plt.figure(figsize=(14.4, 5.4))
+        # Narrow panels, as in plot_wind_field_panels: the type is set in points,
+        # so at the ~900 px a README or docs column gives the figure it stays legible.
+        fig = plt.figure(figsize=(9.4, 4.3))
         try:
             import cartopy.crs as ccrs
 
@@ -860,7 +901,7 @@ def plot_damage_comparison(
         except ImportError:  # pragma: no cover - exercised only without cartopy
             projection = {}
         axes = np.array([fig.add_subplot(1, 3, i + 1, **projection) for i in range(3)])
-        fig.subplots_adjust(left=0.035, right=0.995, top=0.845, bottom=0.18, wspace=0.05)
+        fig.subplots_adjust(left=0.06, right=0.995, top=0.80, bottom=0.2, wspace=0.07)
         for i, ax in enumerate(axes):
             _map_panel(ax, extent, left_labels=i == 0)
         crs = ccrs if projection else None
@@ -879,7 +920,9 @@ def plot_damage_comparison(
         # latitude is drawn taller than a degree of longitude, so size them on latitude.
         aspect = 1.0 / np.cos(np.radians(0.5 * (lat_min + lat_max)))
         spacing = np.median(np.diff(np.unique(np.round(lon, 6)))) if lon.size > 1 else 0.05
-        points_per_degree = 72.0 * 4.3 / (lon_max - lon_min)
+        fig.canvas.draw()  # the map panels take their final (equal-aspect) size here
+        panel_in = axes[0].get_window_extent().width / fig.dpi
+        points_per_degree = 72.0 * panel_in / (lon_max - lon_min)
         size = (1.12 * spacing * points_per_degree * aspect) ** 2
         marker = {"s": size, "marker": "s", "linewidths": 0.0, "rasterized": True, "zorder": 3}
         if crs is not None:
@@ -895,7 +938,7 @@ def plot_damage_comparison(
             add_panel_label(ax, letter, name)
         _slim_colorbar(
             fig, axes[0], damage, "Damage ratio (loss / total insured value)",
-            rect=(0.0, -0.15, 1.35, 0.022), extend="max",
+            rect=(0.0, -0.21, 1.6, 0.03), extend="max",
         )  # fmt: skip
 
         first, second = ratios.values()
@@ -911,7 +954,7 @@ def plot_damage_comparison(
         ticks = [1.0 / max_fold, 0.5, 1.0, 2.0, max_fold]
         ratio_bar = _slim_colorbar(
             fig, axes[2], change, "Damage ratio over land / damage ratio over water",
-            rect=(0.0, -0.15, 0.62, 0.022), extend="both", ticks=ticks,
+            rect=(0.0, -0.21, 0.9, 0.03), extend="both", ticks=ticks,
         )  # fmt: skip
         ratio_bar.ax.set_xticklabels([f"{tick:g}×" for tick in ticks])
         ratio_bar.ax.minorticks_off()
@@ -928,6 +971,7 @@ def plot_damage_comparison(
                 or "Modelled damage ratio per exposure tile, each basis on its own "
                 "calibrated curve",
                 pad=26.0,
+                subtitle_size=9.0,
             )
     return fig, axes
 

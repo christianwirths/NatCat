@@ -44,6 +44,10 @@ with `WindVulnerability(construction_type="Masonry")` from `natcat.vulnerability
 
 ![Modelled damage ratio for Hurricane Michael](../assets/figures/michael_footprint.png#only-light){ width="100%" }
 ![Modelled damage ratio for Hurricane Michael](../assets/figures/michael_footprint_dark.png#only-dark){ width="100%" }
+*Figure: modelled damage ratio (loss / TIV, 0–1) of Hurricane Michael (2018) on LitPop exposure
+tiles with the calibrated marine curve, the published version of step 6. It uses a spline track
+and LitPop rather than the 500 synthetic locations above, so its total ($6.39 B) differs from what
+the script prints.*
 
 ## Next steps
 

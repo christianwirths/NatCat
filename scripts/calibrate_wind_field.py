@@ -62,6 +62,7 @@ def render_figure(
         fig, _ = plotting.plot_wind_field_fit(
             radii,
             fit,
+            model_label="natcat 0.2, shipped (fit rounded to 2 d.p.)",
             title="Wind-field decay exponent and wind-radius bias by intensity",
             subtitle=(
                 f"NHC ATCF 34/50/64-kt quadrant wind radii, North Atlantic hurricanes "
@@ -86,6 +87,25 @@ def render_figure(
         written = plotting.save_themes(draw, path, themes)
     for out in written:
         log.info("Wrote %s", out)
+
+
+def shipped_fit(fit: WindFieldFit, error: dict | None = None) -> WindFieldFit:
+    """The shipped (rounded) wind field, carrying the fit's counts and CV folds.
+
+    The published figure draws this, not the unrounded fit, so its line and its
+    per-category bias are those of the wind field the package uses and match
+    ``error_shipped`` in ``wind_field_calibration.json`` and the docs table.
+    """
+    return WindFieldFit(
+        intercept=DECAY_EXPONENT_INTERCEPT,
+        slope=DECAY_EXPONENT_SLOPE,
+        asymmetry_factor=DEFAULT_ASYMMETRY_FACTOR,
+        error=error if error is not None else fit.error,
+        cv_factor_error=fit.cv_factor_error,
+        n_observations=fit.n_observations,
+        n_storms=fit.n_storms,
+        fold_params=fit.fold_params,
+    )
 
 
 def fit_from_json(path: Path) -> tuple[WindFieldFit, tuple[int, int]]:
@@ -131,9 +151,16 @@ def main() -> None:
     log.info("%d observed radii rows from %d storms", len(radii), radii["storm_id"].nunique())
 
     if args.figures_only:
+        payload = json.loads((DATA / "wind_field_calibration.json").read_text())
         fit, years = fit_from_json(DATA / "wind_field_calibration.json")
         log.info("Reusing the fit in wind_field_calibration.json; nothing is refitted")
-        render_figure(radii, fit, years=years, path=args.out_figure, theme=args.theme)
+        render_figure(
+            radii,
+            shipped_fit(fit, payload.get("error_shipped")),
+            years=years,
+            path=args.out_figure,
+            theme=args.theme,
+        )
         return
 
     fit = fit_wind_field(radii, folds=args.folds, seed=args.seed)
@@ -149,7 +176,13 @@ def main() -> None:
     print(f"natcat 0.1      : factor error {legacy['factor_error']:.3f}x, bias by category "
           f"{ {k: round(v, 2) for k, v in legacy['by_category'].items()} }")  # fmt: skip
 
-    render_figure(radii, fit, years=tuple(args.years), path=args.out_figure, theme=args.theme)
+    render_figure(
+        radii,
+        shipped_fit(fit, shipped),
+        years=tuple(args.years),
+        path=args.out_figure,
+        theme=args.theme,
+    )
 
     DATA.mkdir(parents=True, exist_ok=True)
     payload = {

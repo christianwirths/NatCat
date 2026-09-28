@@ -24,6 +24,8 @@ synthetic portfolio.
 
 ## Optional extras
 
+*Table: Optional pip extras, the packages they add and what needs them; no units.*
+
 | Extra | Installs | Needed for |
 |---|---|---|
 | `geo` | `cartopy`, `climada` | LitPop exposure (`natcat.exposure.litpop`), basemaps (`natcat.plotting.maps`) |
@@ -49,7 +51,7 @@ pip install -e ".[dev,docs]"
 ## Verify the install
 
 ```bash
-python -c "import natcat; print(natcat.__version__)"
+python -c "import natcat; print(natcat.__version__)"   # 0.2.0.dev0 for this documentation
 ```
 
 ## Data directory

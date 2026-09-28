@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: NatCat
+abstract: >-
+  An open tropical-cyclone catastrophe model: from storm track to portfolio loss and
+  exceedance-probability curves.
+authors:
+  - family-names: Wirths
+    given-names: Christian
+version: 0.2.0.dev0
+license: MIT
+repository-code: "https://github.com/christianwirths/NatCat"
+url: "https://christianwirths.github.io/NatCat/"
+keywords:
+  - catastrophe modelling
+  - tropical cyclone
+  - hurricane
+  - insurance
+  - risk

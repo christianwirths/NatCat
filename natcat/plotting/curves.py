@@ -23,9 +23,6 @@ import pandas as pd
 
 from natcat.plotting.style import (
     PALETTE,
-    SAFFIR_SIMPSON,
-    SAFFIR_SIMPSON_COLORS,
-    SAFFIR_SIMPSON_ORDER,
     add_header,
     add_panel_label,
     default_theme,
@@ -33,6 +30,7 @@ from natcat.plotting.style import (
     format_currency_axis,
     journal_axes,
     log_ticks,
+    mark_saffir_simpson,
     style_context,
 )
 
@@ -177,47 +175,6 @@ def _legend(ax: Axes, *, loc: str = "upper right", title: str | None = None,
         legend.get_title().set_color(PALETTE["muted"])
         legend.get_title().set_fontsize(fontsize)
     return legend
-
-
-def _category_rail(ax: Axes, x_max: float, *, y: float = 0.945, height: float = 0.022) -> None:
-    """A quiet Saffir-Simpson colour rail along the top of the plot area.
-
-    Replaces full-height category shading: the thresholds stay readable but the
-    data keeps the plot area to itself, on either ground.
-    """
-    from matplotlib.patches import Rectangle
-
-    transform = ax.get_xaxis_transform()
-    for category in SAFFIR_SIMPSON_ORDER:
-        low, high = SAFFIR_SIMPSON[category]
-        high_plot = min(high, x_max)
-        if low >= x_max:
-            continue
-        ax.add_patch(
-            Rectangle(
-                (low, y),
-                high_plot - low,
-                height,
-                transform=transform,
-                facecolor=SAFFIR_SIMPSON_COLORS[category],
-                edgecolor=PALETTE["surface"],
-                linewidth=0.9,
-                alpha=0.9,
-                zorder=5,
-                clip_on=False,
-            )
-        )
-        ax.annotate(
-            category,
-            xy=((low + high_plot) / 2, y - 0.012),
-            xycoords=transform,
-            ha="center",
-            va="top",
-            fontsize=7.0,
-            color=PALETTE["muted"],
-            annotation_clip=False,
-            zorder=5,
-        )
 
 
 def _safe_reciprocal(x: np.ndarray) -> np.ndarray:
@@ -377,7 +334,8 @@ def plot_wind_profile(
         axes[1].plot([90.0], [peak], "o", ms=5.0, color=colour, mec=PALETTE["surface"], mew=0.9,
                      zorder=5)  # fmt: skip
         axes[1].annotate(
-            f"{peak:.0f} kt = vmax", xy=(90.0, peak), xytext=(0, 7), textcoords="offset points",
+            rf"{peak:.0f} kt = $v_{{\mathrm{{max}}}}$", xy=(90.0, peak), xytext=(0, 7),
+            textcoords="offset points",
             fontsize=8.0, color=ink, ha="center", va="bottom",
         )  # fmt: skip
         trough = float(total_wind.min())
@@ -396,9 +354,9 @@ def plot_wind_profile(
         if title:
             if subtitle is None:
                 subtitle = (
-                    f"vmax {vmax:g} kt, RMW {rmw:g} nm, translation speed {translation_speed:g} "
-                    f"kt, asymmetry factor {asymmetry_factor:g} · v = vmax (RMW / r)ⁿ outside "
-                    "the RMW"
+                    rf"$v_{{\mathrm{{max}}}}$ {vmax:g} kt, RMW {rmw:g} nm, translation speed "
+                    f"{translation_speed:g} kt, asymmetry factor {asymmetry_factor:g} · "
+                    r"$v = v_{\mathrm{max}}\,(\mathrm{RMW}/r)^{n}$ outside the RMW"
                 )
             add_header(axes[0], title, subtitle, pad=26.0, x_offset=-30.0)
     return fig, axes
@@ -417,8 +375,9 @@ def plot_vulnerability(
     """Plot damage ratio vs. wind speed per construction type.
 
     One curve per construction type with a key; the half-damage wind of each
-    curve is marked. The Saffir-Simpson categories run along the top of the
-    plot area and a secondary axis gives the same wind speed in m/s.
+    curve is marked. The Saffir-Simpson hurricane thresholds are marked on the
+    wind axis (:func:`~natcat.plotting.style.mark_saffir_simpson`) and a
+    secondary axis gives the same wind speed in m/s.
 
     Parameters
     ----------
@@ -485,18 +444,18 @@ def plot_vulnerability(
                 half = float(np.interp(0.5, damage_ratio[i - 1 : i + 1], wind[i - 1 : i + 1]))
                 ax.plot([half], [0.5], "o", ms=5.0, color=colour, mec=PALETTE["surface"],
                         mew=0.9, zorder=5)  # fmt: skip
-                label = f"{construction}, half damage at {half:.0f} kt"
-            handles.append(Line2D([], [], color=colour, linewidth=2.0, marker="o", ms=4.5,
-                                  mec=PALETTE["surface"], mew=0.8, label=label))  # fmt: skip
+                label = f"{construction}, half damage (dot) at {half:.0f} kt"
+            # A plain solid line, as drawn; the half-damage dot is named in the label.
+            handles.append(Line2D([], [], color=colour, linewidth=2.0, label=label))
 
         ax.axhline(0.5, color=PALETTE["muted"], linewidth=0.7, linestyle=(0, (3, 2.5)), zorder=2)
         ax.set_xlim(wind_range)
         ax.set_ylim(0, 1.14)
         ax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
-        _category_rail(ax, wind_range[1], y=0.94)
+        mark_saffir_simpson(ax)
         ax.set_xlabel("1-min sustained wind speed (kt)")
-        ax.set_ylabel("Damage ratio (loss / exposed value)")
-        _legend(ax, loc="upper left", bbox=(0.0, 0.84), title="Construction type",
+        ax.set_ylabel("Mean damage ratio (–)")
+        _legend(ax, loc="upper left", bbox=(0.0, 0.93), title="Construction type",
                 handles=handles)  # fmt: skip
 
         secax = ax.secondary_xaxis(
@@ -520,8 +479,8 @@ def plot_vulnerability(
         if title:
             if subtitle is None:
                 subtitle = (
-                    "Mean damage ratio against 1-min sustained wind · Saffir-Simpson "
-                    "categories along the top"
+                    "Mean damage ratio against 1-min sustained wind · Saffir–Simpson "
+                    "hurricane categories C1–C5 marked"
                 )
             add_header(ax, title, subtitle, pad=42.0, x_offset=-30.0)
     return fig, ax
@@ -614,11 +573,7 @@ def plot_curve_library(
         ax.set_ylim(0, 1)
         ax.set_xlabel("1-min sustained wind at 10 m (kt)")
         ax.set_ylabel("Mean damage ratio (–)")
-        for category in ("C1", "C2", "C3", "C4", "C5"):
-            kt = SAFFIR_SIMPSON[category][0]
-            if wind_range[0] < kt < wind_range[1]:
-                ax.axvline(kt, color=PALETTE["grid"], lw=0.8, zorder=0)
-                ax.text(kt + 1, 0.975, category, color=PALETTE["muted"], fontsize=7.5, va="top")
+        mark_saffir_simpson(ax)
         ax.legend(loc="upper left", bbox_to_anchor=(0.0, 0.93), frameon=False, fontsize=8)
 
         if title:
@@ -712,8 +667,9 @@ def plot_rmw_heuristic(
         ax.set_xlim(0, _C5_PLOT_CEILING)
         ax.set_ylim(0, 104)
         ax.set_yticks([0, 20, 40, 60, 80])
-        _category_rail(ax, _C5_PLOT_CEILING, y=0.955)
-        ax.set_xlabel("Maximum sustained wind, vmax (kt)")
+        # The legacy table steps at the storm-class thresholds, so TS is marked too.
+        mark_saffir_simpson(ax, categories=("TS", "C1", "C2", "C3", "C4", "C5"))
+        ax.set_xlabel(r"Maximum sustained wind, $v_{\mathrm{max}}$ (kt)")
         ax.set_ylabel("Radius of maximum wind, RMW (nm)")
         _legend(ax, loc="upper right", bbox=(1.0, 0.88), handles=handles)
 
@@ -1201,8 +1157,8 @@ def plot_ep_curve(
             notes = []
             if band_floor is not None:
                 notes.append(
-                    f"{100 * confidence:.0f}% interval: order statistics of the simulated\n"
-                    f"years, defined to 1-in-{1.0 / band_floor:,.0f} years"
+                    f"{100 * confidence:.0f} % sampling interval from order statistics;\n"
+                    f"shown up to a {1.0 / band_floor:,.0f}-year return period"
                 )
             _ep_table(ax, ep, kinds, highlight_rps, colours, short, notes=notes)
 
@@ -1290,7 +1246,14 @@ def plot_land_decay(
                 centres, grouped.quantile(0.25).to_numpy(), grouped.quantile(0.75).to_numpy(),
                 color=colour, alpha=0.16, lw=0, zorder=2,
             )  # fmt: skip
-            n_storms = part["storm"].nunique()
+            # One landfall segment is one over-land run after a landfall; a storm
+            # with several landfalls has several, possibly in different classes.
+            starts = (
+                (part["storm"].diff() != 0)
+                | (part["hours"].diff() <= 0)
+                | (part["wind_at_landfall_kt"].diff() != 0)
+            )
+            n_segments = int(starts.sum())
             wind_0 = float(part["wind_at_landfall_kt"].mean())
             if legacy_factor is not None:
                 ax.plot(
@@ -1304,7 +1267,7 @@ def plot_land_decay(
             )  # fmt: skip
             handles.append(
                 Line2D([], [], color=colour, lw=1.9, label=f"{low:.0f}–{min(high, 150):.0f} kt, "
-                       f"n = {n_storms} storms")
+                       f"n = {n_segments:,} landfalls")
             )  # fmt: skip
 
         muted = PALETTE["muted"]
@@ -1328,29 +1291,14 @@ def plot_land_decay(
                 )
             )
 
-        # Reference wind thresholds, labelled outside the plot area on the right.
-        for level, caption in ((64.0, "64 kt\nhurricane"), (34.0, "34 kt\ntropical storm")):
-            ax.axhline(level, color=muted, lw=0.7, ls=(0, (1, 2.5)), zorder=1)
-            ax.annotate(
-                caption,
-                xy=(1.0, level),
-                xycoords=("axes fraction", "data"),
-                xytext=(5, 0),
-                textcoords="offset points",
-                fontsize=7.5,
-                color=muted,
-                ha="left",
-                va="center",
-                linespacing=1.25,
-                annotation_clip=False,
-            )
-
         ax.set_xlim(0, max_hours)
         ax.set_xticks(np.arange(0, max_hours + 1, 6))
         ax.set_ylim(0, None)
         ax.set_xlabel("Time after landfall (h)")
         ax.set_ylabel("Maximum sustained wind (kt)")
-        first = _legend(ax, loc="upper right", title="Wind at landfall", handles=handles)
+        first = _legend(
+            ax, loc="upper right", title="Wind at landfall (landfall segments)", handles=handles
+        )
         ax.add_artist(first)
         # Hang the line-style key off the measured bottom of the intensity key, so the
         # two blocks never collide at any figure size.
@@ -1370,6 +1318,8 @@ def plot_land_decay(
         top = ax.get_ylim()[1]
         if foot > 0.05 and foot * top < ceiling:
             ax.set_ylim(0, ceiling / foot)
+        # Tropical-storm and hurricane thresholds, on the house convention.
+        mark_saffir_simpson(ax, categories=("TS", "C1"), axis="y")
 
         if title:
             if subtitle is None:

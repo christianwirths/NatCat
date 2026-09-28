@@ -4,6 +4,22 @@ repo_url: https://github.com/christianwirths/NatCat
 repo_name: christianwirths/NatCat
 docs_dir: docs
 
+# Internal agent notes sit next to the docs but are not part of the site.
+exclude_docs: |
+  agents/
+
+# Report nav and link problems as warnings; `mkdocs build --strict` fails on them.
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
 theme:
   name: material
   palette:
@@ -84,21 +100,22 @@ nav:
       - Data-centre portfolios: user-guide/data-centre-portfolio.md
       - Stochastic event set: user-guide/stochastic-event-set.md
       - Financial metrics: user-guide/financial-metrics.md
-      - Financial terms: user-guide/financial-terms.md
+      - Policy terms: user-guide/financial-terms.md
       - Calibration: user-guide/calibration.md
       - Plotting: user-guide/plotting.md
       - Configuration: user-guide/configuration.md
   - Methodology:
+      - Stochastic track generator: methodology/stochastic-track-generator.md
       - Wind field: methodology/wind-field.md
       - Land surface: methodology/land-surface.md
       - Vulnerability: methodology/vulnerability.md
       - Curve library: methodology/curve-library.md
       - Data-centre model: methodology/data-centre.md
-      - Data-centre assumptions: methodology/data-centre-assumptions.md
-      - Stochastic track generator: methodology/stochastic-track-generator.md
-      - Exceedance probability: methodology/exceedance-probability.md
+      - Vulnerability parameter research: methodology/data-centre-assumptions.md
       - Calibration: methodology/calibration.md
+      - Exceedance probability: methodology/exceedance-probability.md
       - Limitations & validation: methodology/limitations.md
+      - Validation summary: validation.md
   - Examples:
       - Single-event loss: notebooks/01_single_event_loss.ipynb
       - Stochastic event set: notebooks/02_stochastic_event_set.ipynb
@@ -118,7 +135,15 @@ nav:
       - Calibration: api/calibration.md
       - Plotting: api/plotting.md
       - Utils: api/utils.md
-  - Contributing: contributing.md
-  - Changelog: changelog.md
-  - Roadmap: roadmap.md
-  - Migration from src/: migration.md
+  - Project:
+      - Contributing: contributing.md
+      - Changelog: changelog.md
+      - Roadmap: roadmap.md
+      - Migration from src/: migration.md
+      - Design decisions:
+          - OED-native exposure: adr/0001-oed-native-exposure.md
+          - Three-component data-centre model: adr/0002-three-component-dc-model.md
+          - YAML curve library: adr/0003-yaml-curve-library.md
+          - Separate hazard and vulnerability calibration: adr/0004-calibrate-hazard-and-vulnerability-separately.md
+      - Glossary: about/glossary.md
+      - How to cite: about/citing.md

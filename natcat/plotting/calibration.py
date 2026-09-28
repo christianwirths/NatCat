@@ -26,6 +26,7 @@ from natcat.plotting.style import (
     add_panel_label,
     format_currency_axis,
     journal_axes,
+    mark_saffir_simpson,
     style_context,
     wind_colormap,
 )
@@ -114,6 +115,12 @@ def _place_point_labels(
     avoid: Sequence = (),
     lines: Sequence[np.ndarray] = (),
     soft_lines: Sequence[np.ndarray] = (),
+    last_resort: bool = True,
+    clearance_points: float = 3.0,
+    created: list | None = None,
+    fontweight: str = "normal",
+    skip: Sequence[bool] | np.ndarray | None = None,
+    groups: Sequence[int] | np.ndarray | None = None,
 ) -> list[int]:
     """Label scattered points directly beside their marker, without collisions.
 
@@ -123,11 +130,16 @@ def _place_point_labels(
     placed label, no marker, no ``obstacles`` point (an ``(n, 2)`` array in
     data coordinates, e.g. the starting losses), no artist in ``avoid`` (a
     legend, a table) and no polyline in ``lines`` is used. There are no leader
-    lines. Labels that are not ``required`` also keep a margin from every other
-    marker, so none can be read as a neighbour's, and are left out when no
-    position is free; a ``required`` label may, failing that, cross the
-    ``soft_lines`` (e.g. the 1:1 line) and, as a last resort, takes the
-    least-crowded position. Labels need no halo, since nothing lies under them.
+    lines. Every label first keeps a margin of ``clearance_points`` from every
+    other marker, so none can be read as a neighbour's; labels that are not
+    ``required`` are left out when no such position is free. A ``required``
+    label may, failing that, cross the ``soft_lines`` (e.g. the 1:1 line),
+    still keeping the margin, and then, only if ``last_resort``, drop the margin
+    and finally take the least-crowded position. Labels need no halo, since
+    nothing lies under them. The annotations drawn are appended to ``created``
+    when a list is given. Points flagged in ``skip`` are markers to keep clear
+    of but get no label. Points sharing a ``groups`` id (overlapping markers
+    that take one label) need no margin from each other's markers.
 
     Returns
     -------
@@ -157,7 +169,7 @@ def _place_point_labels(
     # Optional labels also keep a clear margin from every other marker, so a
     # name can never be read as belonging to a neighbour.
     clearance = np.zeros(len(hard_centres))
-    clearance[: len(points)] = 3.0 * px_per_pt
+    clearance[: len(points)] = clearance_points * px_per_pt
     soft = [_sample_polyline(ax, line, 1.5 * px_per_pt) for line in soft_lines]
     soft_centres = np.vstack(soft) if soft else np.empty((0, 2))
     soft_radii = np.full(len(soft_centres), 0.8 * px_per_pt)
@@ -173,7 +185,7 @@ def _place_point_labels(
             box = _aligned_box(px + ux * gap, py + uy * gap, width, height, ha, va, pad)
             yield (ux, uy, ha, va), box
 
-    def clashes(box: tuple[float, ...], index: int, strict: bool) -> int:
+    def clashes(box: tuple[float, ...], index: int, strict: bool, margin_on: bool = True) -> int:
         inside = (
             box[0] >= frame.x0 and box[2] <= frame.x1 and box[1] >= frame.y0
             and box[3] <= frame.y1
@@ -183,14 +195,19 @@ def _place_point_labels(
         # The label's own marker lies outside every candidate box by construction.
         keep = np.ones(len(hard_centres), dtype=bool)
         keep[index] = False
-        margin = clearance[keep] if strict and not must[index] else 0.0
+        margin = clearance.copy() if margin_on else np.zeros(len(hard_centres))
+        if group_ids is not None:
+            margin[: len(points)][group_ids == group_ids[index]] = 0.0
+        margin = margin[keep]
         count += _circles_hit_box(hard_centres[keep], hard_radii[keep] + margin, box)
         if strict:
             count += _circles_hit_box(soft_centres, soft_radii, box)
         return count
 
     placed: list[int] = []
-    order = sorted(range(len(x)), key=lambda i: (not must[i], -y[i]))
+    skipped = np.zeros(len(x), dtype=bool) if skip is None else np.asarray(skip, dtype=bool)
+    group_ids = None if groups is None else np.asarray(groups)
+    order = sorted(np.flatnonzero(~skipped), key=lambda i: (not must[i], -y[i]))
     for index in order:
         probe = ax.text(0, 0, labels[index], fontsize=fontsize, transform=None)
         extent = probe.get_window_extent(renderer)
@@ -199,15 +216,19 @@ def _place_point_labels(
         chosen = next((opt for opt, box in options if not clashes(box, index, True)), None)
         if chosen is None and must[index]:
             chosen = next((opt for opt, box in options if not clashes(box, index, False)), None)
-            if chosen is None:
-                chosen = min(options, key=lambda item: clashes(item[1], index, True))[0]
+            if chosen is None and last_resort:
+                chosen = next(
+                    (opt for opt, box in options if not clashes(box, index, False, False)), None
+                )
+                if chosen is None:
+                    chosen = min(options, key=lambda item: clashes(item[1], index, True))[0]
         if chosen is None:
             continue
         box = dict(options)[chosen]
         taken.append(box)
         placed.append(index)
         ux, uy, ha, va = chosen
-        ax.annotate(
+        artist = ax.annotate(
             labels[index],
             (x[index], y[index]),
             xytext=(ux * gap / px_per_pt, uy * gap / px_per_pt),
@@ -218,7 +239,10 @@ def _place_point_labels(
             va=va,
             zorder=8,
             annotation_clip=False,
+            fontweight=fontweight,
         )
+        if created is not None:
+            created.append(artist)
     return placed
 
 
@@ -234,6 +258,7 @@ def plot_calibration(
     subtitle: str | None = None,
     theme: str | None = None,
     loo_factor_error: float | None = None,
+    reference_year: int | None = None,
 ) -> tuple[Figure, Axes]:
     """Modelled versus observed loss per storm, before and after calibration.
 
@@ -257,8 +282,10 @@ def plot_calibration(
         Also draw the starting model's losses in grey.
     label_storms : bool, default True
         Name storms directly beside their calibrated marker, without leader
-        lines: every fitted storm, and the others wherever the name fits
-        without touching another label, marker, hairline or the key.
+        lines, wherever the name fits clear of every other label, marker,
+        hairline and the key. A storm whose name does not fit cleanly gets a
+        small number beside its marker instead, and the numbers are listed
+        under the statistics table, so every storm shown is identified.
     band_factor : float, default 2.0
         Shade the band within this factor of the 1:1 line.
     initial_label : str, default "Before calibration"
@@ -273,11 +300,15 @@ def plot_calibration(
     loo_factor_error : float, optional
         Leave-one-out typical factor error, shown in the statistics table
         beside the in-sample one when given.
+    reference_year : int, optional
+        Price year of both losses; the axes then read "(<year> USD)" rather
+        than "(reference-year USD)" and "(USD)".
 
     Returns
     -------
     tuple[matplotlib.figure.Figure, matplotlib.axes.Axes]
     """
+    from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
 
     from natcat.plotting.style import log_ticks
@@ -337,8 +368,9 @@ def plot_calibration(
         log_ticks(ax, "both")
         format_currency_axis(ax, axis="x")
         format_currency_axis(ax, axis="y")
-        ax.set_xlabel("Observed loss (reference-year USD)")
-        ax.set_ylabel("Modelled ground-up loss (USD)")
+        unit = f"{reference_year} USD" if reference_year else "reference-year USD"
+        ax.set_xlabel(f"Observed loss ({unit})")
+        ax.set_ylabel(f"Modelled ground-up loss ({unit})")
 
         # The 1:1 line is named horizontally where it leaves the plot; the
         # band gets a key entry rather than text rotated along the diagonal.
@@ -357,6 +389,12 @@ def plot_calibration(
         stats = _stat_table(ax, rows)
 
         handles, _ = ax.get_legend_handles_labels()
+        if show_initial:
+            handles.insert(
+                1,
+                Line2D([], [], color=PALETTE["spine"], lw=0, marker="|", ms=10, mew=0.8,
+                       label="Hairline: change made by the calibration"),
+            )  # fmt: skip
         handles.append(
             Patch(facecolor=accent, alpha=0.16, edgecolor="none",
                   label=f"Shaded: within a factor of {band_factor:g} of 1:1")
@@ -367,9 +405,10 @@ def plot_calibration(
         )  # fmt: skip
 
         if label_storms:
-            # Every fitted storm is named; the others only where the name fits
-            # beside its marker without touching anything, so the crowded
-            # middle stays readable. No leader lines.
+            # A name goes beside its marker only where it fits clear of every
+            # other label, marker and hairline. A storm that cannot be named
+            # cleanly (the crowded middle) gets a small number instead, and the
+            # numbers are listed under the statistics table. No leader lines.
             colours = [ink if fit else muted for fit in in_fit]
             hairlines = (
                 [np.array([[o, s], [o, e]]) for o, s, e in zip(observed, initial, modelled,
@@ -377,19 +416,72 @@ def plot_calibration(
                 if show_initial
                 else []
             )  # fmt: skip
-            _place_point_labels(
-                ax,
-                observed,
-                modelled,
-                list(table["name"]),
-                colors=colours,
-                fontsize=7.2,
-                obstacles=np.column_stack([observed, initial]) if show_initial else None,
-                required=in_fit,
-                avoid=[legend, stats, one_to_one],
-                lines=hairlines,
-                soft_lines=[np.column_stack([line, line])],
-            )
+            names = list(table["name"])
+            obstacles = np.column_stack([observed, initial]) if show_initial else None
+            drawn: list = []
+            named = _place_point_labels(
+                ax, observed, modelled, names, colors=colours, fontsize=7.2,
+                obstacles=obstacles, required=in_fit, avoid=[legend, stats, one_to_one],
+                lines=hairlines, soft_lines=[np.column_stack([line, line])],
+                last_resort=False, clearance_points=4.0, created=drawn,
+            )  # fmt: skip
+            missing = sorted(set(range(len(names))) - set(named), key=lambda i: observed[i])
+            if missing:
+                # Unnamed storms whose markers overlap share one number: no
+                # label could sit beside only one of them unambiguously.
+                display = ax.transData.transform(np.column_stack([observed, modelled]))
+                touch = 2.4 * 4.5 * fig.dpi / 72.0
+                cluster = {i: i for i in missing}
+                for a_ in missing:
+                    for b_ in missing:
+                        if b_ > a_ and np.hypot(*(display[a_] - display[b_])) < touch:
+                            old, new_ = cluster[b_], cluster[a_]
+                            cluster = {k: new_ if v == old else v for k, v in cluster.items()}
+                members: dict[int, list[int]] = {}
+                for i in missing:
+                    members.setdefault(cluster[i], []).append(i)
+                # Each cluster is labelled at its highest marker.
+                heads = sorted(
+                    (max(group, key=lambda i: modelled[i]) for group in members.values()),
+                    key=lambda i: observed[i],
+                )
+                numbers = {head: str(k) for k, head in enumerate(heads, start=1)}
+                entries = []
+                for head in heads:
+                    group = sorted(members[cluster[head]], key=lambda i: names[i])
+                    entries.append(f"{numbers[head]} " + ", ".join(names[i] for i in group))
+                fig.canvas.draw()
+                corner = ax.transAxes.inverted().transform(
+                    stats.get_window_extent(fig.canvas.get_renderer()).extents.reshape(2, 2)
+                )
+                key = ax.annotate(
+                    "Numbered: " + " \u00b7 ".join(entries), (0.03, corner[0, 1]),
+                    xycoords="axes fraction", xytext=(0, -5), textcoords="offset points",
+                    ha="left", va="top", fontsize=7.5, color=muted, path_effects=_halo(),
+                    zorder=20,
+                )  # fmt: skip
+                group_of = np.array([cluster.get(i, -1 - i) for i in range(len(names))])
+                # Every marker stays an obstacle with its clearance (except the
+                # overlapping members of the same cluster), and the names are
+                # obstacles too. A cluster's number goes beside whichever member
+                # has a clean slot; only if none has one is the head forced.
+                for head in heads:
+                    group = sorted(members[cluster[head]], key=lambda i: -modelled[i])
+                    for attempt, anchor in enumerate([*group, head]):
+                        forced = attempt == len(group)
+                        mask = np.zeros(len(names), dtype=bool)
+                        mask[anchor] = True
+                        text = ["" for _ in names]
+                        text[anchor] = numbers[head]
+                        done = _place_point_labels(
+                            ax, observed, modelled, text, colors=colours, fontsize=7.2,
+                            obstacles=obstacles, required=mask if forced else None,
+                            avoid=[legend, stats, one_to_one, key, *drawn], lines=hairlines,
+                            soft_lines=[np.column_stack([line, line])], clearance_points=3.0,
+                            fontweight="semibold", skip=~mask, groups=group_of, created=drawn,
+                        )  # fmt: skip
+                        if done:
+                            break
 
         if title:
             add_header(
@@ -510,7 +602,7 @@ def plot_value_dependent_curves(
         ax.grid(axis="y", color=PALETTE["grid"], linewidth=0.7)
         ax.grid(axis="x", visible=False)
         ax.set_xlabel("Maximum sustained wind (kt)")
-        ax.set_ylabel("Mean damage ratio")
+        ax.set_ylabel("Mean damage ratio (–)")
         legend = ax.legend(
             loc="upper left", fontsize=8.5, frameon=False, handlelength=1.6, labelspacing=0.55
         )
@@ -685,7 +777,8 @@ def plot_damage_functions(
         ax.plot(winds, calibrated, color=accent, lw=2.0, zorder=5)
         handles.append(
             Line2D([], [], color=accent, lw=2.0,
-                   label=f"Calibrated Emanuel (2011) curve, v_half {model.v_half_kt:.0f} kt")
+                   label=rf"Calibrated Emanuel (2011) curve, $v_{{\mathrm{{half}}}}$ = "
+                         f"{model.v_half_kt:.0f} kt")
         )  # fmt: skip
         if interval is not None:
             ax.fill_between(
@@ -696,8 +789,8 @@ def plot_damage_functions(
             )  # fmt: skip
             handles.append(
                 Patch(facecolor=accent, alpha=0.35, edgecolor="none",
-                      label=f"Bootstrap 90 % interval of v_half, {interval[0]:.0f}–"
-                            f"{interval[1]:.0f} kt")
+                      label=r"Bootstrap 90 % interval of $v_{\mathrm{half}}$, "
+                            f"{interval[0]:.0f}–{interval[1]:.0f} kt")
             )  # fmt: skip
         if literature:
             low = model.with_params(v_half_kt=max(literature.values())).damage_ratio(winds)
@@ -709,8 +802,9 @@ def plot_damage_functions(
                 ax.plot(winds, edge, color=orange, lw=0.9, zorder=3)
             handles.append(
                 Patch(facecolor=(*_rgb(orange), 0.15), edgecolor=orange, linewidth=0.9,
-                      label=f"Published USA curves, v_half {min(literature.values()):.0f}–"
-                            f"{max(literature.values()):.0f} kt")
+                      label=r"Published values (CLIMADA default, Sealy & Strobl 2017; "
+                            r"Eberenz 2021 NA2), $v_{\mathrm{half}}$ "
+                            f"{min(literature.values()):.0f}–{max(literature.values()):.0f} kt")
             )  # fmt: skip
         if legacy is not None:
             ax.plot(winds, legacy.damage_ratio(winds), color=muted, lw=1.3, ls=(0, (4, 2.5)),
@@ -723,17 +817,19 @@ def plot_damage_functions(
         ax.axvline(model.v_thresh_kt, ymax=0.6, color=PALETTE["spine"], lw=0.8,
                    ls=(0, (1.5, 2)), zorder=1)  # fmt: skip
         ax.annotate(
-            f"v_thresh {model.v_thresh_kt:.0f} kt:\nno damage below",
+            rf"$v_{{\mathrm{{thresh}}}}$ = {model.v_thresh_kt:.0f} kt:" "\nno damage below",
             (model.v_thresh_kt, 0.36), xytext=(-5, 0), textcoords="offset points",
             ha="right", va="center", fontsize=7.5, color=muted, linespacing=1.35,
         )  # fmt: skip
 
         ax.set_xlim(20, top_wind)
+        # Categories on the house convention; the rules stop below the key.
+        mark_saffir_simpson(ax, label_y=0.585, ymax=0.6)
         ax.set_ylim(0, 1.0)
         ax.xaxis.set_minor_locator(MultipleLocator(10))
         ax.yaxis.set_minor_locator(MultipleLocator(0.1))
         ax.set_xlabel("Maximum 1-minute sustained wind, over water (kt)")
-        ax.set_ylabel("Mean damage ratio")
+        ax.set_ylabel("Mean damage ratio (–)")
         ax.legend(
             handles=handles, loc="upper left", fontsize=7.5, labelcolor=ink, handlelength=2.0,
             labelspacing=0.5, borderaxespad=0.3,
@@ -774,6 +870,7 @@ def plot_wind_field_fit(
     title: str | None = None,
     subtitle: str | None = None,
     theme: str | None = None,
+    model_label: str = "natcat 0.2, fitted to wind radii",
 ) -> tuple[Figure, np.ndarray]:
     """Decay exponent against intensity, and wind-radius bias by category.
 
@@ -800,6 +897,10 @@ def plot_wind_field_fit(
         Second header line (data basis).
     theme : {"light", "dark"}, optional
         Theme to draw in; defaults to the active chart theme.
+    model_label : str, default "natcat 0.2, fitted to wind radii"
+        Key label of the relation drawn from ``fit``. Pass a ``fit`` holding
+        the shipped (rounded) coefficients and a label saying so to show the
+        wind field the package actually uses; both panels then describe it.
 
     Returns
     -------
@@ -832,12 +933,15 @@ def plot_wind_field_fit(
     category = pd.cut(radii["vmax"], _CATEGORY_EDGES, labels=_CATEGORY_LABELS).to_numpy()
 
     def by_category(log_ratios):
+        # Same median as :func:`natcat.calibration.wind_radii_error`, so the
+        # printed values match the ``by_category`` bias it reports.
         stats = {}
         for label in _CATEGORY_LABELS:
             values = log_ratios[category == label].ravel()
             values = values[np.isfinite(values)]
             if values.size:
-                q25, q50, q75 = 10 ** np.percentile(values, [25.0, 50.0, 75.0])
+                q25, q75 = 10 ** np.percentile(values, [25.0, 75.0])
+                q50 = 10 ** np.median(values)
                 stats[label] = (float(q50), float(q25), float(q75), int(values.size))
         return stats
 
@@ -890,14 +994,14 @@ def plot_wind_field_fit(
             intercepts = [p["intercept"] for p in fit.fold_params]
             slopes = [p["slope"] for p in fit.fold_params]
             ax.annotate(
-                f"n = {fit.intercept:.3f} + {fit.slope:.3f} (v − 100) / 100\n"
+                f"n = {fit.intercept:.3g} + {fit.slope:.3g} (v − 100) / 100\n"
                 f"{len(fit.fold_params)}-fold CV: intercept {min(intercepts):.3f}–"
                 f"{max(intercepts):.3f}, slope {min(slopes):.3f}–{max(slopes):.3f}",
                 (1.0, 0.0), xycoords="axes fraction", xytext=(-4, 22), textcoords="offset points",
                 ha="right", va="bottom", fontsize=7.2, color=muted, linespacing=1.45,
             )  # fmt: skip
         ax.set_xlabel("Maximum sustained wind, v (kt)")
-        ax.set_ylabel("Decay exponent outside the eyewall, n")
+        ax.set_ylabel("Decay exponent outside the eyewall, n (–)")
         ax.set_xlim(58.0, 170.0)
         low = np.nanmin(q25[shown]) if shown.any() else 0.3
         high = np.nanmax(q75[shown]) if shown.any() else 0.9
@@ -906,7 +1010,7 @@ def plot_wind_field_fit(
             handles=[
                 Line2D([], [], color=ink, marker="o", ms=5, mec=PALETTE["surface"], mew=0.8,
                        lw=0.9, label="Implied by observed radii, median and IQR per 10 kt"),
-                Line2D([], [], color=accent, lw=1.8, label="natcat 0.2, fitted to wind radii"),
+                Line2D([], [], color=accent, lw=1.8, label=model_label),
                 Line2D([], [], color=muted, lw=1.2, ls=(0, (4, 2.5)),
                        label="natcat 0.1, constant n = 0.5"),
             ],
@@ -953,12 +1057,12 @@ def plot_wind_field_fit(
         for tick in ax.get_xticklabels():
             tick.set_linespacing(1.5)
         ax.set_xlim(-0.5, len(labels) - 0.5)
-        ax.set_xlabel("Saffir-Simpson category (n = quadrant radii)")
-        ax.set_ylabel("Modelled / observed wind radius")
+        ax.set_xlabel("Saffir–Simpson category (n = quadrant radii)")
+        ax.set_ylabel("Modelled / observed wind radius (–)")
         ax.legend(
             handles=[
                 Line2D([], [], color=accent, marker="o", ms=5.2, mfc=accent, mec=accent, lw=0.9,
-                       label="natcat 0.2, fitted"),
+                       label=model_label),
                 Line2D([], [], color=muted, marker="s", ms=5.2, mfc=PALETTE["surface"], mec=muted,
                        mew=1.1, lw=0.9, label="natcat 0.1"),
             ],

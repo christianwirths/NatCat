@@ -55,7 +55,7 @@ and `LossSimulator`.
 - `natcat.financial.terms`: `apply_location_terms`, `has_terms`, `terms_waterfall`,
   `check_type_codes`. Per-coverage and site (coverage 6) deductibles and limits, flat and % of
   TIV; site result pro-rated back to coverages. % of loss raises `NotImplementedError` naming the
-  `LocNumber`s. See [Financial terms](user-guide/financial-terms.md).
+  `LocNumber`s. See [Policy terms](user-guide/financial-terms.md).
 - `natcat.loss.LossEngine` / `LossResult`: per-location ground-up and gross loss per coverage
   plus `bi_days`; data centres routed to their model; terms and `LocPerilsCovered` applied.
   `by_coverage()`, `by_model_class()`, `to_legacy_frame()`, `to_elt_rows()`,
@@ -79,8 +79,9 @@ and `LossSimulator`.
 - `natcat.vulnerability.EmanuelVulnerability`: the Emanuel (2011) cubic sigmoid,
   `MDR = v_n^3 / (1 + v_n^3)` with `v_n = max(v - v_thresh, 0) / (v_half - v_thresh)`.
   `calibrated()` / `EMANUEL_CALIBRATED_PARAMS` ship `v_thresh_kt=50`, `v_half_kt=163`,
-  `v_half_slope=0`; `LITERATURE_V_HALF_KT` holds the published USA values (Emanuel 2011; Eberenz
-  et al. 2021). See [Vulnerability](methodology/vulnerability.md).
+  `v_half_slope=0`; `LITERATURE_V_HALF_KT` holds the published USA values (CLIMADA default after
+  Sealy & Strobl 2017, key renamed from "Emanuel 2011 (USA)" to "CLIMADA default (Sealy & Strobl
+  2017)"; Eberenz et al. 2021). See [Vulnerability](methodology/vulnerability.md).
 - `natcat.calibration.validation`: `leave_one_out` and `bootstrap_params`.
 
 **Land surface (opt-in)**
@@ -104,7 +105,7 @@ and `LossSimulator`.
   footprint is the time maximum of wind × sector coefficient. `wind_direction` uses the 22.6°
   inflow angle of Zhang & Uhlhorn (2012) (`DEFAULT_INFLOW_ANGLE_DEG`; storm motion excluded).
   `land_surface=None` reproduces the previous arrays bit for bit; with a land surface a footprint
-  costs about 1.17x and a history about 1.9x.
+  costs run time ×1.17 and a history run time ×1.9.
 - `natcat.calibration.station_winds`: `load_station_peaks(track)` pulls peak sustained wind, gust
   and `PK WND` remarks from the Iowa Environmental Mesonet ASOS/AWOS archive (2-minute mean,
   5-second gust, `GUST_5S_TO_3S = 1.048`), with an outage flag and quality control. Disk-cached.
@@ -122,6 +123,8 @@ and `LossSimulator`.
   `.check_intensity_basis(hazard)`.
 
 Wind validation, 3,570 station-storm pairs from 24 US landfalls (2004–2020):
+
+*Table: land-surface against marine wind at airport stations; errors in m/s, shares in %, direction error in degrees.*
 
 | Measure | Marine | Land surface |
 |---|---|---|
@@ -169,10 +172,10 @@ uniform roughness of 0.3 m scores 3.72; removing the direction or site pattern c
 
 **Docs**: [Curve library](methodology/curve-library.md),
 [Data-centre model](methodology/data-centre.md),
-[Data-centre assumptions](methodology/data-centre-assumptions.md),
+[Vulnerability parameter research](methodology/data-centre-assumptions.md),
 [Land surface](methodology/land-surface.md),
 [Data-centre portfolios](user-guide/data-centre-portfolio.md),
-[Financial terms](user-guide/financial-terms.md), rewritten wind-field, calibration and
+[Policy terms](user-guide/financial-terms.md), rewritten wind-field, calibration and
 [limitations](methodology/limitations.md) pages, notebook
 [05](notebooks/05_data_centre_portfolio.ipynb).
 
@@ -182,21 +185,22 @@ uniform roughness of 0.3 m scores 3.72; removing the direction or site pattern c
   (the intensity relation; a float forces one exponent), `DEFAULT_ASYMMETRY_FACTOR` 0.3 → 0.35.
   Typical factor error on wind radii 1.54x in sample, 1.55x 4-fold CV, against 1.62x for 0.1.
   natcat 0.1 was 1.24x / 1.35x / 1.53x / 1.92x too wide at Categories 2–5; 0.2 is 1.00–1.11x.
-  Michael's 34/50/64 kt radii at landfall: 236/109/67 nm → close to the observed 102/60/30 nm.
+  Michael's mean 34/50/64 kt radii at landfall (10 Oct 2018, 17:30 UTC, 140 kt, RMW 10 nm):
+  236/109/67 nm → close to the observed 102/60/30 nm.
 - Motion no longer double-counted (breaking): the vortex uses `symmetric_vmax`, so the field peak
   equals the best-track `vmax` (Michael: 143 kt for a 140 kt best track in 0.1).
   `vmax_includes_motion=False` restores the old behaviour.
 - Default damage curve is `EmanuelVulnerability.calibrated()` (breaking). One parameter,
   `v_half_kt = 163`, fitted to the seven wind-driven storms (`damage_driver == "wind"`) from
-  145.2 kt. Factor error 2.70x (literature curve) → 2.43x; leave-one-out 2.83x; jackknife
+  145.2 kt (the CLIMADA default after Sealy & Strobl 2017). Factor error 2.70x (literature curve) → 2.43x; leave-one-out 2.83x; jackknife
   157–174 kt; bootstrap 90 % interval 139–188 kt (contains the published 145–173 kt). The 12
   mixed-driver storms are scored, not fitted; the wind model explains a median 47 % of their
   total. The 0.1 logistic scores 1.90x on the same seven storms; see
   [Calibration](methodology/calibration.md).
 - `truncate_after_hurricane` defaults to `False` in `prepare_track`, `load_best_track` and
   `LossSimulator` (breaking). With a 50 kt threshold, decaying storms no longer add trace damage,
-  and truncation removed real loss: Isaias (2020) modelled/observed 0.14 → 0.50; one-parameter fit
-  on all 19 storms 3.03x → 2.46x.
+  and truncation removed real loss: on the shipped curve Isaias (2020) modelled/observed
+  0.18 → 0.24; one-parameter fit on all 19 storms 2.50x → 2.46x.
 - `calibrate_hazard_grid` and `implied_decay_exponents` are diagnostics only;
   `scripts/calibrate.py` no longer draws `calibration_hazard_grid.png` by default.
 - `plot_calibration` draws `in_fit == False` storms hollow and gained `initial_label`;
@@ -278,7 +282,7 @@ documentation site and test suite.
 - Hazard defaults calibrated on 19 US landfalls: `DEFAULT_DECAY_EXPONENT` 2.0 → 0.5,
   `DEFAULT_ASYMMETRY_FACTOR` 0.5 → 0.3 (typical factor error 4.35x → 1.89x).
 - RMW fill defaults to Willoughby. The step table gave every Category 4+ storm 25 nm (Michael
-  observed 6–10 nm), which mattered for pre-2005 tracks without observed RMW.
+  10 nm at landfall in the best track), which mattered for pre-2005 tracks without observed RMW.
 - `SyntheticTCCatalog` fits on full historical life cycles; `LossSimulator` still truncates.
 - Inland decay fitted from data (`land_decay=None`) instead of a fixed 0.92/h multiplier. Coast
   crossings split the step between land rule and water delta (`step_track`); storms over land

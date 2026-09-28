@@ -28,6 +28,8 @@ v_{\text{sym}} \cdot \left(\dfrac{R}{r}\right)^{n}, & r \ge R
 Intense hurricanes have compact cores and weak ones are broad (Mallen, Montgomery & Wang 2005;
 Willoughby, Darling & Rahn 2006). Median exponent implied by observed wind radii:
 
+*Table: median decay exponent \(n\) implied by observed NHC wind radii, by Saffir–Simpson category; \(n\) dimensionless.*
+
 | Category | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
 | Implied \(n\) | 0.45 | 0.56 | 0.59 | 0.62 | 0.68 |
@@ -41,6 +43,8 @@ n(v) = \operatorname{clip}\Big(0.55 + 0.27 \cdot \frac{v - 100}{100},\; 0.3,\; 1
 (`intensity_decay_exponent`; `DECAY_EXPONENT_INTERCEPT = 0.55`, `DECAY_EXPONENT_SLOPE = 0.27`,
 `DECAY_EXPONENT_BOUNDS = (0.3, 1.0)`). `DEFAULT_DECAY_EXPONENT = None` selects the relation; a
 float forces one exponent for every storm.
+
+*Table: choices of `DEFAULT_DECAY_EXPONENT`; exponent dimensionless, wind in kt (1-min sustained, 10 m).*
 
 | Exponent | Interpretation |
 |---|---|
@@ -61,8 +65,10 @@ expose the same choice.
 
 ![Radial wind profile for varying decay exponents](../assets/figures/wind_profile.png#only-light){ width="100%" }
 ![Radial wind profile for varying decay exponents](../assets/figures/wind_profile_dark.png#only-dark){ width="100%" }
-*Figure: tangential wind vs. radius for the default intensity-dependent exponent and the fixed
-values 0.5, 1.0 and 2.0, at the same \(v_{\max}\) and \(R\).*
+*Figure: a, 1-min sustained wind (kt) against radius from the storm centre (nm) for the default
+intensity-dependent exponent and the fixed values 0.5, 1.0 and 2.0, at \(v_{\max}\) 120 kt and
+RMW 20 nm; b, the wind at the RMW (kt) against bearing relative to the storm heading (°) at a
+translation speed of 15 kt.*
 
 ## Motion asymmetry
 
@@ -107,7 +113,7 @@ relation and the asymmetry factor to the wind radii the NHC reports in the best 
 ### Data
 
 ATCF best tracks give, per fix, the radius of 34, 50 and 64 kt winds in each quadrant (NE, SE, SW,
-NW). The fit uses seasons 2004-2020 (NHC post-analysed radii), hurricane fixes only
+NW). The fit uses seasons 2004–2020 (NHC post-analysed radii), hurricane fixes only
 (`storm_type == "HU"`, \(v_{\max} \ge 64\) kt) equatorward of 45° with an observed RMW: 5,254
 fix-threshold rows from 131 Atlantic storms.
 
@@ -121,7 +127,7 @@ The same log-ratio objective as the [loss calibration](calibration.md#objective-
 radii:
 
 \[
-J = \operatorname{mean}\Big[\log_{10}\big(R_{\text{model}} / R_{\text{obs}}\big)\Big]^2
+J = \operatorname{mean}\Big[\big(\log_{10}(R_{\text{model}} / R_{\text{obs}})\big)^2\Big]
 \]
 
 \(10^{\sqrt{J}}\) is the typical factor error of a quadrant radius.
@@ -130,42 +136,49 @@ J = \operatorname{mean}\Big[\log_{10}\big(R_{\text{model}} / R_{\text{obs}}\big)
 
 `fit_wind_field(radii, folds=4)` returns a `WindFieldFit`:
 
+*Table: fitted and shipped wind-field parameters on 5,254 NHC quadrant radii (2004–2020); intercept, slope and \(f\) dimensionless, factor error on quadrant radius.*
+
 | | Intercept | Slope | Asymmetry \(f\) | Typical factor error |
 |---|---|---|---|---|
 | Fitted | 0.556 | 0.273 | 0.348 | 1.542x |
 | Shipped (rounded) | 0.55 | 0.27 | 0.35 | 1.542x |
-| 4-fold cross-validation, whole storms held out | 0.554-0.560 | 0.270-0.279 | 0.337-0.352 | 1.545x |
+| 4-fold cross-validation, whole storms held out | 0.554–0.560 | 0.270–0.279 | 0.337–0.352 | 1.545x |
 | natcat 0.1 (`exponent=0.5`, `f=0.3`) | - | - | - | 1.624x |
 
 Cross-validated and in-sample error agree and the fold parameters are stable. The main gain over
 a single exponent of 0.5 is the bias by intensity:
 
+*Table: median modelled/observed quadrant wind radius by Saffir–Simpson category; ratio dimensionless.*
+
 | Median modelled/observed radius | C1 | C2 | C3 | C4 | C5 |
 |---|---|---|---|---|---|
 | natcat 0.1 | 1.00 | 1.24 | 1.35 | 1.53 | 1.92 |
-| Current | 1.00 | 1.11 | 1.10 | 1.05 | 1.04 |
+| Shipped (0.55 / 0.27 / 0.35) | 1.00 | 1.11 | 1.10 | 1.05 | 1.04 |
 
-By threshold the current fit gives 1.07 at 34 kt, 0.97 at 50 kt and 1.07 at 64 kt. For Hurricane
-Michael at landfall (135 kt, RMW 15 nm), observed mean 34/50/64 kt radii were about 102/60/30 nm;
-natcat 0.1 modelled 236/109/67 nm.
+All numbers on this page are for the shipped, rounded parameters; the unrounded fit gives
+1.00/1.10/1.08/1.04/1.00. By threshold the shipped set gives 1.07 at 34 kt, 0.97 at 50 kt and 1.07
+at 64 kt. For Hurricane Michael at landfall (10 Oct 2018, 17:30 UTC, 140 kt, RMW 10 nm), observed
+mean 34/50/64 kt radii were about 102/60/30 nm; natcat 0.1 modelled 236/109/67 nm.
 
 ![Decay exponent and wind-radius bias, before and after the fit](../assets/figures/wind_field_fit.png#only-light){ width="100%" }
 ![Decay exponent and wind-radius bias, before and after the fit](../assets/figures/wind_field_fit_dark.png#only-dark){ width="100%" }
-*Figure: left, the decay exponent implied by observed radii against intensity, with the fitted
-relation and the constant 0.5 of natcat 0.1; right, median modelled/observed radius per category
-for both wind fields.*
+*Figure: a, the decay exponent implied by observed radii (dimensionless) against maximum sustained
+wind (kt), with the shipped relation and the constant 0.5 of natcat 0.1; b, median
+modelled/observed radius (dimensionless) per Saffir–Simpson category for both wind fields.*
 
 The remaining 1.54x is storm-size variability that intensity and RMW cannot predict. NHC quadrant
 radii are maximum extents, so a model unbiased against them errs slightly wide.
 
 ### Tried and rejected
 
-| Alternative | Result on the 2004-2020 radii |
+*Table: alternative wind-field forms scored on the same radii; errors as factor on quadrant radius.*
+
+| Alternative | Result on the 2004–2020 radii |
 |---|---|
 | Latitude as an extra predictor of \(n\) | No measurable gain |
 | Radius-decaying (Phadke-type) asymmetry | 1.552x against 1.542x |
 | Willoughby, Darling & Rahn (2006) dual-exponential, unfitted | About 1.3x too wide at every intensity (fitted to flight-level winds) |
-| Holland (1980) with the Willoughby & Rahn (2004) \(B\), unfitted | Unbiased overall, but 0.77-0.80 at 34 kt and 1.2-1.27 at 64 kt |
+| Holland (1980) with the Willoughby & Rahn (2004) \(B\), unfitted | Unbiased overall, but 0.77–0.80 at 34 kt and 1.20–1.27 at 64 kt |
 
 ## Radius of maximum wind (RMW)
 
@@ -181,14 +194,14 @@ with \(\phi\) the latitude in degrees. Stronger storms have tighter cores; highe
 are broader at the same intensity.
 
 `method="step"` keeps the older intensity-class table (80/60/40/25/15 nm at < 35/64/96/137 kt and
-above). It assigns 25 nm to Category 4 storms regardless of size; Michael (2018) had an observed
-landfall RMW of 6-10 nm, so the step table overstated its core by 2.5-4x. Extratropical fixes
+above). It assigns 25 nm to Category 4 storms regardless of size; Michael (2018) had a best-track
+landfall RMW of 10 nm, so the step table overstated its core 2.5x. Extratropical fixes
 (`storm_type == "EX"`) have their RMW multiplied by 1.5, whether observed or filled.
 
 ![RMW relations for missing values](../assets/figures/rmw_heuristic.png#only-light){ width="100%" }
 ![RMW relations for missing values](../assets/figures/rmw_heuristic_dark.png#only-dark){ width="100%" }
-*Figure: RMW (nm) vs. maximum sustained wind (kt): the Willoughby relation at 15/25/35°N against the
-step table (dashed).*
+*Figure: radius of maximum wind (nm) against maximum sustained wind (kt): the Willoughby relation
+at 15/25/35°N against the step table (dashed).*
 
 ## Footprint computation
 
@@ -205,7 +218,8 @@ returns the running maximum over time (`numpy.maximum.accumulate`), which
 
 The whole track is evaluated, including the post-landfall decay; `truncate_after_hurricane` is off
 by default. With no damage below 50 kt the weak phase adds no spurious loss, and cutting it removes
-real loss: Isaias (2020) goes from a modelled/observed ratio of 0.14 to 0.50 with the full track.
+real loss: on the shipped curve Isaias (2020) goes from a modelled/observed ratio of 0.18 with the
+truncated track to 0.24 with the full track.
 
 ## Temporal sampling
 
@@ -233,8 +247,9 @@ for backward compatibility; it can overshoot rapidly changing intensities.
 
 The default hazard is an over-water parametric wind field. It does not model:
 
-- **Land roughness.** Surface winds over land are roughly 15-20 % below the over-water best-track
-  value. The damage functions NatCat uses (Emanuel 2011, Eberenz et al. 2021) were calibrated on
+- **Land roughness.** Over open terrain (\(z_0\) = 0.03 m) the land-surface chain gives a
+  sustained wind 16 % below the over-water value (site coefficient 0.839); at the validation
+  airports the realised coefficient averages 0.71. The damage functions NatCat uses (Emanuel 2011, Eberenz et al. 2021) were calibrated on
   winds without this reduction, so \(v_{\text{half}}\) absorbs it. The opt-in
   [land surface](land-surface.md) models it.
 - **Gusts.** The default hazard returns a 1-minute sustained wind at 10 m. Curves on a 3-second
@@ -243,23 +258,23 @@ The default hazard is an over-water parametric wind field. It does not model:
   `intensity_measure="gust_3s"` returns an over-land 3-second gust, the less validated half of that
   model.
 - **Storm size.** Intensity and RMW do not determine how far the outer winds reach. Michael at
-  landfall is still about 1.4x too wide: modelled NE/SE/SW/NW 34 kt radii of 150/155/130/110 nm
+  landfall is still about 1.33x too wide: modelled NE/SE/SW/NW 34 kt radii of 150/155/130/110 nm
   against observed 90/140/100/80 nm.
-- **Tropical-storm structure.** The radii fit uses hurricane fixes only; for 40-60 kt storms the
+- **Tropical-storm structure.** The radii fit uses hurricane fixes only; for 40–60 kt storms the
   relation is extrapolated, bounded below at \(n = 0.3\).
 
 ## References
 
 - Holland, G. J. (1980). An Analytic Model of the Wind and Pressure Profiles in Hurricanes.
-  *Monthly Weather Review*, 108(8), 1212-1218.
+  *Monthly Weather Review*, 108(8), 1212–1218.
 - Willoughby, H. E., & Rahn, M. E. (2004). Parametric Representation of the Primary Hurricane
   Vortex. Part I: Observations and Evaluation of the Holland (1980) Model. *Monthly Weather
-  Review*, 132(12), 3033-3048.
+  Review*, 132(12), 3033–3048.
 - Willoughby, H. E., Darling, R. W. R., & Rahn, M. E. (2006). Parametric Representation of the
   Primary Hurricane Vortex. Part II: A New Family of Sectionally Continuous Profiles. *Monthly
-  Weather Review*, 134(4), 1102-1120.
+  Weather Review*, 134(4), 1102–1120.
 - Mallen, K. J., Montgomery, M. T., & Wang, B. (2005). Reexamining the Near-Core Radial Structure
   of the Tropical Cyclone Primary Circulation: Implications for Vortex Resiliency. *Journal of the
-  Atmospheric Sciences*, 62(2), 408-425.
+  Atmospheric Sciences*, 62(2), 408–425.
 - National Hurricane Center. *Best-track (B-deck) wind radii, ATCF format.*
   <https://www.nrlmry.navy.mil/atcf_web/docs/database/new/abdeck.txt>

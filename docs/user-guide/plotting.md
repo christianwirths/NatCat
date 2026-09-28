@@ -5,7 +5,7 @@ animations in one house style, with a light and a dark theme.
 
 ## House style
 
-Figures follow journal conventions with a clean, product-grade finish:
+Figures follow journal conventions:
 
 - Inter typeface (bundled, SIL Open Font License), so figures render the same everywhere.
 - A descriptive two-line header (`add_header`): a title that says what is plotted, and a muted
@@ -13,7 +13,7 @@ Figures follow journal conventions with a clean, product-grade finish:
 - Journal axes (`style.journal_axes`): thin spines, outward ticks, minor ticks on log axes (`style.log_ticks`),
   labelled units, light horizontal rules only where values are read.
 - Uncertainty is shown where the data has it (intervals, interquartile ranges, n per bin); headline
-  numbers go in a small inset table, not a large card.
+  numbers go in a small inset table.
 - A small source line (`add_source_note`) carries the data attribution.
 
 ### Themes
@@ -21,6 +21,8 @@ Figures follow journal conventions with a clean, product-grade finish:
 Two themes share this system. `"light"` is tuned for white pages, `"dark"` for GitHub dark
 (`#0D1117`) and MkDocs slate. Every text colour (ink, muted, faint) reaches at least 4.5:1 contrast
 on both grounds. Charts default to light, maps and animations to dark.
+
+*Table: Theme and export calls; no units.*
 
 | Call | Effect |
 |---|---|
@@ -121,6 +123,9 @@ plotting.plot_site_coefficient_map(coefficients, sector=0)               # one s
 plotting.plot_station_validation(frame)                                  # modelled vs observed station winds
 ```
 
+*Table: Land-surface plotting functions and their input; winds in kt unless the input says
+otherwise.*
+
 | Function | Input |
 |---|---|
 | `plot_wind_field_panels` | Mapping of panel title to an `(nlat, nlon)` field, e.g. the marine, over-land sustained and over-land gust footprints of one storm |
@@ -162,12 +167,15 @@ instantaneous wind field is drawn on top as see-through bands at `wind_levels` (
 
 ## Colour conventions
 
+*Table: Colour conventions of the house style; hex sRGB colours, light / dark theme.*
+
 | Use | Palette |
 |---|---|
-| Saffir–Simpson category (TD, TS, C1–C5) | `#5EBAFF`, `#00FAF4`, `#FFF3A0`, `#FFE775`, `#FFC140`, `#FF8F20`, `#FF6060` (NHC style), both themes; tracks get a casing so pale categories stay visible |
-| Damage ratio (`damage_colormap()`) | A segment of `magma` (perceptually uniform); low damage sits closest to the page in both themes |
+| Saffir–Simpson category (TD, TS, C1–C5) | `#5EBAFF`, `#00FAF4`, `#FFF3A0`, `#FFD84D`, `#FFB03A`, `#FF8420`, `#FF5A5A` (NHC style, neighbours ≥ 20 CIELAB units apart), both themes; tracks get a casing so pale categories stay visible |
+| Damage ratio (`damage_colormap()`) | One violet hue with monotonic lightness (pale lavender to deep violet on light, dim violet to pale lilac on dark); low damage sits closest to the page in both themes |
 | Loss | `magma_r` on light, `magma` on dark, log-normalised |
-| Wind overlay (`wind_colormap()`) | One cool hue per band: blue-violet on light, teal to pale cyan on dark |
+| Wind overlay (`wind_colormap()`) | One teal hue per band in both themes; damage violet, wind teal and the warm track colours never share a hue |
+| Saffir–Simpson thresholds on wind axes | Thin grid-colour rule at each category's lower bound, category name at the top (`mark_saffir_simpson`) |
 | Series | Okabe–Ito hues tuned per theme: blue `#0072B2` / `#56B4E9`, orange `#C77C00` / `#E8A93A`, vermillion `#C95418` / `#F0845A`, green `#008A68` / `#3CC29A`, purple `#B4508A` / `#DA8FBE` |
 | Text, light / dark | ink `#1F2328` / `#E6EDF3`, muted `#59636E` / `#9EA7B3`, faint `#6A737D` / `#868F9A` |
 

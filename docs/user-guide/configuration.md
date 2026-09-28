@@ -25,6 +25,9 @@ takes the directory as its first argument.
 
 ## Parameters
 
+*Table: Model parameters, where they are set and their defaults; winds in kt, fetch in km,
+resolution and grid size in degrees.*
+
 | Where | Parameter | Default | Meaning |
 |---|---|---|---|
 | `TropicalCycloneHazard` | `decay_exponent` | `None` | Rankine outer-decay exponent. `None` uses the relation fitted to observed wind radii, \(n = 0.55 + 0.27\,(v - 100)/100\) clipped to [0.3, 1.0]; a float forces one value |

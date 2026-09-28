@@ -55,6 +55,8 @@ is the NHC's economic damage assessment, not an insured loss.
 
 `normalise_losses` scales losses to the exposure reference year (2018 for LitPop):
 
+*Table: loss normalisation methods of `normalise_losses`; all scale nominal USD to reference-year USD.*
+
 | `method` | Scaling |
 |---|---|
 | `"gdp"` (default) | Ratio of US nominal GDP; a compact proxy for the price × wealth × population normalisation of Pielke et al. (2008) |
@@ -64,7 +66,7 @@ is the NHC's economic damage assessment, not an insured loss.
 Each row has a `damage_driver` (`wind`, `mixed`, `surge`, `flood`) and an `include` flag. Storms
 whose TCR attributes most damage to surge or rainfall flooding are excluded because the model is
 wind-only: Katrina and Rita (2005), Ike (2008), Irene (2011), Sandy (2012), Matthew (2016), Harvey
-(2017), Florence (2018) and Dorian (2019). That leaves 19 landfalls from 1989-2020 flagged `wind`
+(2017), Florence (2018) and Dorian (2019). That leaves 19 landfalls from 1989–2020 flagged `wind`
 or `mixed`.
 
 The fit uses only the seven `wind` storms: Andrew (1992), Charley (2004), Jeanne (2004), Wilma
@@ -77,16 +79,18 @@ model would otherwise absorb into \(v_{\text{half}}\).
 `scripts/calibrate.py`, on the shipped wind field, full untruncated tracks, LitPop exposure and GDP
 normalisation to 2018:
 
+*Table: shipped damage-function fit on the marine basis; wind in kt (1-min sustained, 10 m, over water), errors as typical factor on storm loss.*
+
 | | Value |
 |---|---|
-| Fitted parameter | `v_half_kt` only (bounds 100-250 kt) |
-| Starting value | 145.2 kt (Emanuel 2011, USA) |
+| Fitted parameter | `v_half_kt` only (bounds 100–250 kt) |
+| Starting value | 145.2 kt (CLIMADA default; Sealy & Strobl 2017) |
 | Fitted value | 162.8 kt, shipped as 163 kt |
 | Typical factor error, literature curve | 2.70x |
 | Typical factor error, fitted | 2.43x |
 | Leave-one-out factor error | 2.83x |
-| Jackknife range of \(v_{\text{half}}\) | 157-174 kt |
-| Bootstrap 90 % interval | 139-188 kt |
+| Jackknife range of \(v_{\text{half}}\) | 157–174 kt |
+| Bootstrap 90 % interval | 139–188 kt |
 
 `EMANUEL_CALIBRATED_PARAMS` holds the parameters and `docs/assets/data/calibration_result.json`
 the per-storm output.
@@ -94,24 +98,31 @@ the per-storm output.
 The fitted value lies inside the published range for the USA, which in turn lies inside the
 bootstrap interval:
 
+*Table: published half-damage wind speeds for the USA against NatCat's; wind in kt (1-min sustained, 10 m).*
+
 | Source | \(v_{\text{half}}\) |
 |---|---|
-| Emanuel (2011), USA | 74.7 m/s = 145.2 kt |
+| Sealy & Strobl (2017), CLIMADA default | 74.7 m/s = 145.2 kt |
 | Eberenz, Lüthi & Bresch (2021), region NA2, RMSF-optimised | 86.0 m/s = 167.2 kt |
 | Eberenz, Lüthi & Bresch (2021), region NA2, total-damage-ratio-optimised | 89.2 m/s = 173.4 kt |
 | NatCat | 163 kt |
 
 The Eberenz values (`LITERATURE_V_HALF_KT`) use LitPop exposure with CLIMADA's parametric winds,
-the closest published setup to NatCat's.
+the closest published setup to NatCat's. The 145.2 kt value in `LITERATURE_V_HALF_KT` is
+the CLIMADA default that Eberenz et al. (2021) take from Sealy & Strobl (2017); Emanuel (2011) himself uses 150 kt, with 110 kt as a sensitivity.
 
 ![Calibrated damage function against the published range](../assets/figures/calibration_curves.png#only-light){ width="100%" }
 ![Calibrated damage function against the published range](../assets/figures/calibration_curves_dark.png#only-dark){ width="100%" }
-*Figure: the calibrated Emanuel curve, the band of published USA values, the bootstrap interval,
-and the legacy natcat 0.1 logistic (dashed).*
+*Figure: mean damage ratio (dimensionless) against 1-min sustained over-water wind (kt): the
+calibrated Emanuel curve, the published values (145–173 kt: CLIMADA default after Sealy & Strobl
+2017; Eberenz et al. 2021 NA2), the bootstrap 90 % interval (139–188 kt) and the legacy natcat 0.1
+logistic (dashed); grey rules mark C1–C5.*
 
 ### Per storm
 
 Modelled/observed ratio after the fit; the fitted storms are the upper block.
+
+*Table: modelled/observed loss per storm on the shipped curve, GDP-normalised to 2018; ratio dimensionless.*
 
 | Storm | Year | Driver | Modelled / observed |
 |---|---|---|---|
@@ -137,8 +148,11 @@ Modelled/observed ratio after the fit; the fitted storms are the upper block.
 
 ![Modelled vs observed storm loss, before and after calibration](../assets/figures/calibration_scatter.png#only-light){ width="100%" }
 ![Modelled vs observed storm loss, before and after calibration](../assets/figures/calibration_scatter_dark.png#only-dark){ width="100%" }
-*Figure: modelled against observed loss per storm, log-log. Filled markers are the seven fitted
-wind-driven storms; hollow markers are the `mixed` storms, scored but not fitted.*
+*Figure: modelled ground-up against observed loss per storm (2018 USD; observed GDP-normalised),
+log-log. Filled markers are the seven fitted wind-driven storms; hollow markers are the `mixed`
+storms, scored but not fitted; grey dots and hairlines are the losses before calibration (CLIMADA
+default curve). Storms whose name does not fit beside the marker carry a number listed under the
+statistics table (1 = Fran, Opal and Sally, whose markers overlap; 2 = Frances; 3 = Laura).*
 
 The `mixed` storms have a median ratio of 0.47: the wind model explains about half the reported
 total of a storm whose damage was partly surge and flood.
@@ -150,6 +164,8 @@ losses several billion more. Isaias (0.24) shows the same effect across the Nort
 ## Sensitivities
 
 `scripts/calibrate.py` reports these variants; none is shipped.
+
+*Table: calibration variants; fitted values in kt, errors as typical factor on storm loss.*
 
 | Variant | Result | In-sample | Leave-one-out |
 |---|---|---|---|
@@ -229,10 +245,10 @@ parameters.
 - **Economic, not wind-only, loss.** TCR totals include surge, flooding and often indirect costs.
   Fitting only `wind` storms reduces this bias but does not remove it.
 - **Small sample.** Seven storms drive one parameter. One storm with unusual damage moves the
-  estimate by several knots (jackknife range 157-174 kt).
+  estimate by several knots (jackknife range 157–174 kt).
 - **One basin.** Both steps use the Atlantic and the continental US; transfer to another basin is
   not established.
-- **National normalisation.** GDP scaling ignores faster coastal growth, so storms from 1989-1992
+- **National normalisation.** GDP scaling ignores faster coastal growth, so storms from 1989–1992
   are likely under-normalised. CPI scaling ignores exposure growth entirely.
 - **LitPop is not insured value.** The curve is fitted against the LitPop value surface and does
   not transfer cleanly to a portfolio valued on another basis (e.g. insured TIV). Michael's 0.26
@@ -248,16 +264,18 @@ parameters.
 
 - National Hurricane Center. *Tropical Cyclone Reports.* <https://www.nhc.noaa.gov/data/tcr/>
 - Emanuel, K. (2011). Global Warming Effects on U.S. Hurricane Damage. *Weather, Climate, and
-  Society*, 3(4), 261-268.
+  Society*, 3(4), 261–268.
 - Eberenz, S., Lüthi, S., & Bresch, D. N. (2021). Regional tropical cyclone impact functions for
-  globally consistent risk assessments. *Natural Hazards and Earth System Sciences*, 21, 393-415.
+  globally consistent risk assessments. *Natural Hazards and Earth System Sciences*, 21, 393–415.
 - Eberenz, S., Stocker, D., Röösli, T., & Bresch, D. N. (2020). Asset exposure data for global
-  physical risk assessment. *Earth System Science Data*, 12(2), 817-833 (LitPop).
+  physical risk assessment. *Earth System Science Data*, 12(2), 817–833 (LitPop).
 - Pielke, R. A., Gratz, J., Landsea, C. W., Collins, D., Saunders, M. A., & Musulin, R. (2008).
-  Normalized Hurricane Damage in the United States: 1900-2005. *Natural Hazards Review*, 9(1),
-  29-42.
+  Normalized Hurricane Damage in the United States: 1900–2005. *Natural Hazards Review*, 9(1),
+  29–42.
+- Sealy, K. S., & Strobl, E. (2017). A hurricane loss risk assessment of coastal properties in the
+  Caribbean: Evidence from the Bahamas. *Ocean & Coastal Management*, 149, 42–51.
 - Weinkle, J., Landsea, C., Collins, D., Musulin, R., Crompton, R. P., Klotzbach, P. J., & Pielke,
-  R. (2018). Normalized hurricane damage in the continental United States 1900-2017.
-  *Nature Sustainability*, 1, 808-813.
+  R. (2018). Normalized hurricane damage in the continental United States 1900–2017.
+  *Nature Sustainability*, 1, 808–813.
 - Storn, R., & Price, K. (1997). Differential Evolution: A Simple and Efficient Heuristic for
-  Global Optimization over Continuous Spaces. *Journal of Global Optimization*, 11(4), 341-359.
+  Global Optimization over Continuous Spaces. *Journal of Global Optimization*, 11(4), 341–359.

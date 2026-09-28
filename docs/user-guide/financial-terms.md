@@ -1,4 +1,4 @@
-# Financial terms
+# Policy terms
 
 Turn ground-up loss per coverage into gross loss by applying the OED location deductibles and
 limits carried on a [`Portfolio`](data-model.md). The functions live in `natcat.financial.terms`;
@@ -30,6 +30,9 @@ gross equals ground-up and the waterfall is skipped.
 
 ## OED fields read
 
+*Table: OED location-term fields NatCat reads; amounts in the location currency, percentages as
+fractions (0–1).*
+
 | Field | Meaning |
 |-------|---------|
 | `LocDed1Building`, `LocDed2Other`, `LocDed3Contents`, `LocDed4BI` | Per-coverage deductible |
@@ -55,6 +58,8 @@ Pro-rating keeps per-coverage gross additive to the site gross and guarantees
 `0 <= gross_c <= ground_up_c`. All steps are vectorised over locations.
 
 ## Not supported
+
+*Table: Policy terms NatCat does not apply and what happens instead; no units.*
 
 | Term | Behaviour |
 |------|-----------|

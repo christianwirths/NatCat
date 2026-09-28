@@ -17,6 +17,8 @@ currency.
 
 ## Components
 
+*Table: the four data-centre components and the OED coverage each is booked to.*
+
 | Component | Coverage | Curve id | What it is |
 |---|---|---|---|
 | **Envelope** | 1 (Building) | `wtc.building.DC.envelope` | Shell, roof and fit-out |
@@ -55,8 +57,8 @@ V_{\text{me}}^{\text{other}} = \text{OtherTIV},
 \]
 
 with \(f_{\text{env}} = 0.55\) and \(f_{\text{me}} = 0.45\). Turning `other_is_mande` off means
-"`BuildingTIV` already includes the plant"; `OtherTIV` still contributes. The flag is a convention
-still to be confirmed with an industry reader.
+"`BuildingTIV` already includes the plant"; `OtherTIV` still contributes. `other_is_mande` is a
+NatCat convention; set it to match how your submission reports M&E value.
 
 ## Damage
 
@@ -68,7 +70,8 @@ still to be confirmed with an industry reader.
 \end{aligned}
 \]
 
-Both wind curves use the library's logistic form. IT contents follow the envelope (decision Q14):
+Both wind curves use the library's logistic form. IT contents follow the envelope
+([ADR 0002](../adr/0002-three-component-dc-model.md)):
 water enters when the envelope fails, and energised equipment tolerates that far less than Hazus'
 generic contents model assumes. At \(\mathrm{DR}_{\text{env}}\) of 0.02 / 0.05 / 0.20 the DC
 relation gives 0.026 / 0.069 / 0.295, against 0.009 / 0.026 / 0.130 for the generic commercial
@@ -94,7 +97,8 @@ L_4 &= \frac{\text{BITIV}}{365} \cdot \text{BI days}
 
 ## Downtime and availability
 
-BI is an explicit availability model (decision Q4): the utility outage, fuel autonomy and component
+BI is an explicit availability model
+([ADR 0002](../adr/0002-three-component-dc-model.md)): the utility outage, fuel autonomy and component
 repair times are stated separately and combined, so each BI number can be traced back to its
 inputs.
 
@@ -102,7 +106,7 @@ inputs.
 
 **Grid outage.** Days the utility supply is unavailable, as a customer-weighted mean (time to last
 customer restored runs 1.5–3× longer). The outage is caused by regional damage but is read off the
-site wind (decision Q23):
+site wind:
 
 \[
 T_{\text{grid}}(v) =
@@ -131,6 +135,8 @@ T_x =
 \end{cases}
 \qquad x \in \{\text{env}, \text{me}, \text{it}\}
 \]
+
+*Table: restoration parameters; base and span in days, \(\gamma\) dimensionless.*
 
 | \(x\) | base | span | \(\gamma\) |
 |---|---|---|---|
@@ -218,6 +224,8 @@ independently from the tier, so a location that states only its fuel hours keeps
 `NatCatTier` uses the `unknown` row, which sits between Tiers II and III (typical colocation
 stock).
 
+*Table: tier defaults for blank standby-power columns; \(c_0\) as a share of IT load, fuel in hours.*
+
 | `NatCatTier` | `NatCatOnsitePowerType` | `NatCatOnsiteCapacityFrac` (\(c_0\)) | `NatCatFuelHours` | Runtime-limited |
 |---|---|---|---|---|
 | 1 | `diesel` | 0.70 | 12 | yes |
@@ -236,7 +244,9 @@ stock).
 Tier moves the fuel hours and the yard damage through the placeholder `wtc.mod.dc.tier` modifier.
 For the worked-example site at 100 kt, with only `NatCatTier` stated:
 
-| Tier | \(c_0\) | Fuel | \(\mathrm{DR}_{\text{me}}\) | \(T_{\text{fuel}}\) | BI days | \(L_4\) |
+*Table: tier effect on the worked-example site at 100 kt (1-min sustained, 10 m); \(L_4\) in portfolio currency (USD in the example).*
+
+| Tier | \(c_0\) | Fuel | \(\mathrm{DR}_{\text{me}}\) | \(T_{\text{fuel}}\) | BI days (d) | \(L_4\) (USD) |
 |---|---|---|---|---|---|---|
 | I | 0.70 | 12 h | 0.2493 | 0.50 d | 23.00 | 945,299 |
 | II | 1.00 | 24 h | 0.2276 | 1.00 d | 22.70 | 932,678 |
@@ -245,7 +255,7 @@ For the worked-example site at 100 kt, with only `NatCatTier` stated:
 | blank | 0.90 | 36 h | 0.2168 | 1.50 d | 22.49 | 924,040 |
 
 Tier I to Tier IV changes BI loss by 7 %, because no tier covers a 13-day grid outage. Power type
-matters more: `gas_turbine` (pipeline-fed, unlimited autonomy) gives 16.01 BI days and 658,107, a
+matters more: `gas_turbine` (pipeline-fed, unlimited autonomy) gives 16.01 BI days and 658,107 USD, a
 28 % reduction.
 
 ![BI days by Uptime tier and power type](../assets/figures/dc_tier.png#only-light){ width="100%" }
@@ -258,7 +268,10 @@ with tier-default fuel and capacity, and Tier III on a pipeline gas turbine; b, 
 
 One Tier III site from the [portfolio guide](../user-guide/data-centre-portfolio.md#building-one),
 library `2026.09.2`: `BuildingTIV` 40 M, `OtherTIV` 0, `ContentsTIV` 60 M, `BITIV` 15 M (annual),
-`BIPOI` 365, `BIWaitingPeriod` 0, diesel, \(c_0\) 1.00, 48 fuel hours. Site wind 120 kt.
+`BIPOI` 365, `BIWaitingPeriod` 0, diesel, \(c_0\) 1.00, 48 fuel hours. Site wind 120 kt. Values
+are in USD.
+
+*Table: worked-example calculation at 120 kt; damage ratios dimensionless, values and losses in USD, durations in days.*
 
 | Quantity | Calculation | Value |
 |---|---|---|
@@ -275,6 +288,8 @@ library `2026.09.2`: `BuildingTIV` 40 M, `OtherTIV` 0, `ContentsTIV` 60 M, `BITI
 
 The resulting availability timeline:
 
+*Table: availability timeline of the worked example at 120 kt; intervals and days lost in days, \(P\), \(Q\) and \(A\) as shares of IT load.*
+
 | Interval (days) | \(P\) | \(Q_{\text{it}}\) | \(Q_{\text{env}}\) | \(A\) | Days lost |
 |---|---|---|---|---|---|
 | 0 → 2.00 | 0 | 0.332 | 0 | 0 | 2.000 |
@@ -283,15 +298,15 @@ The resulting availability timeline:
 | 80.34 → 112.73 | 1 | 0.332 | 1 | 0.332 | 21.634 |
 | 112.73 → 365 | 1 | 1 | 1 | 1 | 0 |
 
-BI days = 101.974, so \(L_4\) = 15 M / 365 × 101.974 = 4,190,700. Total ground-up loss is
-47,344,333 (37.7 % on coverage 1, 46.8 % on coverage 3). A 2-day waiting period would give 99.974
-BI days and 4,108,508. Had the submission stated `OtherTIV` 18 M and `BuildingTIV` 22 M, the same
+BI days = 101.974, so \(L_4\) = 15 M / 365 × 101.974 = 4,190,700 USD. Total ground-up loss is
+47,344,333 USD (31.9 % on coverage 1, 59.3 % on coverage 3, 8.9 % on coverage 4). A 2-day waiting
+period would give 99.974 BI days and 4,108,508 USD. Had the submission stated `OtherTIV` 18 M and `BuildingTIV` 22 M, the same
 property loss would appear as \(L_1\) 6,817,325 and \(L_2\) 8,280,542.
 
 ![Availability timeline of the worked-example site at 100 and 120 kt](../assets/figures/dc_timeline.png#only-light){ width="100%" }
 ![Availability timeline of the worked-example site at 100 and 120 kt](../assets/figures/dc_timeline_dark.png#only-dark){ width="100%" }
-*Figure: power available P, envelope and IT in service Q_env and Q_it, and site availability A
-(share of IT load, dimensionless) against days after the storm, at 100 kt (a) and 120 kt (b); the
+*Figure: power available \(P\), envelope and IT in service \(Q_\mathrm{env}\) and \(Q_\mathrm{IT}\), and site availability \(A\)
+(share of IT load, dimensionless) against days after the storm (d), at 100 kt (a) and 120 kt (b); the
 shaded area is the BI days (22.1 d and 102.0 d).*
 
 At 120 kt the envelope threshold dominates. At 100 kt the power chain shows: the site runs at
@@ -299,7 +314,9 @@ At 120 kt the envelope threshold dominates. At 100 kt the power chain shows: the
 returns at 13.25 d, which is half of its 22.11 BI days. BI is far more non-linear in wind than
 property damage:
 
-| Wind | \(\mathrm{DR}_{\text{env}}\) | \(\mathrm{DR}_{\text{me}}\) | \(\mathrm{DR}_{\text{it}}\) | \(T_{\text{grid}}\) | \(T_{\text{fuel}}\) | BI days | \(L_4\) |
+*Table: worked-example site against wind in kt (1-min sustained, 10 m); damage ratios dimensionless, durations in days, \(L_4\) in USD.*
+
+| Wind | \(\mathrm{DR}_{\text{env}}\) | \(\mathrm{DR}_{\text{me}}\) | \(\mathrm{DR}_{\text{it}}\) | \(T_{\text{grid}}\) | \(T_{\text{fuel}}\) | BI days (d) | \(L_4\) (USD) |
 |---|---|---|---|---|---|---|---|
 | 60 kt | 0.0042 | 0.0141 | 0.0051 | 3.23 d | 5.00 d | 0.33 | 13,734 |
 | 80 kt | 0.0210 | 0.0593 | 0.0276 | 7.08 d | 2.00 d | 6.19 | 254,171 |
@@ -321,7 +338,9 @@ against 1-min sustained wind (kt); b, its ground-up loss per OED coverage as a p
 The live values are in `wtc_datacentre_v1.yaml` (`library_version` 2026.09.2, `datacentre.version`
 1.0) and, for the curves, `wtc_v1.yaml`. `DataCentreModel().describe()` prints the set in use with
 each parameter's source and notes. Sources, derivations and what would change each value are in
-[Data-centre assumptions](data-centre-assumptions.md).
+[Vulnerability parameter research](data-centre-assumptions.md).
+
+*Table: shipped data-centre parameters, library 2026.09.2; wind in kt (1-min sustained, 10 m), times in days, ratios dimensionless.*
 
 | Parameter | Value | Confidence |
 |---|---|---|
@@ -366,7 +385,7 @@ Each item below is quantified on the worked-example site.
   \(p_{\text{start}}\) 0.97 and \(\lambda\) 2.5 × 10⁻³ /h implies 91 % survival at 24 h and 64 % at
   a week. This bias only lowers losses.
 - **Value split is a placeholder.** Sweeping it from 40/60 to 85/15 moves coverage 1 at 120 kt
-  from 15,998,778 to 13,296,047 (±9 %), with no effect on coverages 2–4 or on submissions that state
+  from 15,998,778 to 13,296,047 USD (+6.0 % and −11.9 % against the shipped 15,097,867), with no effect on coverages 2–4 or on submissions that state
   `OtherTIV` with `other_is_mande` on.
 - **One occupancy, one peril.** Coverage 4 is zero for non-data-centre locations. Storm surge and
   flood are not modelled, although every documented Manhattan data-centre loss in Sandy was surge.
@@ -387,9 +406,9 @@ over-land / marine sustained ratio (dimensionless) across the sites. Land cover:
 ## Related pages
 
 - [Curve library](curve-library.md): YAML schema, fallback chain, secondary uncertainty
-- [Data-centre assumptions](data-centre-assumptions.md): parameter-by-parameter research
+- [Vulnerability parameter research](data-centre-assumptions.md): parameter-by-parameter sources
 - [Data-centre portfolios](../user-guide/data-centre-portfolio.md) and
-  [Financial terms](../user-guide/financial-terms.md)
+  [Policy terms](../user-guide/financial-terms.md)
 - [Limitations & validation](limitations.md)
 - [Notebook 05](../notebooks/05_data_centre_portfolio.ipynb) ·
   [Notebook 06](../notebooks/06_curve_library_playground.ipynb)

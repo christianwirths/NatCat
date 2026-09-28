@@ -58,6 +58,8 @@ C_{\text{gust}}(z_0) = \frac{V_{\text{land}}}{V_{\text{water}}}
 \cdot \frac{1 + g_{3} I_u(z_0)}{1 + g_{60} I_u(z_{0,\text{sea}})}
 \]
 
+*Table: constants of the land-surface physics chain, with units and sources.*
+
 | Constant | Value | Source |
 |---|---|---|
 | Reference height `REFERENCE_HEIGHT_M` | 10 m | standard |
@@ -75,6 +77,8 @@ Each peak factor is the mean of \((G-1)/I_u\) over Harper's four exposure classe
 (\(T_o = 600\) s) is less self-consistent (47 % spread across classes at 60 s, against 3 %) and
 would lower every coefficient by 2–8 %.
 
+*Table: site and gust coefficients (dimensionless multipliers on the over-water 1-min sustained wind at 10 m) against roughness length \(z_0\) in m.*
+
 | \(z_0\) (m) | 0.0005 | 0.003 | 0.03 | 0.1 | 0.3 | 0.5 | 1.0 |
 |---|---|---|---|---|---|---|---|
 | Sustained coefficient | 1.000 | 0.950 | 0.839 | 0.755 | 0.659 | 0.607 | 0.530 |
@@ -85,6 +89,8 @@ for the same transition. Its 3-second gust is 7 % above the over-water 1-minute 
 gain in gustiness nearly cancels the loss in mean wind.
 
 ### Cross-checks against published numbers
+
+*Table: land-surface chain against published values; \(I_u\) and gust factors dimensionless, changes in %.*
 
 | Quantity | NatCat | Published |
 |---|---|---|
@@ -119,8 +125,8 @@ it. The sea-to-land transition emerges from this averaging; there is no separate
 
 ![Site coefficient for wind from the north, Florida Panhandle and Georgia](../assets/figures/site_coefficient_map.png#only-light){ width="100%" }
 ![Site coefficient for wind from the north, Florida Panhandle and Georgia](../assets/figures/site_coefficient_map_dark.png#only-dark){ width="100%" }
-*Figure: sustained-wind site coefficient for wind from the north (sector 0) on the exposure grid.
-Open water is 1.0; forest runs down to about 0.55. Land cover: ESA WorldCover 2021, CC-BY 4.0.*
+*Figure: sustained-wind site coefficient (dimensionless) for wind from the north (sector 0) on the
+exposure grid. Open water is 1.0; forest runs down to about 0.55. Land cover: ESA WorldCover 2021, CC-BY 4.0.*
 
 ## Vortex wind direction
 
@@ -139,6 +145,8 @@ over HTTPS from the public cloud-optimised GeoTIFFs with no login.
 
 Roughness lengths come from Hazus 5.1 Table 4-13 (Florida Panhandle column), reached through each
 WorldCover class's NLCD analogue. This is the primary table, `dataset="esa_worldcover"`:
+
+*Table: ESA WorldCover class to roughness length crosswalk; \(z_0\) in m.*
 
 | WorldCover class | NLCD analogue | \(z_0\) (m) |
 |---|---|---|
@@ -207,11 +215,12 @@ the `PK WND` remark). Conventions:
   of 1.058 at airport terrain to match a 60 s gust. It is not applied, since it would favour the
   model (land RMSE 3.92 instead of 4.07).
 
-All stations, errors in m/s. "Marine" is the default hazard; its gust is the over-water wind times
-the at-sea 3-second gust factor. The flat factors and uniform roughnesses are controls, not shipped
-options.
+All stations. "Marine" is the default hazard; its gust is the over-water wind times the at-sea
+3-second gust factor. The flat factors and uniform roughnesses are controls, not shipped options.
 
-| Model | Fitted params | Sust. bias | Sust. RMSE | Gust bias | Gust RMSE | Within 10 m/s (sust. / gust) |
+*Table: modelled against observed peak winds at 3,570 station-storm pairs; bias and RMSE in m/s, share within 10 m/s in %.*
+
+| Model | Fitted params | Sust. bias (m/s) | Sust. RMSE (m/s) | Gust bias (m/s) | Gust RMSE (m/s) | Within 10 m/s (sust. / gust) |
 |---|---|---|---|---|---|---|
 | Marine, unreduced | 0 | +6.71 | 8.33 | +3.13 | 6.49 | 76 % / 88 % |
 | Flat factor, least squares (0.596 sust., 0.819 gust) | 1 | −0.27 | **3.52** | −0.64 | 5.06 | 99 % / 95 % |
@@ -239,9 +248,10 @@ For scale, Reask Metryc reports all-station gust RMSE 6.66 m/s, MAE 5.01 m/s and
 
 ![Modelled over-land peak winds against airport observations](../assets/figures/land_wind_validation.png#only-light){ width="100%" }
 ![Modelled over-land peak winds against airport observations](../assets/figures/land_wind_validation_dark.png#only-dark){ width="100%" }
-*Figure: modelled against observed peak sustained wind and gust, error summary with the round
-flat-factor control (purple), and the wind-direction check. Observations: IEM ASOS/AWOS. Land cover:
-ESA WorldCover 2021, CC-BY 4.0.*
+*Figure: a–b, modelled against observed peak 1-min sustained wind and 3-s gust (m/s); c, bias, MAE
+and RMSE (m/s) with the round flat-factor control (purple); d, wind-direction error at the peak (°). Observations: IEM ASOS/AWOS. The Reask Metryc US value
+(6.66 m/s) is a gust RMSE and is drawn only over the gust RMSE bars; n = 3,570 sustained and 3,276
+gust pairs. Land cover: ESA WorldCover 2021, CC-BY 4.0.*
 
 ### Level versus pattern
 
@@ -261,9 +271,11 @@ rough land; the angle was left at 22.6°.
 
 ### Sensitivities
 
-All-station sustained wind, m/s. Nothing here was tuned.
+All-station sustained wind. Nothing here was tuned.
 
-| Variant | Bias | RMSE |
+*Table: sensitivity of the sustained-wind validation to land-surface choices; bias and RMSE in m/s.*
+
+| Variant | Bias (m/s) | RMSE (m/s) |
 |---|---|---|
 | **Shipped**: Hazus table, 3 km fetch, marine \(z_0\) 0.0005, station roughness from the grid | **+1.78** | **4.07** |
 | Davenport–Wieringa table | +2.12 | 4.32 |
@@ -281,7 +293,7 @@ their upwind wedge off the map, so stations use the grid roughness.
 
 ![Hurricane Michael on three wind bases](../assets/figures/michael_land_surface.png#only-light){ width="100%" }
 ![Hurricane Michael on three wind bases](../assets/figures/michael_land_surface_dark.png#only-dark){ width="100%" }
-*Figure: Michael's peak wind as the marine 1-minute wind (default), the over-land 1-minute
+*Figure: Michael's peak wind (kt) as the marine 1-minute wind (default), the over-land 1-minute
 sustained wind and the over-land 3-second gust, on one colour scale. Land cover: ESA WorldCover
 2021, CC-BY 4.0.*
 
@@ -300,14 +312,17 @@ priori and never fitted (`EMANUEL_V_THRESH_KT_BY_BASIS`):
   matching Hazus's open-terrain basis. Rougher terrain would give 28–33 kt. The value is not moved
   to the best-fitting sweep candidate (30.1 kt), which would fit the threshold indirectly.
 
-| Basis | \(v_{\text{thresh}}\) | \(v_{\text{half}}\) fitted (shipped) | In sample | Leave-one-out | Bootstrap 90 % | Jackknife | Michael loss |
+*Table: damage curve refitted per wind basis on the seven wind-driven storms; wind in kt, errors as typical factor on storm loss, Michael loss in USD (linear track, LitPop).*
+
+| Basis | \(v_{\text{thresh}}\) (kt) | \(v_{\text{half}}\) fitted (shipped) (kt) | In sample | Leave-one-out | Bootstrap 90 % (kt) | Jackknife (kt) | Michael loss (USD) |
 |---|---|---|---|---|---|---|---|
 | Marine 1-minute (**default**) | 50.0 kt | 162.8 kt (163) | 2.43x | 2.83x | 139–188 | 157–174 | $6.46 B |
 | Over-land 1-minute sustained | 34.0 kt | 117.8 kt (118) | 2.22x | 2.51x | 102–134 | 114–125 | $5.33 B |
 | Over-land 3-second gust | 43.5 kt | 167.8 kt (168) | 2.18x | 2.46x | 144–190 | 162–179 | $5.20 B |
 
-The land \(v_{\text{half}}\) values are not comparable with the published USA values (Emanuel 2011:
-145 kt; Eberenz et al. 2021: 167–173 kt), which are on the over-water basis.
+The land \(v_{\text{half}}\) values are not comparable with the published USA values (CLIMADA
+default after Sealy & Strobl 2017: 145 kt; Eberenz et al. 2021: 167–173 kt), which are on the
+over-water basis.
 
 ### The land bases do not fit better at n = 7
 
@@ -328,8 +343,9 @@ The marine set remains the default.
 
 ![What the land surface does to Michael's damage](../assets/figures/michael_land_damage.png#only-light){ width="100%" }
 ![What the land surface does to Michael's damage](../assets/figures/michael_land_damage_dark.png#only-dark){ width="100%" }
-*Figure: Michael's damage ratio on the marine and over-land sustained bases, each with its own
-calibrated curve, and their tile-by-tile ratio (`plotting.plot_damage_comparison`). Land cover:
+*Figure: Michael's damage ratio (loss / TIV, dimensionless) on the marine and over-land sustained
+bases, each with its own calibrated curve, and their tile-by-tile ratio
+(`plotting.plot_damage_comparison`). Land cover:
 ESA WorldCover 2021, CC-BY 4.0.*
 
 The refit absorbs the overall level, so the two damage maps look alike; the land surface changes
@@ -340,8 +356,9 @@ Total loss stays far below the $25 B reported.
 
 ![The damage curve on three wind bases](../assets/figures/calibration_land.png#only-light){ width="100%" }
 ![The damage curve on three wind bases](../assets/figures/calibration_land_dark.png#only-dark){ width="100%" }
-*Figure: the three calibrated curves against the Hazus open-terrain wood-frame loss ratio,
-per-storm ratios, the \(v_{\text{thresh}}\) sweep, and Michael's loss by distance to open water.*
+*Figure: the three calibrated curves (mean damage ratio, dimensionless, against wind in kt on
+each basis) against the Hazus open-terrain wood-frame loss ratio, per-storm modelled/observed
+ratios, the \(v_{\text{thresh}}\) sweep (kt), and the share of Michael's modelled loss (%) by distance to open water (km).*
 
 ### Hazus cross-check
 
@@ -355,8 +372,8 @@ stays under-modelled.
 
 ## Cost
 
-With a land surface, `max_wind_footprint` takes about 1.17x and `max_wind_history` about 1.9x the
-marine time (Michael, 5-minute track, 200,000 sites). The history path takes the running maximum of
+With a land surface, `max_wind_footprint` takes run time ×1.17 and `max_wind_history` run time
+×1.9 relative to the marine run (Michael, 5-minute track, 200,000 sites). The history path takes the running maximum of
 wind times coefficient, with one sector lookup per fix and site. Without a land surface the code
 path is unchanged and reproduces the marine arrays bit for bit.
 
@@ -395,7 +412,9 @@ See also the [limitations page](limitations.md#hazard).
 - Harper, B. A., Kepert, J. D., & Ginger, J. D. (2010). *Guidelines for converting between various
   wind averaging periods in tropical cyclone conditions.* WMO/TD-No. 1555, World Meteorological
   Organization.
-- FEMA (2022). *Hazus 5.1 Hurricane Model Technical Manual*, section 4.4 and Table 4-13.
+- FEMA (2022). *Hazus 5.1 Hurricane Model Technical Manual*, section 4.4 and Table 4-13. Section
+  numbers on this page are Hazus 5.1's; the [assumptions page](data-centre-assumptions.md) cites
+  the Hazus 7.0 manual (2025), whose numbering may differ.
 - Mani, B., et al. (2026). Reask Metryc: A Probabilistic Wind Gust Model for Tropical Cyclone Event
   Response with Global Coverage. *Journal of Catastrophe Risk and Resilience*, 4:05,
   [doi:10.63024/wnbk-07j1](https://doi.org/10.63024/wnbk-07j1).

@@ -1,4 +1,6 @@
-"""natcat: a transparent, end-to-end tropical cyclone catastrophe model.
+"""natcat: an open tropical-cyclone catastrophe model.
+
+From storm track to portfolio loss and exceedance-probability curves.
 
 The package covers the full modelling chain -- ATCF best-track ingestion,
 parametric wind hazard, vulnerability curves, exposure portfolios, ground-up
@@ -9,8 +11,9 @@ Examples
 >>> import natcat
 >>> track = natcat.load_best_track(2018, "al", "14")             # doctest: +SKIP
 >>> hazard = natcat.TropicalCycloneHazard(track)                 # doctest: +SKIP
->>> portfolio = natcat.synthetic_portfolio(1000, seed=0)         # doctest: +SKIP
->>> calculator = natcat.LossCalculator(hazard, natcat.WindVulnerability())  # doctest: +SKIP
+>>> portfolio = natcat.synthetic_portfolio(2000, seed=1)         # doctest: +SKIP
+>>> vulnerability = natcat.EmanuelVulnerability.calibrated()     # doctest: +SKIP
+>>> calculator = natcat.LossCalculator(hazard, vulnerability)    # doctest: +SKIP
 >>> calculator.compute(portfolio)["loss"].sum()                  # doctest: +SKIP
 """
 
@@ -39,7 +42,7 @@ from .vulnerability import (
     WindVulnerability,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0.dev0"
 
 __all__ = [
     "Coverage",

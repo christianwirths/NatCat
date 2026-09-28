@@ -271,7 +271,7 @@ def fig_michael_track(ctx: FigureCache) -> None:
         extent=MICHAEL_TRACK_EXTENT,
         title="Hurricane Michael (AL142018): best track and intensity",
         subtitle=(
-            "NHC best track, 7–12 Oct 2018 · colour: Saffir-Simpson category of the "
+            "NHC best track, 7–12 Oct 2018 · colour: Saffir–Simpson category of the "
             "1-min sustained wind at each fix"
         ),
     )
@@ -548,7 +548,7 @@ def fig_genesis_points(ctx: FigureCache) -> None:
         subtitle="North Atlantic · first best-track fix of each storm, and "
         f"{len(synthetic):,} points drawn from the Gaussian kernel density fitted to them",
     )
-    add_source_note(fig, "Source: NHC HURDAT2 / ATCF best tracks; natcat genesis model")
+    add_source_note(fig, "Source: NHC ATCF best tracks 1900\u20132020; natcat genesis model")
     _save(fig, FIGURES_DIR / "genesis_points.png")
 
 
@@ -559,13 +559,22 @@ def fig_land_decay(ctx: FigureCache) -> None:
 
     model = ctx.catalog_model
     segments = extract_landfall_segments(model.tracks)
+    # The fitted sample: landfalls at tropical-storm strength or more, the first
+    # 48 h over land. A landfall segment is one over-land run after a landfall,
+    # so a storm with several landfalls contributes several.
+    shown = segments[(segments["wind_at_landfall_kt"] >= 34.0) & (segments["hours"] <= 48.0)]
+    starts = (
+        (shown["storm"].diff() != 0)
+        | (shown["hours"].diff() <= 0)
+        | (shown["wind_at_landfall_kt"].diff() != 0)
+    )
     fig, _ = plot_land_decay(
         model.land_decay,
         segments,
         title="Maximum sustained wind after landfall, observed and modelled",
-        subtitle=f"Landfalling North Atlantic storms in NHC best tracks, n = "
-        f"{segments['storm'].nunique():,} storms · median and inter-quartile range per 3-h bin, by "
-        "wind at landfall",
+        subtitle=f"NHC best tracks, North Atlantic · {int(starts.sum()):,} landfall segments "
+        f"(landfall \u2265 34 kt) of {shown['storm'].nunique():,} storms, {len(shown):,} "
+        "over-land fixes · median and IQR per 3-h bin",
     )
     add_source_note(fig, "Source: NHC ATCF best tracks, landfalling North Atlantic storms")
     _save(fig, FIGURES_DIR / "land_decay.png")
@@ -588,10 +597,10 @@ def fig_synthetic_tracks(ctx: FigureCache) -> None:
         max_storms=150,
         title="North Atlantic tropical cyclone tracks: historical and synthetic",
         subtitle=f"Random samples of {sample_size} storms each · synthetic event set of "
-        f"{ctx.args.years:,} simulated years · colour: Saffir-Simpson category along the track",
+        f"{ctx.args.years:,} simulated years · colour: Saffir–Simpson category along the track",
     )
     add_source_note(
-        fig, "Source: NHC HURDAT2 / ATCF best tracks; natcat stochastic track generator"
+        fig, "Source: NHC ATCF best tracks 1900\u20132020; natcat stochastic track generator"
     )
     _save(fig, FIGURES_DIR / "synthetic_tracks.png")
 

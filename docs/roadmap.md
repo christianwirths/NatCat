@@ -13,6 +13,9 @@ Planned work, roughly in priority order.
   footprints). Only its level is validated today.
 - Make the land surface the default once its pattern is validated. The seven calibration storm
   totals cannot tell the marine and land bases apart.
+- Validate the stochastic event set against the historical record: landfall rates by coast
+  segment, landfall intensity and the RMW distribution (see the
+  [validation summary](validation.md)).
 - Storm surge; East and West Pacific basins.
 
 ## Vulnerability

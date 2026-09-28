@@ -16,11 +16,13 @@ optional `truncate_after_hurricane` → `fill_missing_rmw` → `interpolate_trac
 `add_translation_velocity` → `add_heading`. The result follows the
 [processed track](data-model.md#processed-track) schema.
 
+*Table: Track-preparation options of `load_best_track`; `freq` is a pandas time step, winds in kt.*
+
 | Option | Default | Effect |
 |---|---|---|
 | `freq` | `"5min"` | Interpolation step. The footprint is a maximum over discrete positions, so a coarse step leaves gaps and under-estimates loss: a 1-hour step halves Michael's portfolio loss. See [temporal sampling](../methodology/wind-field.md#temporal-sampling). |
 | `method` | `"linear"` | Interpolation between six-hourly fixes. `"spline"` gives a smooth path (natural cubic spline on position, shape-preserving PCHIP on wind, RMW and pressure, so no overshoot). For Michael it cuts the largest heading change per step from 61° to 1.4° and changes the loss by under 0.5 %. All calibration uses `"linear"`; the Michael figures use `"spline"`. Avoid `"cubic"`, which overshoots intensity. |
-| `truncate_after_hurricane` | `False` | Cuts the track after its last hurricane fix (`storm_type == "HU"`, or `max_wind_speed_kt >= 64` without a type). Off by default because tropical-storm winds cause real loss: Isaias (2020) goes from a modelled/observed ratio of 0.14 truncated to 0.50 on the full track. |
+| `truncate_after_hurricane` | `False` | Cuts the track after its last hurricane fix (`storm_type == "HU"`, or `max_wind_speed_kt >= 64` without a type). Off by default because tropical-storm winds cause real loss: on the shipped marine curve, Isaias (2020) goes from a modelled/observed loss ratio of 0.18 truncated to 0.24 on the full track. |
 | `rmw_method` (on `prepare_track`) | `"willoughby"` | Fills missing or non-positive RMW, the norm before 2005, with the Willoughby, Darling & Rahn (2006) relation; `"step"` uses the older intensity-class table. See [radius of maximum wind](../methodology/wind-field.md#radius-of-maximum-wind-rmw). |
 
 ```python
@@ -42,6 +44,9 @@ coords = np.column_stack([portfolio["latitude"], portfolio["longitude"]])
 footprint = hazard.compute_intensity(coords)   # (N,) max wind over the track, kt
 ```
 
+*Table: Wind-field options of `TropicalCycloneHazard`; winds and translation speed in kt, the
+decay exponent and asymmetry factor dimensionless.*
+
 | Option | Default | Effect |
 |---|---|---|
 | `decay_exponent` | `None` | How fast wind decays outside the RMW. `None` uses \(n = 0.55 + 0.27 (v - 100)/100\), with \(v\) the symmetric maximum wind in kt, clipped to 0.3–1.0; a float forces one exponent for every storm. |
@@ -52,9 +57,12 @@ The decay relation and asymmetry factor are fitted to 5,254 observed NHC 34/50/6
 from 131 Atlantic hurricanes, not to losses. See
 [Wind field](../methodology/wind-field.md#fitting-the-wind-field-to-observed-wind-radii).
 
-![Maximum sustained wind footprint over the exposed area](../assets/figures/michael_footprint.png#only-light){ width="100%" }
-![Maximum sustained wind footprint over the exposed area](../assets/figures/michael_footprint_dark.png#only-dark){ width="100%" }
-*Figure: maximum wind footprint (kt) from the Rankine wind field.*
+![Modelled damage ratio of Hurricane Michael on LitPop tiles](../assets/figures/michael_footprint.png#only-light){ width="100%" }
+![Modelled damage ratio of Hurricane Michael on LitPop tiles](../assets/figures/michael_footprint_dark.png#only-dark){ width="100%" }
+*Figure: modelled damage ratio (loss / TIV) of Hurricane Michael on LitPop tiles, calibrated marine
+curve. The map uses the spline track, which gives $6.39 B; the loss figures in the text use the
+linear track of the calibration, $6.46 B. Gaps at the St Andrew Bay shore are grid cells without a
+LitPop tile (open water the 50 m coastline does not resolve).*
 
 ## Compute loss
 
@@ -113,11 +121,14 @@ vulnerability = EmanuelVulnerability.for_hazard(hazard)
 result = LossCalculator(hazard, vulnerability).compute(portfolio)
 ```
 
-| Basis | Hazard | \(v_{\text{thresh}}\) / \(v_{\text{half}}\) |
+*Table: Calibrated damage curve per wind basis; \(v_{\text{thresh}}\) and \(v_{\text{half}}\) in
+kt on that basis's own wind.*
+
+| Basis | Hazard | \(v_{\text{thresh}}\) / \(v_{\text{half}}\) (kt) |
 |---|---|---|
-| `marine_1min` | `TropicalCycloneHazard(track)` | 50 / 163 kt |
-| `land_sustained_1min` | `land_surface=land` | 34 / 118 kt |
-| `land_gust_3s` | `land_surface=land, intensity_measure="gust_3s"` | 43.5 / 168 kt |
+| `marine_1min` | `TropicalCycloneHazard(track)` | 50 / 163 |
+| `land_sustained_1min` | `land_surface=land` | 34 / 118 |
+| `land_gust_3s` | `land_surface=land, intensity_measure="gust_3s"` | 43.5 / 168 |
 
 `LossCalculator` and `LossEngine` warn once when the curve and the hazard are on different bases
 (`vulnerability.check_intensity_basis(hazard, strict=True)` raises instead). An over-water curve
@@ -130,13 +141,15 @@ For a stochastic run, pass `hazard_params={"land_surface": land}` to `LossSimula
     145–173 kt": those values are on the over-water basis. Michael comes out at $5.3 B on the land
     sustained basis against $6.5 B on the marine basis, with the loss shifted towards the coast. At
     seven calibration storms the land curve does not fit measurably better than the marine one; the
-    case for it is the station-wind validation. The land surface costs about 1.17x on a footprint and 1.9x on
-    a history.
+    case for it is the station-wind validation. The land surface multiplies run time by about 1.17
+    on a footprint and 1.9 on a history.
 
 ![Damage evolution of Hurricane Michael on the over-land wind](../assets/animations/michael_damage_evolution_land.gif#only-light){ width="100%" }
 ![Damage evolution of Hurricane Michael on the over-land wind](../assets/animations/michael_damage_evolution_land_dark.gif#only-dark){ width="100%" }
-*Figure: the animation below on the over-land sustained wind with its calibrated curve. The wind
-overlay stops at the coastline and thins inland. Land cover: ESA WorldCover 2021, CC-BY 4.0.*
+*Figure: damage ratio of Hurricane Michael as it builds up on the over-land 1-min sustained wind,
+with the curve calibrated on that wind; the marine-wind version is under
+[Time-evolving loss](#time-evolving-loss). The wind overlay stops at the coastline and thins
+inland. Land cover: ESA WorldCover 2021, CC-BY 4.0.*
 
 ## Time-evolving loss
 
@@ -162,14 +175,18 @@ layer only grows, following the running maximum; the overlay shows the wind blow
 
 ![Damage evolution during Hurricane Michael's landfall](../assets/animations/michael_damage_evolution.gif#only-light){ width="100%" }
 ![Damage evolution during Hurricane Michael's landfall](../assets/animations/michael_damage_evolution_dark.gif#only-dark){ width="100%" }
-*Figure: damage ratio as the wind field sweeps across the portfolio. The blue-violet bands are the
-wind speed at the frame time.*
+*Figure: damage ratio (loss / TIV) of Hurricane Michael on the over-water wind as the wind field
+sweeps across the portfolio. The teal bands are the 1-min sustained wind (kt) at the frame time;
+the strip under the map is the time line (UTC) with landfall marked.*
 
 ## Reference
 
+*Table: Single-event signatures and what they return; winds in kt, losses in the portfolio
+currency (USD for the legacy frame).*
+
 | Signature | Returns |
 |---|---|
-| `TropicalCycloneHazard(track, *, vortex="rankine", asymmetry_factor=0.35, decay_exponent=None, vmax_includes_motion=True, land_surface=None, intensity_measure="sustained_1min", inflow_angle_deg=22.6)` | hazard |
+| `TropicalCycloneHazard(track, *, vortex="rankine", asymmetry_factor=0.35, decay_exponent=None, vmax_includes_motion=True, land_surface=None, intensity_measure="sustained_1min", inflow_angle_deg=22.6, chunk_size=200_000)` | hazard; `chunk_size` caps the (track point × location) elements evaluated per chunk, to bound memory |
 | `hazard.compute_intensity(coords)` | `(N,)` max wind speed (kt) |
 | `hazard.compute_intensity_history(coords, times)` | `(T, N)` running maximum at each time |
 | `hazard.compute_intensity_snapshots(coords, times)` | `(T, N)` instantaneous wind at each time |

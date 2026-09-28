@@ -26,7 +26,6 @@ from natcat.plotting.maps import (
     _inset_table,
     _require_cartopy,
     _slim_colorbar,
-    _text_halo,
     base_map,
     damage_ratio_ceiling,
     tiling_marker_size,
@@ -62,6 +61,10 @@ _CATEGORY_NAMES = {
 #: Band edges (kt) of the wind overlay: the 34/50/64 kt wind radii the wind field
 #: is fitted to, then the Saffir-Simpson category 2-5 thresholds.
 WIND_OVERLAY_LEVELS: tuple[float, ...] = (34.0, 50.0, 64.0, 83.0, 96.0, 113.0, 137.0)
+#: Height (map-axes fraction) of the progress timeline strip under the map, below
+#: the longitude labels, and of the legends under it.
+_TIMELINE_Y: float = -0.072
+_LEGEND_Y: float = -0.172
 #: Opacity of the filled wind bands: the damage layer still reads through, the bands
 #: stay distinct from one another.
 WIND_OVERLAY_ALPHA: float = 0.5
@@ -212,8 +215,10 @@ def animate_footprint(
             has_intensity = "max_wind_speed_kt" in track.columns
 
         # Sized to the map: a GIF has an opaque ground, so empty margins would show.
-        fig, ax = base_map(extent, figsize=(7.4, 7.6), states=True, theme=theme)
-        fig.subplots_adjust(left=0.085, right=0.975, top=0.885, bottom=0.13)
+        # Taller than the map needs by one strip: the progress timeline sits in
+        # its own band under the longitude labels, above the legends.
+        fig, ax = base_map(extent, figsize=(7.4, 8.1), states=True, theme=theme)
+        fig.subplots_adjust(left=0.085, right=0.975, top=0.892, bottom=0.175)
 
         if portfolio is not None and len(portfolio):
             _draw_exposure(ax, portfolio, ccrs, zorder=2)
@@ -308,7 +313,7 @@ def animate_footprint(
         has_loss = "loss" in history.columns
         if not has_loss:
             card[1].set_text("n/a")
-        # Scale bar in the free bottom corner, clear of the progress timeline.
+        # Scale bar in the free bottom corner.
         _free_corner_scale_bar(ax, corner, y=0.06)
 
         # -- legends under the map
@@ -319,11 +324,11 @@ def animate_footprint(
             ax,
             damage_scatter,
             _VALUE_LABELS[value],
-            rect=(0.0, -0.105, 0.46 if wide else 0.29, 0.018),
+            rect=(0.0, _LEGEND_Y, 0.46 if wide else 0.29, 0.018),
             extend="max" if saturates else "neither",
         )
         if has_intensity:
-            _category_key(ax, anchor=(1.0, -0.105))
+            _category_key(ax, anchor=(1.0, _LEGEND_Y))
 
         wind_image = None
         if hazard is not None:
@@ -363,7 +368,7 @@ def animate_footprint(
                 ax,
                 ScalarMappable(norm=wind_norm, cmap=wind_cmap),
                 "1-min wind now (kt)",
-                rect=(0.345, -0.105, 0.29, 0.018),
+                rect=(0.345, _LEGEND_Y, 0.29, 0.018),
                 extend="max",
                 spacing="uniform",
                 ticks=list(wind_levels),
@@ -371,52 +376,32 @@ def animate_footprint(
             wind_cbar.solids.set_alpha(min(1.0, WIND_OVERLAY_ALPHA + 0.35))
             wind_cbar.ax.set_xticklabels([f"{level:g}" for level in wind_levels])
 
-        # -- progress timeline along the bottom edge of the map, landfall marked
-        ax.plot(
-            [0, 1],
-            [0, 0],
-            transform=ax.transAxes,
-            color=PALETTE["grid"],
-            lw=5,
-            zorder=15,
-            solid_capstyle="butt",
-            clip_on=False,
-        )
-        (progress,) = ax.plot(
-            [0, 0],
-            [0, 0],
-            transform=ax.transAxes,
-            color=PALETTE["accent"],
-            lw=5,
-            zorder=16,
-            solid_capstyle="butt",
-            clip_on=False,
-        )
+        # -- progress timeline in its own strip under the map (not on the map's
+        # edge, where a time would read as a longitude), landfall marked on it
+        strip = dict(transform=ax.transAxes, clip_on=False, solid_capstyle="butt")
+        ax.plot([0, 1], [_TIMELINE_Y, _TIMELINE_Y], color=PALETTE["grid"], lw=5, zorder=15,
+                **strip)  # fmt: skip
+        (progress,) = ax.plot([0, 0], [_TIMELINE_Y, _TIMELINE_Y], color=PALETTE["accent"],
+                              lw=5, zorder=16, **strip)  # fmt: skip
         span = max((times[-1] - times[0]) / pd.Timedelta("1s"), 1.0)
+        below = _TIMELINE_Y - 0.013
+        edge_text = dict(transform=ax.transAxes, fontsize=7.5, color=PALETTE["muted"],
+                         va="top", clip_on=False)  # fmt: skip
+        ax.text(0.0, below, f"{times[0]:%d %b %H:%M} UTC", ha="left", **edge_text)
+        ax.text(1.0, below, f"{times[-1]:%d %b %H:%M} UTC", ha="right", **edge_text)
         landfall = _landfall_time(track) if track is not None else None
         if landfall is not None and times[0] < landfall < times[-1]:
             where = ((landfall - times[0]) / pd.Timedelta("1s")) / span
-            ax.plot(
-                [where, where],
-                [0.0, 0.016],
-                transform=ax.transAxes,
-                color=PALETTE["ink"],
-                lw=1.2,
-                zorder=17,
-                clip_on=False,
-            )
+            ax.plot([where, where], [_TIMELINE_Y - 0.010, _TIMELINE_Y + 0.010],
+                    transform=ax.transAxes, color=PALETTE["ink"], lw=1.3, zorder=17,
+                    clip_on=False)  # fmt: skip
             ax.text(
-                where,
-                0.022,
-                "Landfall",
-                transform=ax.transAxes,
-                fontsize=7.5,
-                color=PALETTE["ink"],
-                ha="center",
-                va="bottom",
-                zorder=17,
-                path_effects=_text_halo(width=2.4, alpha=0.9),
-            )
+                # No clock time: the crossing is found on the land mask, whose
+                # coast is coarser than the best-track landfall time.
+                where, below, "Landfall", transform=ax.transAxes,
+                fontsize=7.5, fontweight="medium", color=PALETTE["ink"], ha="center", va="top",
+                zorder=17, clip_on=False,
+            )  # fmt: skip
 
         if title:
             add_header(ax, title, subtitle)
@@ -465,7 +450,7 @@ def animate_footprint(
                 wind_image.set_data(rgba)
 
             elapsed = ((pd.Timestamp(current_time) - times[0]) / pd.Timedelta("1s")) / span
-            progress.set_data([0.0, float(elapsed)], [0.0, 0.0])
+            progress.set_data([0.0, float(elapsed)], [_TIMELINE_Y, _TIMELINE_Y])
             return damage_scatter, track_line, storm_marker
 
         ground = [round(255 * c) for c in to_rgb(PALETTE["surface"])]

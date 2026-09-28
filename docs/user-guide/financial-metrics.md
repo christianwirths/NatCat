@@ -18,9 +18,12 @@ ep = ExceedanceProbability(
 )
 ```
 
-Below `tail_quantile` both curves are empirical; above it a generalized Pareto distribution (GPD)
+Below `tail_quantile` both curves are empirical; above it a generalised Pareto distribution (GPD)
 fitted to the excesses extrapolates the tail. See
 [Exceedance probability](../methodology/exceedance-probability.md) for the derivation.
+
+*Table: The two exceedance-probability curves and what each is used for; probabilities per year,
+losses in the portfolio currency.*
 
 | Metric | Probability that... | Built from | Typical use |
 |---|---|---|---|
@@ -63,6 +66,9 @@ plotting.plot_annual_loss_distribution(results.annual_losses)
 ```
 
 ## Reference
+
+*Table: `ExceedanceProbability` signatures; probabilities per year, return periods in years,
+losses in the portfolio currency.*
 
 | Signature | Returns |
 |---|---|
