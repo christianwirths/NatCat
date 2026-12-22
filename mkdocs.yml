@@ -103,7 +103,7 @@ nav:
       - Stochastic event set: user-guide/stochastic-event-set.md
       - Financial metrics: user-guide/financial-metrics.md
       - Policy terms: user-guide/financial-terms.md
-      - Calibration: user-guide/calibration.md
+      - Calibration (experimental): user-guide/calibration.md
       - Plotting: user-guide/plotting.md
       - Configuration: user-guide/configuration.md
   - Methodology:
@@ -112,7 +112,7 @@ nav:
       - Vulnerability: methodology/vulnerability.md
       - Curve library: methodology/curve-library.md
       - Curve derivations: methodology/curve-derivations.md
-      - Calibration: methodology/calibration.md
+      - Calibration (experimental): methodology/calibration.md
       - Exceedance probability: methodology/exceedance-probability.md
       - Limitations & validation: methodology/limitations.md
       - Validation summary: validation.md
@@ -120,7 +120,7 @@ nav:
       - Single-event loss: notebooks/01_single_event_loss.ipynb
       - Stochastic event set: notebooks/02_stochastic_event_set.ipynb
       - Portfolio risk metrics: notebooks/03_portfolio_risk_metrics.ipynb
-      - Calibration: notebooks/04_calibration.ipynb
+      - Calibration (experimental): notebooks/04_calibration.ipynb
   - API reference:
       - Data: api/data.md
       - Tracks: api/tracks.md

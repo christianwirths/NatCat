@@ -13,7 +13,7 @@
 
 <p align="center">
   <strong>Status:</strong> research framework, version 0.2.0.dev0. North Atlantic / US wind only
-  (no storm surge, no rainfall flooding); damage curve calibrated on 7 US landfalls. Read the
+  (no storm surge, no rainfall flooding); calibration is experimental. Read the
   <a href="docs/methodology/limitations.md">limitations</a> before using any number.
 </p>
 
@@ -63,7 +63,7 @@ The track is downloaded on first use. Figure 2 runs the same model on LitPop ass
 </p>
 <p align="center"><em>Figure 2. Modelled damage ratio (loss / insured value, dimensionless) of Hurricane Charley. Modelled loss: $40.7 B; reported: $25.4 B (2018 USD). Charley is one of the seven storms used to fit the damage curve.</em></p>
 
-## How good is it?
+## Calibration (experimental)
 
 The wind field is fitted to 5,254 observed wind radii (typical error: a factor of 1.5). The damage
 curve has one parameter, fitted to the losses of seven US landfalls. Modelled storm losses are
@@ -84,7 +84,7 @@ Synthetic storm tracks have known biases, so return-period losses are indicative
 1. [Single-event loss](notebooks/01_single_event_loss.ipynb)
 2. [Stochastic event set](notebooks/02_stochastic_event_set.ipynb)
 3. [Portfolio risk metrics](notebooks/03_portfolio_risk_metrics.ipynb)
-4. [Calibration](notebooks/04_calibration.ipynb)
+4. [Calibration (experimental)](notebooks/04_calibration.ipynb)
 
 ## Sources
 
@@ -94,4 +94,4 @@ Synthetic storm tracks have known biases, so return-period losses are indicative
 - **Tracks and reported losses:** NOAA National Hurricane Center.
 - **Asset values:** LitPop, Eberenz et al. (2020), [doi:10.5194/essd-12-817-2020](https://doi.org/10.5194/essd-12-817-2020), via CLIMADA.
 
-To cite NatCat, use [`CITATION.cff`](CITATION.cff). MIT licence, © 2026 Christian Wirths.
+MIT licence, © 2026 Christian Wirths.

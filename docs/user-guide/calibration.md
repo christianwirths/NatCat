@@ -1,5 +1,9 @@
 # Calibration
 
+!!! warning "Experimental"
+    The calibration is experimental. The damage curve rests on seven US landfalls, typical errors
+    are a factor of 2 to 3, and the fitted values may change between versions.
+
 This page shows how to refit the wind field to observed wind radii and the damage function to
 observed storm losses with `natcat.calibration`. Both fits ship as defaults: `TropicalCycloneHazard`
 uses the fitted wind field and `EmanuelVulnerability.calibrated()` the fitted curve, so if you only

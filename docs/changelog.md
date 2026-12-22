@@ -48,7 +48,7 @@ and `LossSimulator`.
 - `natcat.loss.sink`: `ParquetELTSink` (one row group per event, constant memory), `NullSink`,
   the `ELTSink` protocol, `read_elt`. Needs `pip install "natcat[elt]"`.
 
-**Calibration**
+**Calibration (experimental)**
 
 - `natcat.calibration`: `load_observed_losses` / `normalise_losses` (bundled NHC US-landfall
   CSV, GDP-normalised by default); `prepare_inputs`, `cases_from_inputs`, `save_inputs`,

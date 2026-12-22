@@ -1,5 +1,9 @@
 # Calibration
 
+!!! warning "Experimental"
+    The calibration is experimental. The damage curve rests on seven US landfalls, typical errors
+    are a factor of 2 to 3, and the fitted values may change between versions.
+
 `natcat.calibration` fits the model in two independent steps:
 
 1. The **wind field** is fitted to observed NHC wind radii, never to losses. See
