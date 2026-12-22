@@ -63,6 +63,11 @@ The track is downloaded on first use. Figure 2 runs the same model on LitPop ass
 </p>
 <p align="center"><em>Figure 2. Modelled damage ratio (loss / insured value, dimensionless) of Hurricane Charley. Modelled loss: $40.7 B; reported: $25.4 B (2018 USD). Charley is one of the seven storms used to fit the damage curve.</em></p>
 
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/animations/charley_damage_evolution_dark.gif"><img src="docs/assets/animations/charley_damage_evolution.gif" alt="Animation of the modelled damage of Hurricane Charley" width="72%"></picture>
+</p>
+<p align="center"><em>Figure 3. Hurricane Charley hour by hour: damage ratio so far (dimensionless) and, as see-through bands, the 1-minute sustained wind at that moment (kt).</em></p>
+
 ## Calibration (experimental)
 
 The wind field is fitted to 5,254 observed wind radii (typical error: a factor of 1.5). The damage
@@ -76,7 +81,7 @@ Hurricane Michael (2018) is modelled at a quarter of its reported loss.
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/calibration_scatter_dark.png"><img src="docs/assets/figures/calibration_scatter.png" alt="Modelled vs observed storm loss, before and after calibration" width="72%"></picture>
 </p>
-<p align="center"><em>Figure 3. Modelled against reported loss (2018 USD, log scales) for 19 US landfalls, before (grey) and after (blue) calibration. Filled: storms used in the fit; hollow: not used. Shading: within a factor of 2.</em></p>
+<p align="center"><em>Figure 4. Modelled against reported loss (2018 USD, log scales) for 19 US landfalls, before (grey) and after (blue) calibration. Filled: storms used in the fit; hollow: not used. Shading: within a factor of 2.</em></p>
 
 Synthetic storm tracks have known biases, so return-period losses are indicative only. See the
 [calibration](docs/methodology/calibration.md) and [limitations](docs/methodology/limitations.md).
