@@ -43,7 +43,6 @@ no units.*
 |---|---|---|
 | NHC ATCF best tracks | Tracks, wind radii, the stochastic model | US public domain; credit NOAA National Hurricane Center |
 | CLIMADA LitPop | Exposure for calibration and examples | See the CLIMADA documentation; cite Eberenz et al. (2020) |
-| OpenStreetMap | Data-centre site locations | © OpenStreetMap contributors, ODbL |
 
 The models NatCat implements should be cited too; each methodology page lists its references,
 for example Emanuel (2011) for the damage function.

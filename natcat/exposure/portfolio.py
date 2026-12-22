@@ -226,13 +226,11 @@ class Portfolio:
     --------
     >>> frame = pd.DataFrame(
     ...     {"LocNumber": ["1"], "Latitude": [30.0], "Longitude": [-85.0],
-    ...      "BuildingTIV": [1e6], "OccupancyCode": [2306]}
+    ...      "BuildingTIV": [1e6], "OccupancyCode": [1100]}
     ... )
     >>> portfolio = Portfolio(frame)
     >>> portfolio.model_class.tolist()
-    ['DC']
-    >>> bool(portfolio.is_datacentre[0])
-    True
+    ['COM']
     """
 
     #: Columns every portfolio must carry.
@@ -666,7 +664,7 @@ class Portfolio:
 
     @property
     def model_class(self) -> np.ndarray:
-        """``(N,)`` string array of natcat model classes (``RES``/``DC``/...)."""
+        """``(N,)`` string array of natcat model classes (``RES``/``COM``/...)."""
         if "model_class" not in self._cache:
             self._cache["model_class"] = occupancy_class(
                 self._data["OccupancyCode"].to_numpy(), table=self.codes
@@ -681,11 +679,6 @@ class Portfolio:
                 self._data["ConstructionCode"].to_numpy(), table=self.codes
             )
         return self._cache["construction_class"]
-
-    @property
-    def is_datacentre(self) -> np.ndarray:
-        """``(N,)`` boolean array, true where the model class is ``DC``."""
-        return self.model_class == "DC"
 
     @property
     def loc_numbers(self) -> np.ndarray:
@@ -851,7 +844,7 @@ class Portfolio:
         Parameters
         ----------
         name : str
-            Extension column name, e.g. ``'NatCatTier'``.
+            Extension column name, e.g. ``'NatCatRoofAge'``.
         default : object, default ``numpy.nan``
             Value used for every location when the column is missing.
 
@@ -865,7 +858,7 @@ class Portfolio:
         >>> portfolio = Portfolio.from_records(
         ...     LocNumber=[1], Latitude=[30.0], Longitude=[-85.0], BuildingTIV=[1.0]
         ... )
-        >>> bool(np.isnan(portfolio.ext("NatCatTier")[0]))
+        >>> bool(np.isnan(portfolio.ext("NatCatRoofAge")[0]))
         True
         """
         if name in self._data.columns:

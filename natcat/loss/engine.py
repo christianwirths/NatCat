@@ -2,11 +2,9 @@
 
 :class:`LossEngine` is the piece that ties the model together for one event: it
 asks the hazard for a footprint over the portfolio coordinates, routes each
-location to the vulnerability model that knows about it (data centres to
-:class:`~natcat.vulnerability.datacentre.DataCentreModel`, everything else to
-the curve library), applies the location policy terms, and returns a
-:class:`LossResult` carrying ground-up and gross loss per location and per OED
-coverage.
+location to its damage function in the curve library, applies the location
+policy terms, and returns a :class:`LossResult` carrying ground-up and gross
+loss per location and per OED coverage.
 
 Three things worth knowing about the v1 engine:
 
@@ -20,11 +18,10 @@ Three things worth knowing about the v1 engine:
 * **One uniform per location per event.** When secondary uncertainty is on, the
   engine draws a single uniform variate per location and feeds it to every
   coverage and component of that location (decision Q16), so a site whose
-  building is in the tail of its damage distribution has its contents and its
-  M&E yard in the tail too, while different sites stay independent.
-* **Business interruption is a data-centre feature in v1.** Coverage 4 is zero
-  for every non-data-centre location, because natcat has no downtime model for
-  ordinary property yet. It is a modelling gap, not a zero result.
+  building is in the tail of its damage distribution has its contents in the
+  tail too, while different sites stay independent.
+* **No business interruption.** Coverage 4 is zero for every location, because
+  natcat has no downtime model. It is a modelling gap, not a zero result.
 
 Examples
 --------
@@ -55,7 +52,6 @@ from ..financial.terms import apply_location_terms, check_type_codes, has_terms
 from ..hazards.base import HazardModel
 from ..vulnerability.base import VulnerabilityModel
 from ..vulnerability.curve_library import LibraryVulnerability
-from ..vulnerability.datacentre import DataCentreModel
 from ..vulnerability.uncertainty import UncertaintyConfig, draw_uniform
 
 __all__ = ["COVERAGES", "LossEngine", "LossResult"]
@@ -72,9 +68,6 @@ COVERAGES: tuple[int, ...] = (
 
 #: Hazard ``peril_type`` values accepted for the OED peril ``WTC``.
 _WTC_ALIASES: frozenset[str] = frozenset({"WTC", "TC"})
-
-#: Column holding the modelled downtime, present whenever a data-centre model is configured.
-BI_DAYS_COLUMN: str = "bi_days"
 
 
 def _ground_up_column(coverage: int) -> str:
@@ -115,14 +108,11 @@ def _reconfigured(model, uncertainty: UncertaintyConfig | None):
     a reconfigured copy, so that drawing the uniforms and using them cannot
     disagree. ``uncertainty=None`` leaves every model exactly as it was given.
     """
-    if model is None or uncertainty is None or getattr(model, "uncertainty", None) is uncertainty:
+    if uncertainty is None or getattr(model, "uncertainty", None) is uncertainty:
         return model
 
     if isinstance(model, LibraryVulnerability):
         return LibraryVulnerability(model.library, peril=model.peril, uncertainty=uncertainty)
-
-    if isinstance(model, DataCentreModel):
-        return DataCentreModel(model.library, params=model.params, uncertainty=uncertainty)
 
     logger.warning(
         "%s carries its own uncertainty settings; the engine's UncertaintyConfig "
@@ -175,8 +165,7 @@ class LossResult:
         One row per portfolio location, in portfolio order, with columns
         ``LocNumber``, the exposure snapshot (``latitude``, ``longitude``,
         ``model_class``, ``tiv_1``..``tiv_4``), ``intensity_<peril>``,
-        ``gu_1``..``gu_4``, ``gross_1``..``gross_4`` and, whenever a data-centre
-        model is configured, ``bi_days`` (``NaN`` for non-data-centre rows). The
+        ``gu_1``..``gu_4`` and ``gross_1``..``gross_4``. The
         snapshot is what the summaries read, so a result stays valid however the
         portfolio object is used afterwards.
     peril : str
@@ -284,7 +273,7 @@ class LossResult:
         return pd.DataFrame(rows, columns=["coverage", "name", "tiv", "ground_up", "gross"])
 
     def by_model_class(self) -> pd.DataFrame:
-        """Portfolio totals per natcat model class (``RES``, ``DC``, ...).
+        """Portfolio totals per natcat model class (``RES``, ``COM``, ...).
 
         Returns
         -------
@@ -430,16 +419,11 @@ class LossEngine:
         :exc:`NotImplementedError`; the argument exists so that the call site
         reads the same once surge and flood are implemented. An empty sequence
         models nothing and gives a zero result.
-    datacentre : DataCentreModel, optional
-        Model for ``OccupancyCode`` 2306 locations. ``None`` routes data centres
-        through the curve library like any other occupancy, which gives them
-        building and contents damage but no business interruption.
     uncertainty : UncertaintyConfig, optional
         Secondary-uncertainty settings. Defaults to the ``uncertainty``
-        attribute of ``vulnerability``, then of ``datacentre``, so an engine
-        inherits the configuration of the models it was given. Whichever
-        configuration wins is pushed onto *both* models, so that drawing the
-        uniforms and using them cannot disagree.
+        attribute of ``vulnerability``. An explicit configuration is pushed
+        onto a copy of the model, so that drawing the uniforms and using them
+        cannot disagree.
     apply_terms : bool, default True
         Whether location deductibles and limits are applied. ``False`` makes
         gross equal ground-up everywhere the peril is covered.
@@ -485,12 +469,11 @@ class LossEngine:
         vulnerability: LibraryVulnerability | VulnerabilityModel,
         *,
         perils: Sequence[str] = (PERIL_WTC,),
-        datacentre: DataCentreModel | None = None,
         uncertainty: UncertaintyConfig | None = None,
         apply_terms: bool = True,
     ) -> None:
         self.perils = tuple(self._normalise_peril(peril) for peril in perils)
-        self.uncertainty = _first_uncertainty(uncertainty, vulnerability, datacentre)
+        self.uncertainty = _first_uncertainty(uncertainty, vulnerability)
         if self.uncertainty is not None and not isinstance(vulnerability, LibraryVulnerability):
             raise TypeError(
                 f"Secondary uncertainty requires a LibraryVulnerability; got "
@@ -499,7 +482,6 @@ class LossEngine:
                 f"LibraryVulnerability."
             )
         self.vulnerability = _reconfigured(vulnerability, self.uncertainty)
-        self.datacentre = _reconfigured(datacentre, self.uncertainty)
         self.apply_terms = bool(apply_terms)
         self._rng = (
             np.random.default_rng(self.uncertainty.seed)  # type: ignore[union-attr]
@@ -511,7 +493,6 @@ class LossEngine:
     def __repr__(self) -> str:
         return (
             f"LossEngine(perils={self.perils}, "
-            f"datacentre={'on' if self.datacentre is not None else 'off'}, "
             f"uncertainty={'on' if self._sampling else 'off'}, terms={self.apply_terms})"
         )
 
@@ -662,23 +643,22 @@ class LossEngine:
         model: LibraryVulnerability,
         intensity: NDArray[np.float64],
         portfolio: Portfolio,
-        mask: NDArray[np.bool_],
         uniform: NDArray[np.float64] | None,
         ground_up: dict[int, NDArray[np.float64]],
     ) -> None:
-        """Add curve-library ground-up loss for the masked locations, in place.
+        """Add curve-library ground-up loss, in place.
 
         Coverage 2 (Other) is evaluated with the *building* curve, because the
         library keys damage functions on the physical component, not on the
         accounting split: appurtenant structures fail like the envelope they
-        stand next to. Coverage 4 (BI) stays zero -- natcat has a downtime model
-        for data centres only.
+        stand next to. Coverage 4 (BI) stays zero: natcat has no
+        downtime model.
         """
         building = model.coverage_damage_ratio(
-            intensity, portfolio, Coverage.BUILDING, uniform=uniform, mask=mask
+            intensity, portfolio, Coverage.BUILDING, uniform=uniform
         )
         contents = model.coverage_damage_ratio(
-            intensity, portfolio, Coverage.CONTENTS, uniform=uniform, mask=mask
+            intensity, portfolio, Coverage.CONTENTS, uniform=uniform
         )
         ground_up[int(Coverage.BUILDING)] += portfolio.tiv(Coverage.BUILDING) * building
         ground_up[int(Coverage.OTHER)] += portfolio.tiv(Coverage.OTHER) * building
@@ -689,7 +669,6 @@ class LossEngine:
         model: VulnerabilityModel,
         intensity: NDArray[np.float64],
         portfolio: Portfolio,
-        mask: NDArray[np.bool_],
         ground_up: dict[int, NDArray[np.float64]],
     ) -> None:
         """Add single-curve ground-up loss on the Building coverage, in place."""
@@ -697,29 +676,7 @@ class LossEngine:
         ratios = np.asarray(
             model.damage_ratio(intensity, None, tiv=building_tiv), dtype=np.float64
         ).ravel()
-        ground_up[int(Coverage.BUILDING)] += np.where(mask, ratios * building_tiv, 0.0)
-
-    def _datacentre_ground_up(
-        self,
-        intensity: NDArray[np.float64],
-        portfolio: Portfolio,
-        mask: NDArray[np.bool_],
-        uniform: NDArray[np.float64] | None,
-        ground_up: dict[int, NDArray[np.float64]],
-        bi_days: NDArray[np.float64],
-    ) -> None:
-        """Scatter the data-centre losses and downtime into the full-length arrays.
-
-        ``ground_up`` and ``bi_days`` are written in place on the masked rows;
-        rows outside ``mask`` keep whatever they had, ``NaN`` for ``bi_days``.
-        """
-        assert self.datacentre is not None  # narrowed by the caller
-        losses, _components, downtime = self.datacentre.coverage_losses_detailed(
-            intensity, portfolio, mask, uniform=uniform
-        )
-        for coverage, values in losses.items():
-            ground_up[int(coverage)][mask] += np.asarray(values, dtype=np.float64).ravel()
-        bi_days[mask] = np.asarray(downtime.bi_days, dtype=np.float64).ravel()
+        ground_up[int(Coverage.BUILDING)] += ratios * building_tiv
 
     # -- public API --------------------------------------------------------
     def compute(
@@ -790,13 +747,6 @@ class LossEngine:
         ground_up = {coverage: np.zeros(n_locations, dtype=np.float64) for coverage in COVERAGES}
         intensities: dict[str, NDArray[np.float64]] = {}
 
-        bi_days: NDArray[np.float64] | None = (
-            np.full(n_locations, np.nan, dtype=np.float64) if self.datacentre is not None else None
-        )
-        is_datacentre = np.asarray(portfolio.is_datacentre, dtype=bool)
-        modelled_as_dc = is_datacentre & (self.datacentre is not None)
-        conventional = ~modelled_as_dc
-
         for peril in self.perils:
             # Only WTC gets here: _check_perils() rejected everything else.
             hazard = self._resolve_hazard(hazards, peril)
@@ -809,24 +759,15 @@ class LossEngine:
                 )
             intensities[peril] = intensity
 
-            if conventional.any():
-                if isinstance(self.vulnerability, LibraryVulnerability):
-                    self._library_ground_up(
-                        self.vulnerability, intensity, portfolio, conventional, uniform, ground_up
-                    )
-                else:
-                    self._legacy_ground_up(
-                        self.vulnerability, intensity, portfolio, conventional, ground_up
-                    )
-
-            if modelled_as_dc.any():
-                assert bi_days is not None  # allocated with the data-centre model
-                self._datacentre_ground_up(
-                    intensity, portfolio, modelled_as_dc, uniform, ground_up, bi_days
+            if isinstance(self.vulnerability, LibraryVulnerability):
+                self._library_ground_up(
+                    self.vulnerability, intensity, portfolio, uniform, ground_up
                 )
+            else:
+                self._legacy_ground_up(self.vulnerability, intensity, portfolio, ground_up)
 
         gross = self._apply_terms(ground_up, plan)
-        return self._build_result(plan, event_id, intensities, ground_up, gross, bi_days)
+        return self._build_result(plan, event_id, intensities, ground_up, gross)
 
     def _apply_terms(
         self,
@@ -875,7 +816,6 @@ class LossEngine:
         intensities: Mapping[str, NDArray[np.float64]],
         ground_up: Mapping[int, NDArray[np.float64]],
         gross: Mapping[int, NDArray[np.float64]],
-        bi_days: NDArray[np.float64] | None,
     ) -> LossResult:
         """Assemble the per-location frame and wrap it in a :class:`LossResult`.
 
@@ -892,8 +832,6 @@ class LossEngine:
             columns[_ground_up_column(coverage)] = ground_up[coverage]
         for coverage in COVERAGES:
             columns[_gross_column(coverage)] = gross[coverage]
-        if bi_days is not None:
-            columns[BI_DAYS_COLUMN] = bi_days
 
         codes = portfolio.codes
         return LossResult(

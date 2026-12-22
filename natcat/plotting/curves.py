@@ -491,8 +491,6 @@ _LIBRARY_BUILDING_CURVES: tuple[tuple[str, str, str, str], ...] = (
     ("wtc.building.RES", "Residential, light frame", "accent", "-"),
     ("wtc.building.COM", "Commercial, engineered", "accent_orange", "-"),
     ("wtc.building.IND", "Industrial, metal building", "green", "-"),
-    ("wtc.building.DC.envelope", "Data-centre envelope", "purple", "-"),
-    ("wtc.me.DC.yard", "Data-centre M&E yard", "red", "--"),
 )
 
 
@@ -519,7 +517,7 @@ def plot_curve_library(
     curves : sequence of tuple, optional
         ``(curve id, label, colour role, line style)`` per line, the colour role
         a :data:`~natcat.plotting.style.PALETTE` key. Defaults to the building
-        curves of the four model classes and the data-centre M&E yard.
+        curves of the three occupancy classes.
     fallback : str or None, default "wtc.fallback.UNK"
         Id of an aggregate curve to add dotted, evaluated at a 10 M location
         value; ``None`` leaves it out.
@@ -543,7 +541,7 @@ def plot_curve_library(
     --------
     >>> fig, ax = plot_curve_library()
     >>> len(ax.get_legend().get_texts())
-    6
+    4
     """
     if library is None:
         from natcat.vulnerability import CurveLibrary

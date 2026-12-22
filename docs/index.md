@@ -30,15 +30,6 @@ the source, version and confidence of every curve.
 
 <div markdown>
 
-**Data centres**
-
-OED occupancy 2306 gets a three-component model (envelope, outdoor M&E yard, IT contents) and a
-downtime model for business interruption.
-
-</div>
-
-<div markdown>
-
 **Stochastic event set**
 
 An empirical Markov track model, fitted on 1900–2020 Atlantic best tracks, generates seeded

@@ -213,7 +213,7 @@ def pipeline(theme):
         ),
         (
             "Exposure",
-            ["LitPop, OED portfolios,", "data centres,", "synthetic portfolios"],
+            ["LitPop,", "OED portfolios,", "synthetic portfolios"],
             "neutral",
             None,
         ),

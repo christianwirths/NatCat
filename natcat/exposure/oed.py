@@ -4,7 +4,7 @@ natcat stores exposure with the OED column names verbatim (``LocNumber``,
 ``BuildingTIV``, ``LocDed1Building``, ...). This module is the thin translation
 layer between those codes and the handful of *model classes* the vulnerability
 library knows about: every OED occupancy code pools into ``RES``, ``COM``,
-``IND``, ``DC`` or ``UNK``, and every construction code into ``WOOD``,
+``IND`` or ``UNK``, and every construction code into ``WOOD``,
 ``MASONRY``, ``RC``, ``STEEL`` or ``UNK``.
 
 The code tables themselves live in :data:`DEFAULT_CODES_PATH`
@@ -16,8 +16,8 @@ Examples
 >>> from natcat.exposure.oed import Coverage, OEDCodes, occupancy_class
 >>> int(Coverage.BUILDING)
 1
->>> occupancy_class([2306, 1100, 9999]).tolist()
-['DC', 'COM', 'UNK']
+>>> occupancy_class([1050, 1100, 9999]).tolist()
+['RES', 'COM', 'UNK']
 >>> OEDCodes.load().coverages[1].tiv
 'BuildingTIV'
 """
@@ -61,7 +61,7 @@ DATA_DIR: Path = Path(__file__).resolve().parent / "data"
 DEFAULT_CODES_PATH: Path = DATA_DIR / "oed_codes.yaml"
 
 #: natcat model classes, in the order they appear in the curve library.
-MODEL_CLASSES: tuple[str, ...] = ("RES", "COM", "IND", "DC", "UNK")
+MODEL_CLASSES: tuple[str, ...] = ("RES", "COM", "IND", "UNK")
 #: natcat construction classes.
 CONSTRUCTION_CLASSES: tuple[str, ...] = ("WOOD", "MASONRY", "RC", "STEEL", "UNK")
 #: Class assigned to codes that are missing or not in the tables.
@@ -156,10 +156,8 @@ class OEDCodes:
     Examples
     --------
     >>> codes = OEDCodes.load()
-    >>> codes.occupancy_map[2306]
-    'DC'
-    >>> sorted(codes.extensions)[0]
-    'NatCatFuelHours'
+    >>> codes.occupancy_map[1100]
+    'COM'
     """
 
     version: str
@@ -350,8 +348,8 @@ def occupancy_class(codes: ArrayLike, *, table: OEDCodes | None = None) -> np.nd
 
     Examples
     --------
-    >>> occupancy_class([2306, 1050, 1123, 9999, None]).tolist()
-    ['DC', 'RES', 'COM', 'UNK', 'UNK']
+    >>> occupancy_class([1150, 1050, 1123, 9999, None]).tolist()
+    ['IND', 'RES', 'COM', 'UNK', 'UNK']
     """
     table = table if table is not None else OEDCodes.load()
     return _classify(codes, table.occupancy_map, table.occupancy_ranges)

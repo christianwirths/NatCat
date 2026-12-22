@@ -1,10 +1,9 @@
-"""Tests for natcat.exposure.oed, .portfolio, .datacentre and .osm."""
+"""Tests for natcat.exposure.oed and .portfolio."""
 
 from __future__ import annotations
 
-import json
+import dataclasses
 import logging
-import os
 from pathlib import Path
 
 import numpy as np
@@ -15,13 +14,7 @@ from natcat.exposure import (
     Coverage,
     OEDCodes,
     Portfolio,
-    synthetic_datacentre_portfolio,
     synthetic_portfolio,
-)
-from natcat.exposure.datacentre import (
-    BI_TIV_PER_MW_YEAR,
-    BUILDING_TIV_PER_MW,
-    CONTENTS_TIV_PER_MW,
 )
 from natcat.exposure.oed import (
     construction_class,
@@ -29,11 +22,9 @@ from natcat.exposure.oed import (
     legacy_construction_code,
     occupancy_class,
 )
-from natcat.exposure.osm import osm_datacentre_portfolio, overpass_query, parse_overpass
 
 DATA_DIR = Path(__file__).parent / "data"
 OED_FIXTURE = DATA_DIR / "oed_loc_fixture.csv"
-OSM_FIXTURE = DATA_DIR / "osm_fixture.json"
 
 
 @pytest.fixture
@@ -46,7 +37,7 @@ def simple_frame() -> pd.DataFrame:
             "Longitude": [-85.0, -85.5, -86.0],
             "BuildingTIV": [1.0e6, 2.0e6, 3.0e6],
             "ContentsTIV": [5.0e5, 0.0, 1.0e6],
-            "OccupancyCode": [1050, 1100, 2306],
+            "OccupancyCode": [1050, 1100, 1150],
             "ConstructionCode": [5050, 5100, 5200],
         }
     )
@@ -81,8 +72,8 @@ def test_coverage_columns():
 
 
 def test_occupancy_class_exact_range_and_unknown():
-    classes = occupancy_class([2306, 1100, 1123, 9999, None, np.nan])
-    assert classes.tolist() == ["DC", "COM", "COM", "UNK", "UNK", "UNK"]
+    classes = occupancy_class([1150, 2306, 1100, 1123, 9999, None, np.nan])
+    assert classes.tolist() == ["IND", "IND", "COM", "COM", "UNK", "UNK", "UNK"]
 
 
 def test_occupancy_class_empty():
@@ -144,9 +135,8 @@ def test_missing_tiv_is_zero_filled():
 
 def test_model_and_construction_classes(simple_frame):
     portfolio = Portfolio(simple_frame)
-    assert portfolio.model_class.tolist() == ["RES", "COM", "DC"]
+    assert portfolio.model_class.tolist() == ["RES", "COM", "IND"]
     assert portfolio.construction_class.tolist() == ["WOOD", "MASONRY", "STEEL"]
-    assert portfolio.is_datacentre.tolist() == [False, False, True]
 
 
 def test_blank_financial_cells_take_the_documented_default(simple_frame):
@@ -187,7 +177,7 @@ def test_non_numeric_deductible_amount_raises(simple_frame):
 
 
 def test_non_numeric_occupancy_code_raises(simple_frame):
-    simple_frame["OccupancyCode"] = [1050, "RES", 2306]
+    simple_frame["OccupancyCode"] = [1050, "RES", 1150]
     with pytest.raises(ValueError, match="OccupancyCode.*non-numeric.*RES"):
         Portfolio(simple_frame)
 
@@ -325,22 +315,26 @@ def test_negative_infinite_tiv_raises(simple_frame):
         Portfolio(simple_frame)
 
 
-def test_bad_extension_value_raises(simple_frame):
-    simple_frame["NatCatTier"] = [1.0, 2.0, 7.0]
-    with pytest.raises(ValueError, match="NatCatTier"):
-        Portfolio(simple_frame)
-
-
-def test_bad_extension_string_raises(simple_frame):
-    simple_frame["NatCatOnsitePowerType"] = ["diesel", "coal", np.nan]
-    with pytest.raises(ValueError, match="NatCatOnsitePowerType"):
-        Portfolio(simple_frame)
-
-
-def test_extension_range_is_checked(simple_frame):
-    simple_frame["NatCatOnsiteCapacityFrac"] = [0.5, 1.5, np.nan]
-    with pytest.raises(ValueError, match="above the maximum"):
-        Portfolio(simple_frame)
+@pytest.mark.parametrize(
+    ("column", "values", "message"),
+    [
+        ("NatCatRoofGrade", [1.0, 2.0, 7.0], "NatCatRoofGrade"),
+        ("NatCatRoofType", ["gable", "dome", np.nan], "NatCatRoofType"),
+        ("NatCatOpenFrac", [0.5, 1.5, np.nan], "above the maximum"),
+    ],
+)
+def test_extension_rules_are_enforced(simple_frame, column, values, message):
+    codes = dataclasses.replace(
+        OEDCodes.load(),
+        extensions={
+            "NatCatRoofGrade": {"dtype": "float", "allowed": [1, 2, 3, 4]},
+            "NatCatRoofType": {"dtype": "str", "allowed": ["gable", "hip"]},
+            "NatCatOpenFrac": {"dtype": "float", "min": 0.0, "max": 1.0},
+        },
+    )
+    simple_frame[column] = values
+    with pytest.raises(ValueError, match=message):
+        Portfolio(simple_frame, codes=codes)
 
 
 def test_validate_false_skips_checks(simple_frame):
@@ -404,16 +398,16 @@ def test_covers_aa1_group(simple_frame):
 
 def test_ext_returns_default_when_absent(simple_frame):
     portfolio = Portfolio(simple_frame)
-    tiers = portfolio.ext("NatCatTier")
-    assert tiers.shape == (3,)
-    assert np.isnan(tiers).all()
-    assert portfolio.ext("NatCatFuelHours", 24.0).tolist() == [24.0, 24.0, 24.0]
+    ages = portfolio.ext("NatCatRoofAge")
+    assert ages.shape == (3,)
+    assert np.isnan(ages).all()
+    assert portfolio.ext("NatCatHeight", 24.0).tolist() == [24.0, 24.0, 24.0]
 
 
 def test_ext_returns_column_when_present(simple_frame):
-    simple_frame["NatCatTier"] = [1.0, 3.0, np.nan]
+    simple_frame["NatCatRoofAge"] = [1.0, 3.0, np.nan]
     portfolio = Portfolio(simple_frame)
-    assert portfolio.ext("NatCatTier")[1] == 3.0
+    assert portfolio.ext("NatCatRoofAge")[1] == 3.0
 
 
 def test_column_accessor(simple_frame):
@@ -439,11 +433,11 @@ def test_bounds_on_an_empty_portfolio_raises(simple_frame):
 
 def test_data_returns_a_copy_so_caches_cannot_go_stale(simple_frame):
     portfolio = Portfolio(simple_frame)
-    assert portfolio.model_class.tolist() == ["RES", "COM", "DC"]
+    assert portfolio.model_class.tolist() == ["RES", "COM", "IND"]
     frame = portfolio.data
-    frame.loc[0, "OccupancyCode"] = 2306
-    assert portfolio.data["OccupancyCode"].tolist() == [1050, 1100, 2306]
-    assert portfolio.model_class.tolist() == ["RES", "COM", "DC"]
+    frame.loc[0, "OccupancyCode"] = 1150
+    assert portfolio.data["OccupancyCode"].tolist() == [1050, 1100, 1150]
+    assert portfolio.model_class.tolist() == ["RES", "COM", "IND"]
 
 
 def test_derived_arrays_are_cached(simple_frame):
@@ -457,16 +451,16 @@ def test_derived_arrays_are_cached(simple_frame):
 
 def test_subset(simple_frame):
     portfolio = Portfolio(simple_frame)
-    subset = portfolio.subset(portfolio.is_datacentre)
+    subset = portfolio.subset(portfolio.model_class == "IND")
     assert len(subset) == 1
     assert subset.loc_numbers.tolist() == ["3"]
-    assert subset.model_class.tolist() == ["DC"]
+    assert subset.model_class.tolist() == ["IND"]
     assert len(portfolio.subset([0, 2])) == 2
 
 
 def test_to_frame_with_derived(simple_frame):
     frame = Portfolio(simple_frame).to_frame(with_derived=True)
-    assert frame["model_class"].tolist() == ["RES", "COM", "DC"]
+    assert frame["model_class"].tolist() == ["RES", "COM", "IND"]
     assert frame["construction_class"].tolist() == ["WOOD", "MASONRY", "STEEL"]
 
 
@@ -479,7 +473,7 @@ def test_legacy_round_trip_is_exact():
 
 def test_from_dataframe_passes_oed_frame_through(simple_frame):
     portfolio = Portfolio.from_dataframe(simple_frame)
-    assert portfolio.model_class.tolist() == ["RES", "COM", "DC"]
+    assert portfolio.model_class.tolist() == ["RES", "COM", "IND"]
 
 
 def test_from_dataframe_without_location_id():
@@ -490,8 +484,8 @@ def test_from_dataframe_without_location_id():
 
 def test_from_dataframe_occupancy_and_construction_overrides():
     legacy = synthetic_portfolio(3, seed=2).drop(columns=["construction"])
-    portfolio = Portfolio.from_dataframe(legacy, occupancy_code=2306, construction_code=5200)
-    assert portfolio.model_class.tolist() == ["DC"] * 3
+    portfolio = Portfolio.from_dataframe(legacy, occupancy_code=1150, construction_code=5200)
+    assert portfolio.model_class.tolist() == ["IND"] * 3
     assert portfolio.construction_class.tolist() == ["STEEL"] * 3
 
 
@@ -554,15 +548,12 @@ def test_from_records():
 def test_from_oed_reads_fixture():
     portfolio = Portfolio.from_oed(OED_FIXTURE)
     assert len(portfolio) == 5
-    assert portfolio.model_class.tolist() == ["RES", "COM", "DC", "IND", "UNK"]
-    assert portfolio.is_datacentre.sum() == 1
+    assert portfolio.model_class.tolist() == ["RES", "COM", "IND", "IND", "UNK"]
     assert portfolio.covers("WTC").all()
     assert portfolio.covers("WSS").tolist() == [False, True, False, True, True]
     amount, type_code = portfolio.deductible(Coverage.BUILDING)
     assert type_code.tolist() == [0, 2, 0, 0, 0]
     assert amount[1] == pytest.approx(0.05)
-    assert portfolio.ext("NatCatTier")[2] == 3.0
-    assert np.isnan(portfolio.ext("NatCatTier")[0])
     np.testing.assert_allclose(portfolio.tiv(Coverage.ALL)[2], 48e6 + 72e6 + 18e6)
 
 
@@ -599,178 +590,3 @@ def test_from_oed_with_account_file(tmp_path):
     portfolio = Portfolio.from_oed(OED_FIXTURE, account_path=accounts)
     assert portfolio.accounts is not None
     assert list(portfolio.accounts.columns) == ["PortNumber", "AccNumber"]
-
-
-# -- synthetic data centres -------------------------------------------------
-def test_synthetic_datacentre_portfolio_is_all_dc():
-    portfolio = synthetic_datacentre_portfolio(20, seed=5)
-    assert len(portfolio) == 20
-    assert portfolio.is_datacentre.all()
-    assert (portfolio.column("OccupancyCode") == 2306).all()
-
-
-def test_synthetic_datacentre_portfolio_is_deterministic():
-    left = synthetic_datacentre_portfolio(10, seed=5).to_frame()
-    right = synthetic_datacentre_portfolio(10, seed=5).to_frame()
-    pd.testing.assert_frame_equal(left, right)
-
-
-def test_synthetic_datacentre_values_follow_capacity():
-    portfolio = synthetic_datacentre_portfolio(15, seed=1)
-    capacity = portfolio.column("NatCatCapacityMW")
-    assert (capacity >= 1.0).all() and (capacity <= 200.0).all()
-    np.testing.assert_allclose(
-        portfolio.tiv(Coverage.BUILDING), (capacity * BUILDING_TIV_PER_MW).round(2)
-    )
-    np.testing.assert_allclose(
-        portfolio.tiv(Coverage.CONTENTS), (capacity * CONTENTS_TIV_PER_MW).round(2)
-    )
-    np.testing.assert_allclose(portfolio.tiv(Coverage.BI), (capacity * BI_TIV_PER_MW_YEAR).round(2))
-    assert (portfolio.total_tiv > 0).all()
-
-
-def test_synthetic_datacentre_portfolio_is_on_land():
-    from natcat.stochastic.genesis import is_land
-
-    portfolio = synthetic_datacentre_portfolio(30, seed=9)
-    assert is_land(portfolio.coords[:, 0], portfolio.coords[:, 1]).all()
-
-
-def test_synthetic_datacentre_extensions_partly_blank():
-    portfolio = synthetic_datacentre_portfolio(40, seed=4)
-    frac = portfolio.ext("NatCatOnsiteCapacityFrac")
-    assert np.isnan(frac).any()
-    assert np.isfinite(frac).any()
-    assert set(np.unique(portfolio.ext("NatCatTier"))) <= {1.0, 2.0, 3.0, 4.0}
-    assert set(np.unique(portfolio.ext("NatCatOnsitePowerType"))) <= {
-        "diesel",
-        "gas_turbine",
-        "none",
-    }
-
-
-def test_synthetic_datacentre_portfolio_with_zero_locations():
-    portfolio = synthetic_datacentre_portfolio(0)
-    assert len(portfolio) == 0
-    assert portfolio.coords.shape == (0, 2)
-    assert portfolio.total_tiv.tolist() == []
-
-
-def test_synthetic_datacentre_portfolio_rejects_bad_arguments():
-    with pytest.raises(ValueError, match="non-negative"):
-        synthetic_datacentre_portfolio(-1)
-    with pytest.raises(ValueError, match="Malformed bounds"):
-        synthetic_datacentre_portfolio(2, bounds=(31.0, 24.5, -87.6, -80.0))
-    with pytest.raises(ValueError, match="tier_probs"):
-        synthetic_datacentre_portfolio(2, tier_probs=(0.5, 0.5, 0.5, 0.5))
-
-
-# -- OSM --------------------------------------------------------------------
-@pytest.fixture
-def osm_payload() -> dict:
-    with OSM_FIXTURE.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
-
-
-def test_parse_overpass_fixture(osm_payload):
-    frame = parse_overpass(osm_payload)
-    # The third element has no geometry and is dropped.
-    assert len(frame) == 2
-    assert frame["osm_type"].tolist() == ["node", "way"]
-    assert frame["osm_id"].tolist() == [1001, 2002]
-    assert frame["latitude"].iloc[1] == pytest.approx(38.9542)
-    assert frame["name"].iloc[0] == "Ashburn Campus A"
-    assert frame["operator"].iloc[1] is None
-
-
-def test_parse_overpass_drops_elements_without_an_id():
-    payload = {
-        "elements": [
-            {"type": "node", "lat": 39.0, "lon": -77.4, "tags": {"name": "No Id"}},
-            {"type": "node", "id": 7, "lat": 39.1, "lon": -77.5, "tags": {"name": "Has Id"}},
-        ]
-    }
-    frame = parse_overpass(payload)
-    assert frame["osm_id"].tolist() == [7]
-    assert frame["name"].tolist() == ["Has Id"]
-
-
-def test_parse_overpass_de_duplicates_on_type_and_id():
-    element = {"type": "way", "id": 42, "center": {"lat": 39.0, "lon": -77.4}}
-    frame = parse_overpass({"elements": [element, dict(element), {**element, "type": "node"}]})
-    assert len(frame) == 2
-    assert frame["osm_type"].tolist() == ["way", "node"]
-    assert frame["osm_id"].tolist() == [42, 42]
-
-
-def test_parse_overpass_empty():
-    frame = parse_overpass({"elements": []})
-    assert frame.empty
-    assert list(frame.columns)[:2] == ["osm_type", "osm_id"]
-
-
-def test_overpass_query_contains_bbox():
-    query = overpass_query((24.5, 31.0, -87.6, -80.0), timeout=30)
-    assert "24.5,-87.6,31.0,-80.0" in query
-    assert "[out:json][timeout:30]" in query
-    assert "out center;" in query
-
-
-def test_osm_datacentre_portfolio_from_cache(tmp_path, osm_payload):
-    from natcat.exposure.osm import _cache_path
-
-    bounds = (38.7, 39.2, -77.6, -77.2)
-    path = _cache_path(bounds, tmp_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        json.dump(osm_payload, handle)
-
-    portfolio = osm_datacentre_portfolio(bounds, seed=3, cache_dir=tmp_path)
-    assert len(portfolio) == 2
-    assert portfolio.is_datacentre.all()
-    assert portfolio.loc_numbers.tolist() == ["node/1001", "way/2002"]
-    assert portfolio.column("OSMName").tolist()[0] == "Ashburn Campus A"
-    assert (portfolio.total_tiv > 0).all()
-
-
-def test_osm_datacentre_portfolio_empty_raises(tmp_path):
-    from natcat.exposure.osm import _cache_path
-
-    bounds = (0.0, 0.1, 0.0, 0.1)
-    path = _cache_path(bounds, tmp_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text('{"elements": []}', encoding="utf-8")
-    with pytest.raises(ValueError, match="no tagged data centres"):
-        osm_datacentre_portfolio(bounds, cache_dir=tmp_path)
-
-
-def test_overpass_remark_raises_and_is_not_cached(tmp_path, monkeypatch):
-    requests = pytest.importorskip("requests")
-    from natcat.exposure.osm import _cache_path, load_osm_datacentres
-
-    class _Response:
-        status_code = 200
-
-        @staticmethod
-        def json() -> dict:
-            return {"elements": [], "remark": "runtime error: Query timed out in 'query' at line 3"}
-
-    monkeypatch.setattr(requests, "post", lambda *args, **kwargs: _Response())
-
-    bounds = (10.0, 10.5, 20.0, 20.5)
-    with pytest.raises(RuntimeError, match="remark"):
-        load_osm_datacentres(bounds, cache_dir=tmp_path)
-    # A timed-out query must not be pinned to disk as an empty result.
-    assert not _cache_path(bounds, tmp_path).exists()
-
-
-@pytest.mark.network
-@pytest.mark.skipif(
-    os.environ.get("NATCAT_NETWORK_TESTS") != "1",
-    reason="Set NATCAT_NETWORK_TESTS=1 to run live Overpass queries.",
-)
-def test_load_osm_datacentres_live(tmp_path):
-    from natcat.exposure.osm import load_osm_datacentres
-
-    frame = load_osm_datacentres((39.0, 39.1, -77.5, -77.4), cache_dir=tmp_path, timeout=90)
-    assert set(frame.columns) >= {"osm_type", "osm_id", "latitude", "longitude"}

@@ -340,34 +340,6 @@ def fig_charley_footprint(ctx: FigureCache) -> None:
     _save(fig, FIGURES_DIR / "charley_footprint.png")
 
 
-@figure("charley_animation")
-def fig_charley_animation(ctx: FigureCache) -> None:
-    from natcat.plotting import animate_footprint
-
-    calculator, track = _charley(ctx)
-    history = getattr(ctx, "_charley_history", None)
-    if history is None:
-        history = ctx._charley_history = calculator.compute_history(
-            ctx.portfolio, _animation_times(track, CHARLEY_EXTENT)
-        )
-    animate_footprint(
-        history,
-        track=track,
-        portfolio=ctx.portfolio,
-        hazard=calculator.hazard,
-        extent=CHARLEY_EXTENT,
-        value="damage_ratio",
-        step="1h",
-        fps=4,
-        path=_animation_path(ANIMATIONS_DIR / "charley_damage_evolution.gif"),
-        title="Hurricane Charley (AL032004): modelled damage ratio, hourly",
-        subtitle=(
-            "Marine 1-min sustained wind, calibrated Emanuel (2011) curve, LitPop exposure "
-            "(CLIMADA) · NHC best track"
-        ),
-    )
-
-
 def _charley(ctx: FigureCache):
     """Charley's loss calculation on the reference portfolio, computed once per run."""
     cached = getattr(ctx, "_charley_cache", None)
@@ -492,118 +464,11 @@ def fig_synthetic_tracks(ctx: FigureCache) -> None:
     _save(fig, FIGURES_DIR / "synthetic_tracks.png")
 
 
-# Data-centre explainer figures. All but the last two need no data files: they
-# evaluate the model on the methodology page's worked-example site.
-DATACENTRE_SOURCE = (
-    "Source: natcat DataCentreModel, curve library {library}, data-centre parameter set {params}"
-)
-#: The user guide's 40-site synthetic portfolio: (n, seed, (lat_min, lat_max, lon_min, lon_max)).
-DATACENTRE_PORTFOLIO = (40, 7, (29.3, 31.2, -87.0, -84.0))
-
-
-def _datacentre_model(ctx: FigureCache):
-    """The data-centre model on the packaged library, built once per run."""
-    model = getattr(ctx, "_datacentre_model", None)
-    if model is None:
-        from natcat.vulnerability import DataCentreModel
-
-        model = ctx._datacentre_model = DataCentreModel()
-    return model
-
-
-def _datacentre_source(ctx: FigureCache) -> str:
-    model = _datacentre_model(ctx)
-    return DATACENTRE_SOURCE.format(library=model.library.version, params=model.params.version)
-
-
-def _datacentre_michael(ctx: FigureCache):
-    """Michael on the user guide's synthetic data-centre portfolio.
-
-    The default (linear) track interpolation, not the spline of the map figures, so
-    the numbers match the user guide's ``by_coverage()`` output.
-    """
-    cached = getattr(ctx, "_datacentre_michael_cache", None)
-    if cached is None:
-        from natcat.exposure import synthetic_datacentre_portfolio
-        from natcat.tracks import load_best_track
-
-        n, seed, bounds = DATACENTRE_PORTFOLIO
-        track = load_best_track(MICHAEL_YEAR, MICHAEL_BASIN, MICHAEL_STORM_NUMBER)
-        portfolio = synthetic_datacentre_portfolio(n, seed=seed, bounds=bounds)
-        cached = ctx._datacentre_michael_cache = (track, portfolio)
-    return cached
-
-
-@figure("dc_components")
-def fig_dc_components(ctx: FigureCache) -> None:
-    from natcat.plotting import add_source_note, plot_datacentre_components
-
-    fig, _ = plot_datacentre_components(_datacentre_model(ctx))
-    add_source_note(fig, _datacentre_source(ctx))
-    _save(fig, FIGURES_DIR / "dc_components.png")
-
-
-@figure("dc_timeline")
-def fig_dc_timeline(ctx: FigureCache) -> None:
-    from natcat.plotting import add_source_note, plot_datacentre_timeline
-
-    fig, _ = plot_datacentre_timeline(_datacentre_model(ctx), winds=(100.0, 120.0))
-    add_source_note(fig, _datacentre_source(ctx))
-    _save(fig, FIGURES_DIR / "dc_timeline.png")
-
-
-@figure("dc_wind_response")
-def fig_dc_wind_response(ctx: FigureCache) -> None:
-    from natcat.plotting import add_source_note, plot_datacentre_wind_response
-
-    fig, _ = plot_datacentre_wind_response(_datacentre_model(ctx))
-    add_source_note(fig, _datacentre_source(ctx))
-    _save(fig, FIGURES_DIR / "dc_wind_response.png")
-
-
-@figure("dc_tier")
-def fig_dc_tier(ctx: FigureCache) -> None:
-    from natcat.plotting import add_source_note, plot_datacentre_tiers
-
-    fig, _ = plot_datacentre_tiers(_datacentre_model(ctx), reference_wind=100.0)
-    add_source_note(fig, _datacentre_source(ctx))
-    _save(fig, FIGURES_DIR / "dc_tier.png")
-
-
-@figure("dc_michael")
-def fig_dc_michael(ctx: FigureCache) -> None:
-    from natcat.hazards import TropicalCycloneHazard
-    from natcat.loss import LossEngine
-    from natcat.plotting import add_source_note, plot_datacentre_event
-    from natcat.vulnerability import LibraryVulnerability
-
-    model = _datacentre_model(ctx)
-    track, portfolio = _datacentre_michael(ctx)
-    engine = LossEngine(LibraryVulnerability(model.library), datacentre=model)
-    result = engine.compute(TropicalCycloneHazard(track), portfolio, event_id="AL142018")
-    n, seed, _ = DATACENTRE_PORTFOLIO
-    fig, _ = plot_datacentre_event(
-        result,
-        portfolio,
-        title="Hurricane Michael (2018) on a synthetic data-centre portfolio",
-        subtitle=(
-            f"{n} sites, Florida Panhandle and south Georgia; marine wind field; library curves "
-            "and downtime model"
-        ),
-    )
-    add_source_note(
-        fig,
-        f"Source: NHC ATCF best track AL142018; synthetic_datacentre_portfolio({n}, seed={seed}); "
-        "natcat LossEngine",
-    )
-    _save(fig, FIGURES_DIR / "dc_michael.png")
-
-
 @figure("curve_library")
 def fig_curve_library(ctx: FigureCache) -> None:
     from natcat.plotting import add_source_note, plot_curve_library
 
-    fig, _ = plot_curve_library(_datacentre_model(ctx).library)
+    fig, _ = plot_curve_library()
     add_source_note(
         fig,
         "Source: natcat curve library (Hazus 5.1 analogues); fallback fitted to 7 US landfall "

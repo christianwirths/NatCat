@@ -24,7 +24,6 @@ from .exposure import (
     Coverage,
     Portfolio,
     load_litpop_exposure,
-    synthetic_datacentre_portfolio,
     synthetic_portfolio,
 )
 from .financial import EPCurve, ExceedanceProbability
@@ -34,7 +33,6 @@ from .stochastic import SyntheticTCCatalog
 from .tracks import load_best_track
 from .vulnerability import (
     CurveLibrary,
-    DataCentreModel,
     EmanuelVulnerability,
     LibraryVulnerability,
     UncertaintyConfig,
@@ -47,7 +45,6 @@ __version__ = "0.2.0.dev0"
 __all__ = [
     "Coverage",
     "CurveLibrary",
-    "DataCentreModel",
     "EPCurve",
     "EmanuelVulnerability",
     "ExceedanceProbability",
@@ -69,6 +66,5 @@ __all__ = [
     "__version__",
     "load_best_track",
     "load_litpop_exposure",
-    "synthetic_datacentre_portfolio",
     "synthetic_portfolio",
 ]

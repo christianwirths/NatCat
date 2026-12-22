@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -26,9 +26,6 @@ from ..vulnerability.curve_library import LibraryVulnerability
 from ..vulnerability.uncertainty import UncertaintyConfig
 from .engine import LossEngine
 from .sink import ELTSink
-
-if TYPE_CHECKING:  # pragma: no cover - typing only
-    from ..vulnerability.datacentre import DataCentreModel
 
 __all__ = ["SimulationResults", "LossSimulator"]
 
@@ -246,15 +243,6 @@ class LossSimulator:
         :class:`~natcat.hazards.TropicalCycloneHazard` the run builds, e.g.
         ``{"decay_exponent": 0.7, "asymmetry_factor": 0.3, "chunk_size": 500_000}``.
         Sensitivity studies on the wind field are run by varying this.
-    datacentre : natcat.vulnerability.DataCentreModel, optional
-        Model for ``OccupancyCode`` 2306 locations. When it is ``None`` and
-        ``vulnerability`` is a
-        :class:`~natcat.vulnerability.curve_library.LibraryVulnerability`, a
-        :class:`~natcat.vulnerability.datacentre.DataCentreModel` is built on
-        the same curve library automatically, so data centres in the portfolio
-        get their components and business interruption rather than being
-        treated as generic buildings. Pass a model explicitly to override the
-        parameters, or keep a legacy vulnerability model to switch it off.
     uncertainty : natcat.vulnerability.UncertaintyConfig, optional
         Secondary-uncertainty settings. ``None`` (the default) is deterministic.
     sink : ELTSink, optional
@@ -303,7 +291,6 @@ class LossSimulator:
         truncate_after_hurricane: bool = False,
         seed: int | None = None,
         hazard_params: Mapping[str, Any] | None = None,
-        datacentre: DataCentreModel | None = None,
         uncertainty: UncertaintyConfig | None = None,
         sink: ELTSink | None = None,
         apply_terms: bool = True,
@@ -330,7 +317,6 @@ class LossSimulator:
 
         self.engine = LossEngine(
             self._engine_vulnerability(portfolio),
-            datacentre=self._resolve_datacentre(datacentre, self.uncertainty),
             uncertainty=self.uncertainty,
             apply_terms=apply_terms,
         )
@@ -421,33 +407,6 @@ class LossSimulator:
         if not classes.size or all(value is None for value in classes):
             return None
         return classes
-
-    def _resolve_datacentre(
-        self,
-        datacentre: DataCentreModel | None,
-        uncertainty: UncertaintyConfig | None,
-    ) -> DataCentreModel | None:
-        """Build a default data-centre model for a curve-library vulnerability.
-
-        Skipped entirely when the portfolio holds no data centre, so a plain
-        commercial book never pays for loading the component curves.
-        """
-        if datacentre is not None or not isinstance(self.vulnerability, LibraryVulnerability):
-            return datacentre
-        if not bool(np.any(self.portfolio.is_datacentre)):
-            return None
-        try:
-            from ..vulnerability.datacentre import DataCentreModel
-
-            return DataCentreModel(self.vulnerability.library, uncertainty=uncertainty)
-        except (ImportError, KeyError, ValueError) as error:
-            logger.warning(
-                "Data-centre model unavailable (%s: %s); data centres fall back to the "
-                "curve library and get no business-interruption loss.",
-                type(error).__name__,
-                error,
-            )
-            return None
 
     # -- per-storm plumbing ------------------------------------------------
     def _reaches_portfolio(self, track: pd.DataFrame) -> bool:

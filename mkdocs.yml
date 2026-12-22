@@ -7,6 +7,8 @@ docs_dir: docs
 # Internal agent notes sit next to the docs but are not part of the site.
 exclude_docs: |
   agents/
+  adr/
+  overrides/
 
 # Report nav and link problems as warnings; `mkdocs build --strict` fails on them.
 validation:
@@ -22,6 +24,7 @@ validation:
 
 theme:
   name: material
+  custom_dir: docs/overrides
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -97,7 +100,6 @@ nav:
       - Concepts & workflow: user-guide/concepts.md
       - Data model: user-guide/data-model.md
       - Single-event loss: user-guide/single-event-loss.md
-      - Data-centre portfolios: user-guide/data-centre-portfolio.md
       - Stochastic event set: user-guide/stochastic-event-set.md
       - Financial metrics: user-guide/financial-metrics.md
       - Policy terms: user-guide/financial-terms.md
@@ -109,8 +111,7 @@ nav:
       - Wind field: methodology/wind-field.md
       - Vulnerability: methodology/vulnerability.md
       - Curve library: methodology/curve-library.md
-      - Data-centre model: methodology/data-centre.md
-      - Vulnerability parameter research: methodology/data-centre-assumptions.md
+      - Curve derivations: methodology/curve-derivations.md
       - Calibration: methodology/calibration.md
       - Exceedance probability: methodology/exceedance-probability.md
       - Limitations & validation: methodology/limitations.md
@@ -120,8 +121,6 @@ nav:
       - Stochastic event set: notebooks/02_stochastic_event_set.ipynb
       - Portfolio risk metrics: notebooks/03_portfolio_risk_metrics.ipynb
       - Calibration: notebooks/04_calibration.ipynb
-      - Data-centre portfolio: notebooks/05_data_centre_portfolio.ipynb
-      - Curve library playground: notebooks/06_curve_library_playground.ipynb
   - API reference:
       - Data: api/data.md
       - Tracks: api/tracks.md
@@ -139,10 +138,5 @@ nav:
       - Changelog: changelog.md
       - Roadmap: roadmap.md
       - Migration from src/: migration.md
-      - Design decisions:
-          - OED-native exposure: adr/0001-oed-native-exposure.md
-          - Three-component data-centre model: adr/0002-three-component-dc-model.md
-          - YAML curve library: adr/0003-yaml-curve-library.md
-          - Separate hazard and vulnerability calibration: adr/0004-calibrate-hazard-and-vulnerability-separately.md
       - Glossary: about/glossary.md
       - How to cite: about/citing.md

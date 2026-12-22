@@ -50,7 +50,7 @@ numpy arrays, so no downstream component reads a column by name. Code tables liv
 | `PortNumber`, `AccNumber`, `LocNumber` | `str` | | Together unique; the portfolio key |
 | `Latitude` | `float` | deg N | Required, `[-90, 90]`, no NaN |
 | `Longitude` | `float` | deg E | Required, `[-180, 180]`, no NaN |
-| `OccupancyCode` | `int` | OED | Pooled into a model class. Exact codes first (1050 `RES`, 1100 `COM`, 1150 `IND`, 2306 `DC`, 1000 `UNK`), then ranges: 1050–1099 `RES`; 1100–1149 and 1200–1299 `COM`; 1150–1199 and 2000–2999 `IND`; else `UNK` |
+| `OccupancyCode` | `int` | OED | Pooled into a model class. Exact codes first (1050 `RES`, 1100 `COM`, 1150 `IND`, 1000 `UNK`), then ranges: 1050–1099 `RES`; 1100–1149 and 1200–1299 `COM`; 1150–1199 and 2000–2999 `IND`; else `UNK` |
 | `ConstructionCode` | `int` | OED | Pooled into `WOOD` (5050), `MASONRY` (5100), `RC` (5150), `STEEL` (5200), `UNK` |
 | `BuildingTIV`, `OtherTIV`, `ContentsTIV`, `BITIV` | `float` | currency | Coverages 1–4. At least one required; NaN becomes 0 |
 | `LocDed{1,2,3,4,6}*`, `LocDedType{...}*` | `float`, `int` | | Deductible amount and type: 0 = flat, 2 = % of TIV (1, % of loss, is rejected when terms are applied) |
@@ -66,22 +66,14 @@ Defaults for missing optional columns: occupancy `1000`, construction `5000`, `B
 
 ### Extension columns
 
-OED has no data-centre resilience fields, so NatCat adds four. They are validated like OED
-columns and may be blank, in which case the data-centre model uses tier defaults.
-
-*Table: NatCat extension columns for data centres; units per row.*
-
-| Column | Dtype | Unit | Allowed |
-|---|---|---|---|
-| `NatCatTier` | `float` | | 1, 2, 3, 4 (Uptime Institute) |
-| `NatCatOnsitePowerType` | `str` | | `none`, `diesel`, `gas_turbine`, `mixed` |
-| `NatCatOnsiteCapacityFrac` | `float` | fraction of IT load | 0–1 |
-| `NatCatFuelHours` | `float` | h | ≥ 0 |
+Fields OED has no column for can be added as `NatCat*` columns. None ship by default; rules for
+their type, allowed values and range go in the `extensions` block of an `OEDCodes` table and are
+checked like OED columns. Curve-library modifiers can be keyed on them.
 
 ### Accessors
 
 `data`, `coords` `(N, 2)`, `tiv(coverage)` (`Coverage.ALL` sums coverages 1–4), `total_tiv`,
-`model_class`, `construction_class`, `is_datacentre`, `deductible(coverage)` and
+`model_class`, `construction_class`, `deductible(coverage)` and
 `limit(coverage)` (each `(amount, type_code)`), `covers(peril)`, `ext(name, default)`,
 `column(name, default)`, `loc_numbers`, `bounds`, `subset(mask)`, `to_frame()`, `len()`.
 
@@ -138,8 +130,7 @@ and the calibration cases. Produced by `synthetic_portfolio` and `load_litpop_ex
 
 `LossCalculator.compute_history` returns the same columns in long format with an added `time`
 column, one block per timestamp. On a `Portfolio`, `compute` returns a per-coverage `LossResult`
-instead; see [Data-centre portfolios](data-centre-portfolio.md) and the
-[API reference](../api/loss.md).
+instead; see the [API reference](../api/loss.md).
 
 ## Coordinates array
 

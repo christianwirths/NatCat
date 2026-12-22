@@ -12,8 +12,7 @@ against insured claims.
 ## Hazard
 
 - **Wind only.** Storm surge, rainfall flooding and tornadoes are not modelled; any peril other than
-  `WTC` raises `NotImplementedError`. Coastal losses are understated, and for data centres the
-  flood- and access-driven outages seen after Sandy and Harvey are missed.
+  `WTC` raises `NotImplementedError`. Coastal losses are understated.
 - **First-order asymmetry.** The [wind field](wind-field.md) is an axisymmetric profile plus a
   constant-factor sinusoidal motion term, with no boundary-layer model. Eyewall replacement,
   convective bursts and shear-induced tilt are absent.
@@ -59,38 +58,16 @@ against insured claims.
   low ([curve library](curve-library.md#shipped-modifiers)). Library losses are likely biased high.
 - **Coverage 2 uses the building curve.** Fences, yards and canopies are assumed as fragile as the
   building.
-- **No BI outside data centres.** Coverage 4 is zero for `RES`, `COM`, `IND` and `UNK`, so a
-  portfolio BI figure is a lower bound.
+- **No business interruption.** Coverage 4 is always zero.
 - **Code era is one damped factor per class.** Height, roof shape, opening protection, deck quality
   and jurisdiction have no exposure field; the `IND` year-built modifier has no year-built signal
   behind it.
-- **No demand surge or impeding delays.** Damage ratios ignore post-event cost inflation;
-  restoration curves ignore permitting and contractor delays, which govern above 30–70 % damage.
+- **No demand surge.** Damage ratios ignore post-event cost inflation.
 - **Secondary uncertainty is simple and off by default.** One cv per curve, independent of
   intensity; coverages within a site are perfectly rank-correlated and sites independent. Without
   an `UncertaintyConfig` a run says nothing about loss variance
   ([details](curve-library.md#secondary-uncertainty)).
 - **`WindVulnerability` is uncalibrated** ([Vulnerability](vulnerability.md)).
-
-## Data centres
-
-Parameter-level confidence is on the
-[vulnerability parameter research](data-centre-assumptions.md) page. Structural
-gaps in the [data-centre model](data-centre.md):
-
-- **Value split is a placeholder.** `value_split` envelope/M&E (0.55 / 0.45) is unsourced and moves
-  loss directly between coverage 1 and the M&E curve.
-- **Tier modifier is a placeholder.** `wtc.mod.dc.tier` has no evidence behind it; Uptime tier says
-  nothing about wind.
-- **M&E yard and IT curves are low confidence.** The yard curve rests on six rooftop-HVAC
-  observations and probably overstates damage; the IT relation is judgement.
-- **Grid outage is read at the site coordinate.** Residual scatter is about a factor of two, the
-  slope \(k\) rests on two anchors, regional utility multipliers have no exposure field, and island
-  grids are a different regime.
-- **No cooling, water, generator-reliability or transfer-switch failure.** Undamaged plant is
-  assumed to run, although surveys attribute 27–28 % of power-related outages to generators and
-  34–36 % to transfer switches.
-- **Fuel resupply is a threshold rule**, not a logistics model.
 
 ## Stochastic event set
 
@@ -117,9 +94,7 @@ gaps in the [data-centre model](data-centre.md):
   or policy terms.
 - **Synthetic portfolios are illustrative.** `synthetic_portfolio` scatters uniform-random TIV in a
   box.
-- **Synthetic data-centre values are order-of-magnitude.** `synthetic_datacentre_portfolio` derives
-  TIV from IT capacity at 4.0 / 6.0 / 1.5 M USD per MW (building, contents, annual BI).
-- **Five model classes.** Every OED occupancy pools into `RES`, `COM`, `IND`, `DC` or `UNK`. No
+- **Four model classes.** Every OED occupancy pools into `RES`, `COM`, `IND` or `UNK`. No
   shipped curve is construction-specific, so `ConstructionCode` has no effect.
 - **Location-level OED only.** Account and policy terms (`AccDed*`, `PolDed*`, layers, shares) are
   ignored.

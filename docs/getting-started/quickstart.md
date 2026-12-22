@@ -56,6 +56,5 @@ the script prints.*
 - [Stochastic event set](../user-guide/stochastic-event-set.md): synthetic catalog and
   multi-year simulation with `LossSimulator`.
 - [Financial metrics](../user-guide/financial-metrics.md): AEP, OEP, return periods and AAL.
-- [Data-centre portfolios](../user-guide/data-centre-portfolio.md): OED exposure and per-coverage
-  loss.
+- [Data model](../user-guide/data-model.md): OED exposure and per-coverage loss.
 - [Examples](../notebooks/01_single_event_loss.ipynb): complete notebooks.

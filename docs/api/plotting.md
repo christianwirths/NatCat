@@ -20,7 +20,3 @@ calibration figures (`plot_calibration`, `plot_damage_functions`, `plot_wind_fie
 ## natcat.plotting.animation
 
 ::: natcat.plotting.animation
-
-## natcat.plotting.datacentre
-
-::: natcat.plotting.datacentre

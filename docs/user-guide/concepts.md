@@ -11,7 +11,7 @@ it; no units.*
 | Component | Question | NatCat class/function |
 |---|---|---|
 | Hazard | How intense is the peril at this location? | `natcat.hazards.TropicalCycloneHazard` |
-| Vulnerability | What fraction of value is damaged at that intensity? | `natcat.vulnerability.EmanuelVulnerability` ([calibrated aggregate curve](../methodology/vulnerability.md)), `LibraryVulnerability` ([curve library](../methodology/curve-library.md)), `DataCentreModel`, `ValueDependentVulnerability`, `WindVulnerability` |
+| Vulnerability | What fraction of value is damaged at that intensity? | `natcat.vulnerability.EmanuelVulnerability` ([calibrated aggregate curve](../methodology/vulnerability.md)), `LibraryVulnerability` ([curve library](../methodology/curve-library.md)), `ValueDependentVulnerability`, `WindVulnerability` |
 | Exposure | What value is at risk, and where? | `natcat.exposure.Portfolio` (OED), `synthetic_portfolio`, `load_litpop_exposure` |
 | Loss | Combine the three into ground-up loss | `natcat.loss.LossEngine` (per coverage), `LossCalculator` |
 | Policy terms | What does the policy pay? | `natcat.financial.apply_location_terms` |
@@ -45,8 +45,7 @@ Historical track archive -> SyntheticTCCatalog -> LossSimulator -> SimulationRes
 
 Both accept an [OED `Portfolio`](data-model.md#portfolio-oed) or a legacy DataFrame. With a
 `Portfolio`, losses come back per coverage (Building, Other, Contents, BI) and net of location
-deductibles and limits, and data centres use their own model. See
-[Data-centre portfolios](data-centre-portfolio.md) and [Policy terms](financial-terms.md).
+deductibles and limits. See [Policy terms](financial-terms.md).
 
 ## Package layout
 

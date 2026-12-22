@@ -1,10 +1,9 @@
 # Changelog
 
-## Unreleased: 0.2.0, calibration, OED exposure and data centres
+## Unreleased: 0.2.0, calibration and OED exposure
 
 Exposure is [OED](https://github.com/OasisLMF/ODS_OpenExposureData)-native, vulnerability is a
-versioned YAML curve library, losses are per coverage and net of location terms, and data centres
-have their own model. The model is recalibrated in two steps: the wind field against observed
+versioned YAML curve library, and losses are per coverage and net of location terms. The model is recalibrated in two steps: the wind field against observed
 wind radii, the damage function against storm losses. Typical storm-loss error on 19 US landfalls falls from
 5.7x to 3.1x ([comparison](methodology/calibration.md#against-the-released-version-010)). Legacy DataFrame portfolios still run through `LossCalculator`
 and `LossSimulator`.
@@ -21,34 +20,20 @@ and `LossSimulator`.
 
 - `natcat.exposure.Portfolio`: OED columns verbatim, typed numpy accessors, defaults and
   validation (coordinates, TIVs, key uniqueness, extension columns). Pools occupancy and
-  construction codes into `RES`, `COM`, `IND`, `DC`, `UNK` via `oed_codes.yaml`. Constructors
+  construction codes into `RES`, `COM`, `IND`, `UNK` via `oed_codes.yaml`. Constructors
   `Portfolio(frame)`, `from_oed`, `from_records`, `from_dataframe`; inverse `to_legacy_frame()`.
   See [Data model](user-guide/data-model.md#portfolio-oed).
-- Extension columns `NatCatTier`, `NatCatOnsitePowerType`, `NatCatOnsiteCapacityFrac`,
-  `NatCatFuelHours`; blanks filled from Uptime Institute tier defaults.
-- Data-centre exposure: `synthetic_datacentre_portfolio` (placeholder value model driven by IT
-  capacity in MW); `osm_datacentre_portfolio` / `load_osm_datacentres` (Overpass API geometry,
-  disk-cached, ODbL-attributed, synthetic values).
 - `natcat.vulnerability.curve_library`: `Curve`, `ModifierTable`, `CurveLibrary`,
   `LibraryVulnerability`, keyed by `(peril, model class, coverage, component)`. Forms `logistic`,
   `emanuel`, `value_logistic`, `table`, `derived`; multiplicative modifiers on exposure columns;
   fallback chain ending at the calibrated `UNK` curve; `NATCAT_CURVES` override; `provenance()`.
   Every entry requires `source`, `version` and `notes`; `placeholder` entries raise one
   aggregated warning. See [Curve library](methodology/curve-library.md).
-- Wind curves `wtc_v1.yaml` (`library_version 2026.09.2`): `RES`, `COM`, `IND` building and
-  contents curves fitted to FEMA Hazus 5.1; three data-centre component curves; per-class
+- Wind curves `wtc_v1.yaml` (`library_version 2026.12.1`): `RES`, `COM`, `IND` building and
+  contents curves fitted to FEMA Hazus 5.1; per-class
   year-built modifiers; `wtc.fallback.UNK` as the calibrated Emanuel curve (`v_thresh_kt: 50`,
   `v_half_kt: 163`, `v_half_slope: 0`, version `2.0`); a commercial contents relation for `UNK`
   contents.
-- `natcat.vulnerability.datacentre`: envelope (coverage 1), outdoor M&E yard (2), IT contents
-  derived from the envelope (3), and a downtime model for BI (grid outage from site wind, on-site
-  generation with fuel autonomy and resupply, per-component restoration and failure thresholds,
-  integrated over the indemnity window to `bi_days`). `DataCentreParams`,
-  `DataCentreModel.components()/downtime()/availability_timeline()/coverage_losses()/describe()`
-  (`availability_timeline` returns the piecewise-constant `P`, `Q_env`, `Q_it` and `A` that
-  `downtime` integrates, as an `AvailabilityTimeline`). See
-  [Data-centre model](methodology/data-centre.md) and
-  [assumptions](methodology/data-centre-assumptions.md).
 - `natcat.vulnerability.uncertainty`: mean-preserving beta secondary uncertainty, one `cv` per
   curve, one uniform per location per event shared across coverages and components.
   `UncertaintyConfig(enabled, seed, cv_override)`; off by default.
@@ -56,8 +41,8 @@ and `LossSimulator`.
   `check_type_codes`. Per-coverage and site (coverage 6) deductibles and limits, flat and % of
   TIV; site result pro-rated back to coverages. % of loss raises `NotImplementedError` naming the
   `LocNumber`s. See [Policy terms](user-guide/financial-terms.md).
-- `natcat.loss.LossEngine` / `LossResult`: per-location ground-up and gross loss per coverage
-  plus `bi_days`; data centres routed to their model; terms and `LocPerilsCovered` applied.
+- `natcat.loss.LossEngine` / `LossResult`: per-location ground-up and gross loss per coverage;
+  terms and `LocPerilsCovered` applied.
   `by_coverage()`, `by_model_class()`, `to_legacy_frame()`, `to_elt_rows()`,
   `library_version`. Perils other than `WTC` raise `NotImplementedError`.
 - `natcat.loss.sink`: `ParquetELTSink` (one row group per event, constant memory), `NullSink`,
@@ -127,19 +112,11 @@ and `LossSimulator`.
   (`damage_ratio_ceiling`); `max_value=1.0` restores the storm-comparable scale.
 - New plots: `plot_wind_field_fit`, `plot_damage_functions`. New figure
   `wind_field_fit.png`.
-- Data-centre and curve-library plots: `plot_datacentre_components`, `plot_datacentre_timeline`,
-  `plot_datacentre_wind_response`, `plot_datacentre_tiers`, `plot_datacentre_event`,
-  `plot_curve_library`. New figures `dc_components.png`,
-  `dc_timeline.png`, `dc_wind_response.png`, `dc_tier.png`, `dc_michael.png`,
-  `curve_library.png`.
-
-**Docs**: [Curve library](methodology/curve-library.md),
-[Data-centre model](methodology/data-centre.md),
-[Vulnerability parameter research](methodology/data-centre-assumptions.md),
-[Data-centre portfolios](user-guide/data-centre-portfolio.md),
-[Policy terms](user-guide/financial-terms.md), rewritten wind-field, calibration and
-[limitations](methodology/limitations.md) pages, notebook
-[05](notebooks/05_data_centre_portfolio.ipynb).
+- `plot_curve_library` and figure `curve_library.png`.
+- Pages: [Curve library](methodology/curve-library.md),
+  [Curve derivations](methodology/curve-derivations.md),
+  [Policy terms](user-guide/financial-terms.md), [Data model](user-guide/data-model.md).
+- The documentation site carries a notice that it was automatically generated.
 
 ### Changed
 
@@ -181,7 +158,7 @@ and `LossSimulator`.
 - `LossCalculator.compute` accepts a `Portfolio` and returns a `LossResult`; a legacy frame
   returns the old frame.
 - `LossSimulator` accepts a `Portfolio` or legacy frame; new keyword-only `hazard_params`,
-  `datacentre`, `uncertainty`, `sink`, `apply_terms`, `keep_tracks`. `SimulationResults.events`
+  `uncertainty`, `sink`, `apply_terms`, `keep_tracks`. `SimulationResults.events`
   has `ground_up` and `gross` (`loss` aliases `gross`); `annual_losses` and EP curves are gross.
   Without terms the two are equal.
 - `cached_cases(..., fingerprint=...)` rebuilds a cache whose fingerprint does not match.

@@ -16,14 +16,12 @@ import pytest
 from natcat.exposure import (
     Coverage,
     Portfolio,
-    synthetic_datacentre_portfolio,
     synthetic_portfolio,
 )
 from natcat.hazards import TropicalCycloneHazard
 from natcat.hazards.base import HazardModel
 from natcat.loss import LossCalculator, LossEngine, LossResult
 from natcat.vulnerability import (
-    DataCentreModel,
     EmanuelVulnerability,
     LibraryVulnerability,
     UncertaintyConfig,
@@ -204,14 +202,9 @@ def test_other_coverage_uses_the_building_curve(hazard, engine):
     assert np.allclose(result.locations["gu_2"], expected)
 
 
-def test_business_interruption_is_zero_without_a_datacentre_model(hazard, engine):
+def test_business_interruption_is_zero(hazard, engine):
     result = engine.compute(hazard, mixed_portfolio(BITIV=[1e6, 1e6, 1e6, 1e6]))
     assert result.locations["gu_4"].to_numpy().tolist() == [0.0, 0.0, 0.0, 0.0]
-
-
-def test_no_bi_days_column_without_a_datacentre_model(hazard, engine):
-    result = engine.compute(hazard, mixed_portfolio())
-    assert "bi_days" not in result.locations.columns
 
 
 def test_gross_never_exceeds_ground_up_per_location_and_coverage(hazard, engine):
@@ -581,150 +574,3 @@ def test_calculator_gives_the_same_loss_on_both_input_types(hazard, legacy_frame
     legacy = calculator.compute(legacy_frame)["loss"].sum()
     result = calculator.compute(oed_portfolio)
     assert result.ground_up == pytest.approx(legacy, rel=1e-12)
-
-
-# -- data centres -----------------------------------------------------------
-def test_datacentre_locations_get_business_interruption(hazard):
-    pytest.importorskip("natcat.vulnerability.datacentre")
-    from natcat.exposure import synthetic_datacentre_portfolio
-    from natcat.vulnerability.datacentre import DataCentreModel
-
-    portfolio = synthetic_datacentre_portfolio(20, seed=7, bounds=NEAR_BOUNDS)
-    model = LibraryVulnerability()
-    engine = LossEngine(model, datacentre=DataCentreModel(model.library))
-    result = engine.compute(hazard, portfolio, event_id="DC")
-
-    assert "bi_days" in result.locations.columns
-    assert result.locations["bi_days"].notna().all()
-    assert (result.locations["bi_days"] >= 0.0).all()
-    assert (result.locations["gu_4"] >= 0.0).all()
-    assert result.locations["gu_4"].sum() > 0.0
-    assert result.gross <= result.ground_up + 1e-9
-    assert result.by_model_class()["model_class"].tolist() == ["DC"]
-
-
-def test_datacentre_model_changes_the_loss(hazard):
-    pytest.importorskip("natcat.vulnerability.datacentre")
-    from natcat.exposure import synthetic_datacentre_portfolio
-    from natcat.vulnerability.datacentre import DataCentreModel
-
-    portfolio = synthetic_datacentre_portfolio(20, seed=7, bounds=NEAR_BOUNDS)
-    model = LibraryVulnerability()
-    without = LossEngine(model).compute(hazard, portfolio)
-    with_model = LossEngine(model, datacentre=DataCentreModel(model.library)).compute(
-        hazard, portfolio
-    )
-    assert "bi_days" not in without.locations.columns
-    assert without.locations["gu_4"].sum() == 0.0
-    assert with_model.ground_up > without.ground_up
-
-
-def test_engine_uncertainty_reaches_the_datacentre_model(hazard):
-    pytest.importorskip("natcat.vulnerability.datacentre")
-    from natcat.exposure import synthetic_datacentre_portfolio
-    from natcat.vulnerability.datacentre import DataCentreModel
-
-    portfolio = synthetic_datacentre_portfolio(20, seed=7, bounds=NEAR_BOUNDS)
-    model = LibraryVulnerability()
-    config = UncertaintyConfig(seed=4)
-    engine = LossEngine(model, datacentre=DataCentreModel(model.library), uncertainty=config)
-    assert engine.datacentre.uncertainty is config
-    plain = LossEngine(model, datacentre=DataCentreModel(model.library)).compute(hazard, portfolio)
-    sampled = engine.compute(hazard, portfolio)
-    assert sampled.ground_up != pytest.approx(plain.ground_up)
-
-
-def test_mixed_portfolio_routes_only_datacentres_to_the_datacentre_model(hazard):
-    pytest.importorskip("natcat.vulnerability.datacentre")
-    from natcat.vulnerability.datacentre import DataCentreModel
-
-    portfolio = mixed_portfolio(
-        OccupancyCode=[2306, 1100, 1050, 1050], BITIV=[3_650_000.0, 1e6, 1e6, 1e6]
-    )
-    model = LibraryVulnerability()
-    result = LossEngine(model, datacentre=DataCentreModel(model.library)).compute(hazard, portfolio)
-    bi_days = result.locations["bi_days"].to_numpy()
-    assert not np.isnan(bi_days[0])
-    assert np.isnan(bi_days[1:]).all()
-    assert result.locations["gu_4"].to_numpy()[1:].tolist() == [0.0, 0.0, 0.0]
-
-
-def test_bi_days_column_is_emitted_without_any_datacentre_rows(hazard):
-    """The column belongs to the model configuration, not to the exposure mix."""
-    model = LibraryVulnerability()
-    engine = LossEngine(model, datacentre=DataCentreModel(model.library))
-    result = engine.compute(hazard, mixed_portfolio())  # no occupancy 2306 anywhere
-    assert "bi_days" in result.locations.columns
-    assert result.locations["bi_days"].isna().all()
-    assert result.locations["gu_4"].sum() == 0.0
-
-
-def test_mixed_datacentre_losses_are_additive(hazard):
-    """Every location is scored exactly once, by one model or the other."""
-    portfolio = mixed_portfolio(
-        OccupancyCode=[2306, 2306, 1100, 1050],
-        BITIV=[3_650_000.0, 1_825_000.0, 1e6, 1e6],
-    )
-    model = LibraryVulnerability()
-
-    def run(exposure):
-        return LossEngine(model, datacentre=DataCentreModel(model.library)).compute(
-            hazard, exposure
-        )
-
-    result = run(portfolio)
-    rows = result.locations
-    is_dc = (rows["model_class"] == "DC").to_numpy()
-    assert is_dc.tolist() == [True, True, False, False]
-
-    per_row = rows[[f"gu_{c}" for c in COVERAGES]].to_numpy().sum(axis=1)
-    assert per_row[is_dc].sum() + per_row[~is_dc].sum() == pytest.approx(result.ground_up)
-    assert run(portfolio.subset(is_dc)).ground_up + run(
-        portfolio.subset(~is_dc)
-    ).ground_up == pytest.approx(result.ground_up)
-
-    bi = rows["gu_4"].to_numpy()
-    assert bi[is_dc].sum() > 0.0
-    assert bi[~is_dc].tolist() == [0.0, 0.0]
-    assert rows["bi_days"].notna().to_numpy().tolist() == is_dc.tolist()
-
-
-def test_vulnerability_uncertainty_reaches_the_datacentre_model(hazard):
-    """An UncertaintyConfig on the curve model alone still samples the DC rows."""
-    portfolio = synthetic_datacentre_portfolio(20, seed=7, bounds=NEAR_BOUNDS)
-    library = LibraryVulnerability().library
-
-    def run(seed):
-        model = LibraryVulnerability(library, uncertainty=UncertaintyConfig(seed=seed))
-        engine = LossEngine(model, datacentre=DataCentreModel(library))
-        assert engine.uncertainty is model.uncertainty
-        assert engine.datacentre.uncertainty is model.uncertainty
-        return engine.compute(hazard, portfolio)
-
-    plain = LossEngine(LibraryVulnerability(library), datacentre=DataCentreModel(library)).compute(
-        hazard, portfolio
-    )
-    assert run(1).locations["gu_4"].sum() != pytest.approx(plain.locations["gu_4"].sum())
-    assert run(1).locations["gu_4"].sum() != pytest.approx(run(2).locations["gu_4"].sum())
-
-
-def test_datacentre_uncertainty_is_inherited_by_the_engine(hazard):
-    """An UncertaintyConfig on the data-centre model alone drives the whole engine."""
-    portfolio = synthetic_datacentre_portfolio(20, seed=7, bounds=NEAR_BOUNDS)
-    library = LibraryVulnerability().library
-
-    def run(seed):
-        config = UncertaintyConfig(seed=seed)
-        engine = LossEngine(
-            LibraryVulnerability(library),
-            datacentre=DataCentreModel(library, uncertainty=config),
-        )
-        assert engine.uncertainty is config
-        assert engine.vulnerability.uncertainty is config
-        return engine.compute(hazard, portfolio)
-
-    plain = LossEngine(LibraryVulnerability(library), datacentre=DataCentreModel(library)).compute(
-        hazard, portfolio
-    )
-    assert run(1).locations["gu_4"].sum() != pytest.approx(plain.locations["gu_4"].sum())
-    assert run(1).locations["gu_4"].sum() != pytest.approx(run(2).locations["gu_4"].sum())

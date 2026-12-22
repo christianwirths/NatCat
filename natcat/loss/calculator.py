@@ -11,8 +11,6 @@ from numpy.typing import ArrayLike
 from ..exposure.portfolio import Portfolio
 from ..hazards.base import HazardModel
 from ..vulnerability.base import VulnerabilityModel
-from ..vulnerability.curve_library import LibraryVulnerability
-from ..vulnerability.datacentre import DataCentreModel
 from .engine import LossEngine, LossResult
 
 __all__ = ["LossCalculator"]
@@ -42,7 +40,7 @@ class LossCalculator:
     vulnerability : natcat.vulnerability.VulnerabilityModel
         Any vulnerability model, e.g. :class:`natcat.vulnerability.WindVulnerability`.
         Only a :class:`~natcat.vulnerability.curve_library.LibraryVulnerability`
-        exercises the per-coverage and data-centre paths of the engine.
+        exercises the per-coverage paths of the engine.
 
     Attributes
     ----------
@@ -67,18 +65,9 @@ class LossCalculator:
 
     # -- internals ---------------------------------------------------------
     def _engine(self) -> LossEngine:
-        """Build (once) the engine used for OED portfolios.
-
-        A :class:`~natcat.vulnerability.curve_library.LibraryVulnerability` also
-        gets a :class:`~natcat.vulnerability.datacentre.DataCentreModel` on the
-        same library, so that data centres in the portfolio are modelled with
-        their components and downtime rather than as generic buildings.
-        """
+        """Build (once) the engine used for OED portfolios."""
         if self._engine_cache is None:
-            datacentre = None
-            if isinstance(self.vulnerability, LibraryVulnerability):
-                datacentre = DataCentreModel(self.vulnerability.library)
-            self._engine_cache = LossEngine(self.vulnerability, datacentre=datacentre)
+            self._engine_cache = LossEngine(self.vulnerability)
         return self._engine_cache
 
     @staticmethod

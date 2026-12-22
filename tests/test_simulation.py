@@ -106,14 +106,14 @@ def vulnerability() -> EmanuelVulnerability:
 
 
 @pytest.fixture
-def datacentre_portfolio() -> Portfolio:
-    """Four data centres on the stub storms' track, with a site deductible."""
+def industrial_portfolio() -> Portfolio:
+    """Four industrial sites on the stub storms' track, with a site deductible."""
     n = 4
     return Portfolio.from_records(
-        LocNumber=[f"DC{i}" for i in range(n)],
+        LocNumber=[f"S{i}" for i in range(n)],
         Latitude=np.linspace(29.0, 30.5, n),
         Longitude=np.linspace(-85.2, -84.6, n),
-        OccupancyCode=[2306] * n,
+        OccupancyCode=[1150] * n,
         ConstructionCode=[5100] * n,
         BuildingTIV=np.full(n, 40_000_000.0),
         OtherTIV=np.zeros(n),
@@ -121,7 +121,6 @@ def datacentre_portfolio() -> Portfolio:
         BITIV=np.full(n, 30_000_000.0),
         BIPOI=np.full(n, 365.0),
         BIWaitingPeriod=np.zeros(n),
-        NatCatTier=[1, 2, 3, 4],
         LocDed6All=np.full(n, 1_000_000.0),
         LocDedType6All=np.zeros(n, dtype=int),
     )
@@ -162,8 +161,8 @@ def test_loss_column_aliases_gross(catalog, legacy_frame, vulnerability):
     assert np.allclose(results.events["loss"], results.events["gross"])
 
 
-def test_gross_never_exceeds_ground_up(catalog, datacentre_portfolio):
-    results = simulate(catalog, datacentre_portfolio, LibraryVulnerability())
+def test_gross_never_exceeds_ground_up(catalog, industrial_portfolio):
+    results = simulate(catalog, industrial_portfolio, LibraryVulnerability())
     events = results.events
     assert not events.empty
     assert (events["gross"] <= events["ground_up"] * (1 + 1e-12)).all()
@@ -449,48 +448,6 @@ def test_progress_bar_runs(catalog, legacy_frame, vulnerability):
     simulator = LossSimulator(catalog, legacy_frame, vulnerability, freq="1h")
     results = simulator.run(N_YEARS, progress=True)
     assert not results.events.empty
-
-
-# -- data centres -----------------------------------------------------------
-def test_datacentre_portfolio_gets_business_interruption(catalog, datacentre_portfolio):
-    """A curve-library run builds a data-centre model by itself, so BI is non-zero."""
-    sink = CollectingSink()
-    simulator = LossSimulator(
-        catalog, datacentre_portfolio, LibraryVulnerability(), freq="1h", sink=sink
-    )
-    assert simulator.engine.datacentre is not None
-
-    results = simulator.run(N_YEARS, progress=False)
-    bi_total = sum(
-        float(result.by_coverage().set_index("coverage").loc[4, "ground_up"])
-        for result in sink.results
-    )
-
-    assert results.events["ground_up"].sum() > 0.0
-    assert bi_total > 0.0
-    assert sink.closed
-
-
-def test_no_datacentre_model_without_data_centres(catalog, legacy_frame):
-    """A book with no ``OccupancyCode`` 2306 does not pay for the DC curves."""
-    simulator = LossSimulator(catalog, legacy_frame, LibraryVulnerability(), freq="1h")
-    assert simulator.engine.datacentre is None
-
-
-def test_datacentre_construction_failure_degrades(catalog, datacentre_portfolio, caplog):
-    """A broken data-centre model is logged and skipped, not raised."""
-    import natcat.vulnerability.datacentre as datacentre_module
-
-    def boom(*args, **kwargs):
-        raise ValueError("missing DC curve")
-
-    caplog.set_level("WARNING")
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(datacentre_module, "DataCentreModel", boom)
-        simulator = LossSimulator(catalog, datacentre_portfolio, LibraryVulnerability(), freq="1h")
-
-    assert simulator.engine.datacentre is None
-    assert "Data-centre model unavailable" in caplog.text
 
 
 # -- sinks ------------------------------------------------------------------

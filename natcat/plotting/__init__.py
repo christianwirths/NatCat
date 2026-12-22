@@ -10,9 +10,6 @@ Public surface
 - Curves (no cartopy dependency): ``plot_wind_profile``, ``plot_vulnerability``,
   ``plot_curve_library``, ``plot_rmw_heuristic``, ``plot_annual_loss_distribution``,
   ``plot_ep_curve``.
-- Data centres (no cartopy dependency): ``plot_datacentre_components``,
-  ``plot_datacentre_timeline``, ``plot_datacentre_wind_response``, ``plot_datacentre_tiers``,
-  ``plot_datacentre_event``.
 - Animation (cartopy + Pillow required, imported lazily): ``animate_footprint``.
 
 Every function accepts ``ax=None`` and returns ``(fig, ax)``, never calls
@@ -40,13 +37,6 @@ from natcat.plotting.curves import (
     plot_rmw_heuristic,
     plot_vulnerability,
     plot_wind_profile,
-)
-from natcat.plotting.datacentre import (
-    plot_datacentre_components,
-    plot_datacentre_event,
-    plot_datacentre_tiers,
-    plot_datacentre_timeline,
-    plot_datacentre_wind_response,
 )
 from natcat.plotting.maps import (
     base_map,
@@ -98,11 +88,6 @@ __all__ = [
     "plot_catalog",
     "plot_catalog_comparison",
     "plot_curve_library",
-    "plot_datacentre_components",
-    "plot_datacentre_event",
-    "plot_datacentre_tiers",
-    "plot_datacentre_timeline",
-    "plot_datacentre_wind_response",
     "plot_ep_curve",
     "plot_footprint",
     "plot_genesis",

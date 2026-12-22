@@ -73,7 +73,7 @@ results = simulator.run(n_years=1000, progress=True)
 | `truncate_after_hurricane` | `False` | `True` cuts each track after its last fix ≥ 64 kt; storms that never reach 64 kt run in full |
 | `hazard_params` | `None` | Forwarded to every `TropicalCycloneHazard`. `{"decay_exponent": 0.7}` forces one exponent instead of the fitted intensity-dependent relation |
 | `apply_terms` | `True` | Apply location deductibles and limits to get gross loss |
-| `datacentre`, `uncertainty` | `None` | Data-centre model and secondary uncertainty for the loss engine |
+| `uncertainty` | `None` | Secondary uncertainty for the loss engine |
 | `sink` | `None` | Destination for per-location, per-coverage rows (see below) |
 | `keep_tracks` | `True` | Keep every processed track in `results.tracks` |
 
@@ -151,7 +151,7 @@ Continue to [Financial metrics](financial-metrics.md) for EP curves, return peri
 | `catalog.fit(data_dir, *, progress=False, max_files=None)` | `self` |
 | `catalog.generate(n_storms=None, n_years=None, *, progress=False)` | catalog DataFrame |
 | `catalog.save(path)` / `SyntheticTCCatalog.load(path)` | pickle round trip |
-| `LossSimulator(catalog, portfolio, vulnerability, *, buffer_deg=5.0, freq="5min", truncate_after_hurricane=False, seed=None, hazard_params=None, datacentre=None, uncertainty=None, sink=None, apply_terms=True, keep_tracks=True)` | simulator |
+| `LossSimulator(catalog, portfolio, vulnerability, *, buffer_deg=5.0, freq="5min", truncate_after_hurricane=False, seed=None, hazard_params=None, uncertainty=None, sink=None, apply_terms=True, keep_tracks=True)` | simulator |
 | `simulator.run(n_years, *, progress=True)` | `SimulationResults` |
 | `ParquetELTSink(path, *, compression="zstd", location_major=False)` | ELT sink |
 | `read_elt(path)` | event loss table |

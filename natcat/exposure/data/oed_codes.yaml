@@ -6,9 +6,9 @@
 # layer: every OED occupancy / construction code pools into one of a handful of classes that the
 # curve library knows about.
 schema_version: 1
-version: "2026.09.1"
+version: "2026.12.1"
 
-model_classes: [RES, COM, IND, DC, UNK]
+model_classes: [RES, COM, IND, UNK]
 construction_classes: [WOOD, MASONRY, RC, STEEL, UNK]
 
 occupancy:
@@ -19,13 +19,12 @@ occupancy:
     1050: RES   # Residential, general
     1100: COM   # Commercial, general
     1150: IND   # Industrial, general
-    2306: DC    # Industrial Facilities Model (IFM): Data Center
   ranges:
     - {min: 1050, max: 1099, class: RES}
     - {min: 1100, max: 1149, class: COM}
     - {min: 1150, max: 1199, class: IND}
     - {min: 1200, max: 1299, class: COM}   # religion, government, education, ...
-    - {min: 2000, max: 2999, class: IND}   # IFM industrial facilities (2306 overridden above)
+    - {min: 2000, max: 2999, class: IND}   # IFM industrial facilities
 
 construction:
   default: 5000
@@ -68,13 +67,9 @@ peril_groups:
   WW2: [WTC, WEC]
   AA1: [WTC, WEC, WSS, ORF, OSF, QEQ, QFF, QLF, QLS, QSL, QTS, XHL, XLT, XSL, XTD, ZFB, ZIC, ZSN, BFR, BBF, MNT, MTR]
 
-# natcat extension columns (OED has no field for these). Blank values are filled from the
-# tier defaults in the data-centre curve library.
-extensions:
-  NatCatTier:               {dtype: float, allowed: [1, 2, 3, 4]}
-  NatCatOnsitePowerType:    {dtype: str,   allowed: [none, diesel, gas_turbine, mixed]}
-  NatCatOnsiteCapacityFrac: {dtype: float, min: 0.0, max: 1.0}
-  NatCatFuelHours:          {dtype: float, min: 0.0}
+# natcat extension columns: exposure fields OED has no column for, validated like OED columns.
+# None ship; rules take dtype (float or str), allowed, min and max.
+extensions: {}
 
 defaults:
   OccupancyCode: 1000

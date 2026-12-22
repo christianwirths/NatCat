@@ -378,13 +378,13 @@ def test_the_packaged_fallback_has_no_modifier(library: CurveLibrary):
 def test_unknown_top_level_keys_survive_on_extra(tmp_path):
     text = MINIMAL_LIBRARY + textwrap.dedent(
         """
-    datacentre:
+    site_model:
       value_split: {other_is_mande: true, f_env: 0.55, f_me: 0.45}
     """
     )
     write_library(tmp_path, text)
     loaded = CurveLibrary.load(tmp_path)
-    assert loaded.extra["datacentre"]["value_split"]["f_env"] == 0.55
+    assert loaded.extra["site_model"]["value_split"]["f_env"] == 0.55
 
 
 def test_several_files_merge_and_join_versions(tmp_path):
@@ -463,8 +463,8 @@ def test_identical_intensity_blocks_merge_quietly(tmp_path):
 
 
 def test_a_duplicated_top_level_block_names_both_files(tmp_path):
-    """Two `datacentre:` blocks used to merge last-one-wins, silently."""
-    extra = "\ndatacentre:\n  value_split: {envelope: 0.55, mande: 0.45}\n"
+    """Two `site_model:` blocks used to merge last-one-wins, silently."""
+    extra = "\nsite_model:\n  value_split: {envelope: 0.55, mande: 0.45}\n"
     write_library(tmp_path, MINIMAL_LIBRARY + extra, name="a_curves.yaml")
     second = (
         MINIMAL_LIBRARY.replace("test.building.RES", "test.building.COM").replace(
@@ -475,7 +475,7 @@ def test_a_duplicated_top_level_block_names_both_files(tmp_path):
     write_library(tmp_path, second, name="b_curves.yaml")
     with pytest.raises(ValueError, match="a_curves.yaml and b_curves.yaml") as error:
         CurveLibrary.load(tmp_path)
-    assert "datacentre" in str(error.value)
+    assert "site_model" in str(error.value)
 
 
 # -- per-form parameter validation -----------------------------------------
@@ -583,21 +583,12 @@ def test_placeholder_warning_lists_the_curves(tmp_path, caplog):
 
 
 def test_packaged_curves_are_all_sourced():
-    """WP6 replaced every placeholder *curve*; the tier modifier is the last one left."""
+    """No shipped curve or modifier is a placeholder."""
     frame = CurveLibrary.load().provenance()
-    curves = frame[frame["kind"] == "curve"]
-    assert not curves["placeholder"].any(), sorted(curves.loc[curves["placeholder"], "id"])
-    assert not curves["source"].str.contains("TODO").any()
+    assert not frame["placeholder"].any(), sorted(frame.loc[frame["placeholder"], "id"])
+    assert not frame["source"].str.contains("TODO").any()
     assert frame["source"].str.len().gt(0).all()
     assert frame["notes"].str.len().gt(0).all()
-
-
-def test_placeholder_warning_covers_modifiers_too(caplog):
-    """A placeholder modifier scales an evidence-based curve by a made-up factor."""
-    with caplog.at_level(logging.WARNING, logger="natcat.vulnerability.curve_library"):
-        loaded = CurveLibrary.load()
-    assert "wtc.mod.dc.tier" in caplog.text
-    assert loaded.placeholder_ids == ("wtc.mod.dc.tier",)
 
 
 def test_provenance_covers_curves_and_modifiers(library: CurveLibrary):
@@ -620,10 +611,55 @@ def test_provenance_covers_curves_and_modifiers(library: CurveLibrary):
 
     modifiers = frame[frame["kind"] == "modifier"]
     assert set(modifiers["id"]) == {m.id for m in library.modifiers}
-    assert bool(modifiers.loc[modifiers["id"] == "wtc.mod.dc.tier", "placeholder"].iloc[0])
     # A modifier has no model class or coverage; `form` carries its kind instead.
     assert modifiers["model_class"].isna().all()
     assert set(modifiers["form"]) <= {"lookup", "piecewise"}
+
+
+COMPONENT_LIBRARY = MINIMAL_LIBRARY + textwrap.dedent(
+    """
+      - id: test.other.RES.pool
+        model_class: RES
+        coverage: 2
+        component: pool
+        form: logistic
+        params: {threshold: 40, v50: 110, k: 0.1, scale: 1.0}
+        uncertainty: {family: beta, cv: 0.5}
+        source: "unit test"
+        version: "1.0"
+        notes: ""
+    modifiers:
+      - id: test.mod.grade
+        applies_to: ["test.other.RES.pool"]
+        key: NatCatGrade
+        kind: lookup
+        table: {1: 1.15, 4: 0.85}
+        source: "unit test"
+        version: "0.1-placeholder"
+        notes: ""
+    """
+)
+
+
+def test_placeholder_warning_covers_modifiers_too(tmp_path, caplog):
+    """A placeholder modifier scales an evidence-based curve by a made-up factor."""
+    write_library(tmp_path, COMPONENT_LIBRARY)
+    with caplog.at_level(logging.WARNING, logger="natcat.vulnerability.curve_library"):
+        loaded = CurveLibrary.load(tmp_path)
+    assert "test.mod.grade" in caplog.text
+    assert loaded.placeholder_ids == ("test.building.RES", "test.mod.grade")
+
+
+def test_component_curve_and_lookup_modifier_on_an_extension_column(tmp_path):
+    write_library(tmp_path, COMPONENT_LIBRARY)
+    loaded = CurveLibrary.load(tmp_path)
+    assert loaded.get("WTC", "RES", 2, component="pool").id == "test.other.RES.pool"
+    portfolio = res_portfolio(2, OtherTIV=[5e6, 5e6], NatCatGrade=[1.0, 4.0])
+    ratios = LibraryVulnerability(loaded).coverage_damage_ratio(
+        np.full(2, 95.0), portfolio, Coverage.OTHER, component="pool"
+    )
+    base = float(loaded.get_by_id("test.other.RES.pool").mdr(95.0))
+    assert ratios.tolist() == pytest.approx([base * 1.15, base * 0.85])
 
 
 # -- the fallback chain ----------------------------------------------------
@@ -638,7 +674,7 @@ def evaluate(library: CurveLibrary, curve: Curve, wind: float = 120.0, tiv: floa
 @pytest.mark.parametrize("model_class", MODEL_CLASSES)
 @pytest.mark.parametrize("coverage", [1, 2, 3])
 def test_every_model_class_resolves(library: CurveLibrary, model_class: str, coverage: int):
-    """Coverage 4 is excluded on purpose: BI is a downtime model, not a damage curve."""
+    """Coverage 4 is excluded on purpose: BI has no damage curve."""
     curve = library.get("WTC", model_class, coverage)
     assert isinstance(curve, Curve)
     ratios = evaluate(library, curve)
@@ -651,13 +687,6 @@ def test_coverage_four_has_no_curve(library: CurveLibrary, model_class: str):
     """The calibrated building fallback must not be charged to business interruption."""
     with pytest.raises(KeyError, match="coverage=4"):
         library.get("WTC", model_class, 4)
-
-
-def test_the_data_centre_reaches_coverage_four_through_its_downtime_model(library: CurveLibrary):
-    """DC business interruption comes from DataCentreModel, not from a coverage-4 curve."""
-    assert library.get("WTC", "DC", 2, component="me_yard").id == "wtc.me.DC.yard"
-    with pytest.raises(KeyError, match="downtime model"):
-        library.get("WTC", "DC", 4, component="it")
 
 
 def test_the_fallback_curve_is_only_a_building_and_other_proxy(library: CurveLibrary):
@@ -684,9 +713,7 @@ def test_unknown_contents_derive_from_the_calibrated_curve(library: CurveLibrary
 
 def test_fallback_chain_prefers_the_specific_curve(library: CurveLibrary):
     assert library.get("WTC", "RES", 1).id == "wtc.building.RES"
-    assert library.get("WTC", "DC", 2, component="me_yard").id == "wtc.me.DC.yard"
-    assert library.get("WTC", "DC", 1, component="envelope").id == "wtc.building.DC.envelope"
-    assert library.get("WTC", "DC", 3, component="it").id == "wtc.contents.DC.it"
+    assert library.get("WTC", "IND", 3).id == "wtc.contents.IND"
 
 
 def test_unknown_component_falls_back_to_the_coverage(library: CurveLibrary):
@@ -711,24 +738,13 @@ def test_modifier_applies_by_glob(library: CurveLibrary):
     assert [m.id for m in library.modifiers_for("wtc.building.RES")] == ["wtc.mod.year_built.RES"]
     assert [m.id for m in library.modifiers_for("wtc.building.IND")] == ["wtc.mod.year_built.IND"]
     assert library.modifiers_for(FALLBACK_CURVE_ID) == []
-    assert [m.id for m in library.modifiers_for("wtc.me.DC.yard")] == ["wtc.mod.dc.tier"]
-
-
-def test_the_tier_modifier_is_the_only_placeholder_left(library: CurveLibrary):
-    """WP6 found nothing tying Uptime tier to the wind capacity of outdoor plant."""
-    assert [m.id for m in library.modifiers if m.is_placeholder] == ["wtc.mod.dc.tier"]
-
-
-def test_the_data_centre_envelope_has_no_year_built_modifier(library: CurveLibrary):
-    """The DC envelope curve is already conditioned on a hardened, post-2002 attribute set."""
-    assert library.modifiers_for("wtc.building.DC.envelope") == []
 
 
 def test_lookup_modifier_maps_values_and_ignores_missing():
     modifier = ModifierTable(
         id="m",
-        applies_to=("wtc.me.DC.yard",),
-        key="NatCatTier",
+        applies_to=("wtc.building.*",),
+        key="Grade",
         kind="lookup",
         table={1: 1.15, 4: 0.85},
         source="unit test",
@@ -788,28 +804,6 @@ def test_missing_modifier_column_is_a_no_op(model: LibraryVulnerability):
     ratios = model.coverage_damage_ratio(np.full(2, 90.0), portfolio, Coverage.BUILDING)
     base = float(model.library.get_by_id("wtc.building.RES").mdr(90.0))
     assert ratios.tolist() == pytest.approx([base, base])
-
-
-def test_tier_modifier_reads_the_extension_column(model: LibraryVulnerability):
-    portfolio = Portfolio(
-        pd.DataFrame(
-            {
-                "LocNumber": [1, 2],
-                "Latitude": [30.0, 30.0],
-                "Longitude": [-85.0, -85.0],
-                "BuildingTIV": [1e7, 1e7],
-                "OtherTIV": [5e6, 5e6],
-                "OccupancyCode": [2306, 2306],
-                "NatCatTier": [1.0, 4.0],
-            }
-        )
-    )
-    ratios = model.coverage_damage_ratio(
-        np.full(2, 95.0), portfolio, Coverage.OTHER, component="me_yard"
-    )
-    base = float(model.library.get_by_id("wtc.me.DC.yard").mdr(95.0))
-    assert ratios[0] == pytest.approx(base * 1.15)
-    assert ratios[1] == pytest.approx(base * 0.85)
 
 
 # -- LibraryVulnerability --------------------------------------------------
@@ -968,5 +962,4 @@ def test_library_vulnerability_is_not_calibratable(model: LibraryVulnerability):
 
 def test_repr_mentions_the_version(model: LibraryVulnerability):
     assert model.library.version in repr(model)
-    # The count spans curves and modifiers: the tier modifier is the one left.
-    assert "1 placeholder" in repr(model.library)
+    assert "0 placeholder" in repr(model.library)

@@ -21,8 +21,7 @@ Planned work, roughly in priority order.
   stays under-modelled.
 - OED-native calibration cases: the curve library's per-occupancy curves are transferred Hazus
   analogues, not fitted to claims.
-- Data centres: a cooling/make-up-water term, generator and transfer-switch reliability, and a
-  ring-of-points grid-outage estimate.
+- Business interruption and a data-centre model. In development.
 
 ## Financial
 

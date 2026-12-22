@@ -4,8 +4,7 @@ NatCat keeps its wind vulnerability in versioned YAML files under `natcat/vulner
 not in Python constants. Every entry carries its own `source`, `version` and `notes`, an
 underwriter can substitute their own curves without changing code, and every
 [`LossResult`](../user-guide/data-model.md#loss-result) records the `library_version` that
-produced it. To explore the curves interactively, run
-[Notebook 06: Curve-library playground](../notebooks/06_curve_library_playground.ipynb).
+produced it.
 
 `natcat.vulnerability.curve_library` loads the YAML into four objects:
 
@@ -18,27 +17,23 @@ produced it. To explore the curves interactively, run
 | `CurveLibrary` | The loaded set, with an index, load-time validation and a fallback chain |
 | `LibraryVulnerability` | The `VulnerabilityModel` that evaluates a library over a [`Portfolio`](../user-guide/data-model.md#portfolio-oed) |
 
-Two files ship with the package, both at `library_version: 2026.09.2`:
-
-- `wtc_v1.yaml`: eleven curves and four modifiers for tropical-cyclone wind.
-- `wtc_datacentre_v1.yaml`: the [data-centre](data-centre.md) parameter block (value split,
-  durations, failure thresholds, on-site power, tier defaults). It declares no curves.
+One file ships with the package, `wtc_v1.yaml` (`library_version: 2026.12.1`): eight curves and
+three modifiers for tropical-cyclone wind.
 
 ## A library entry
 
 A curve is keyed on (peril, model class, coverage, component). Model class is NatCat's pooled
-occupancy (`RES`, `COM`, `IND`, `DC`, `UNK`); coverage is the OED code (1 Building, 2 Other,
-3 Contents, 4 BI); component is an optional sub-part within a coverage, which lets a data centre
-carry three curves where an office carries one. The vocabulary is defined in the
+occupancy (`RES`, `COM`, `IND`, `UNK`); coverage is the OED code (1 Building, 2 Other,
+3 Contents, 4 BI); component is an optional sub-part within a coverage. The vocabulary is defined in the
 [data model](../user-guide/data-model.md).
 
 The commercial building curve from `wtc_v1.yaml`, annotated:
 
 ```yaml
 - id: wtc.building.COM        # unique across the library; modifiers match on it
-  model_class: COM            # RES | COM | IND | DC | UNK
+  model_class: COM            # RES | COM | IND | UNK
   coverage: 1                 # OED coverage: 1 building, 2 other, 3 contents, 4 BI
-  component: building         # optional sub-part; DC uses envelope / me_yard / it
+  component: building         # optional sub-part
   form: logistic              # one of the five forms below
   params:                     # form-specific, checked at load
     threshold: 55.0           #   no damage below 55 kt
@@ -62,9 +57,7 @@ The loader raises a `ValueError` naming the entry and file if `id`, `model_class
 `construction` (`WOOD | MASONRY | RC | STEEL | UNK`) restricts a curve to one construction class,
 and `derived_from` names the parent of a `derived` curve.
 
-Unrecognised top-level keys are kept verbatim on `CurveLibrary.extra`. That is how the
-`datacentre:` block reaches `DataCentreParams.from_library` without the curve loader knowing about
-data centres.
+Unrecognised top-level keys are kept verbatim on `CurveLibrary.extra`.
 
 ## Curve forms
 
@@ -72,7 +65,7 @@ data centres.
 
 | Form | Damage ratio | Used for |
 |---|---|---|
-| `logistic` | \(0\) below `threshold`, else \(\text{scale} \big/ \big(1 + e^{-k(v - v_{50})}\big)\) | Every building and M&E curve |
+| `logistic` | \(0\) below `threshold`, else \(\text{scale} \big/ \big(1 + e^{-k(v - v_{50})}\big)\) | Every building curve |
 | `emanuel` | \(v_n^3 / (1 + v_n^3)\) with \(v_n = \max(v - v_{\text{thresh}}, 0) / (v_{\text{half}} - v_{\text{thresh}})\) | The `UNK` fallback |
 | `value_logistic` | As `logistic`, with \(v_{50}\) rising with \(\log_{10}\) of location value | The legacy loss-tuned draft fallback; none shipped |
 | `table` | Linear interpolation through \((x, y)\), clamped at both ends | Empirical curves; none shipped |
@@ -109,8 +102,7 @@ gridded exposure, where each cell mixes stock and most of it is outside the eyew
 
 ![Building damage curves of the curve library against wind](../assets/figures/curve_library.png#only-light){ width="100%" }
 ![Building damage curves of the curve library against wind](../assets/figures/curve_library_dark.png#only-dark){ width="100%" }
-*Figure: mean damage ratio (dimensionless) of the shipped building curves, the data-centre M&E
-yard and the `UNK` fallback against 1-min sustained wind (kt); vertical rules mark the
+*Figure: mean damage ratio (dimensionless) of the shipped building curves and the `UNK` fallback against 1-min sustained wind (kt); vertical rules mark the
 Saffir–Simpson categories.*
 
 ## Modifiers
@@ -119,7 +111,7 @@ A modifier is a multiplicative factor driven by one exposure column, applied to 
 id matches one of its `applies_to` [glob patterns](https://docs.python.org/3/library/fnmatch.html).
 It is versioned and sourced like a curve. Two kinds:
 
-- `lookup`: exact value to factor, e.g. `{1: 1.15, 2: 1.05, 3: 0.95, 4: 0.85}`.
+- `lookup`: exact value to factor, e.g. `{1: 1.15, 2: 1.00, 3: 0.85}`.
 - `piecewise`: bands with optional `min` and `max`, e.g.
   `[{min: 1, max: 1994, factor: 1.45}, {min: 2002, factor: 0.35}]`.
 
@@ -147,7 +139,7 @@ Example: `wtc.mod.year_built.RES` on a residential building at 110 kt, base MDR 
 
 At 130 kt the base ratio is 0.881; \(\times 1.45\) would give 1.278, which is clipped to
 `scale` 0.967. The derivation of the year-built factors is in
-[Vulnerability parameter research](data-centre-assumptions.md#year-built-modifier).
+[Curve derivations](curve-derivations.md#year-built-modifier).
 
 ## Resolution order
 
@@ -155,7 +147,7 @@ At 130 kt the base ratio is 0.881; \(\times 1.45\) would give 1.278, which is cl
 in turn and returns the first hit, so every location gets a curve:
 
 1. (class, coverage, component, construction).
-2. (class, coverage, component). Example: `(DC, 2, me_yard)` → `wtc.me.DC.yard`.
+2. (class, coverage, component). Example: `(COM, 3, contents)` → `wtc.contents.COM`.
 3. (class, coverage). Example: `(COM, 1)` → `wtc.building.COM`.
 4. (`UNK`, coverage). Buildings get `wtc.fallback.UNK`; contents get `wtc.contents.UNK`.
 5. `wtc.fallback.UNK`, for coverages 1 and 2 only.
@@ -164,12 +156,11 @@ Within a level, the first matching entry in file order wins.
 
 `wtc.contents.UNK` exists so that contents of an unknown occupancy are not charged the calibrated
 building curve, which already carries an implicit contents mix. The fallback never stands in for
-contents or coverage 4: business interruption comes from the
-[data-centre downtime model](data-centre.md), and `get("WTC", "RES", 4)` raises a `KeyError` that
+contents or coverage 4: business interruption has no model, and `get("WTC", "RES", 4)` raises a `KeyError` that
 says so.
 
-In the loss engine, coverage 2 (Other) is evaluated with the building curve, and coverage 4 is zero
-outside data centres. `LibraryVulnerability.coverage_damage_ratio()` resolves the chain once per
+In the loss engine, coverage 2 (Other) is evaluated with the building curve, and coverage 4 is
+always zero. `LibraryVulnerability.coverage_damage_ratio()` resolves the chain once per
 (portfolio, coverage, component), caches a per-location curve index, and evaluates one group per
 distinct curve.
 
@@ -199,7 +190,7 @@ On the unit scale \(y = m/U\):
   effective cv is lower; the mean is always exact.
 - **One uniform per location per event.** The engine draws one \(u\) per location per event and
   feeds it to every coverage and component of that location. Damage within a site is perfectly
-  rank-correlated (building, contents and M&E yard land in the tail together); sites are
+  rank-correlated (building and contents land in the tail together); sites are
   independent. There is no correlation parameter.
 
 Example: `wtc.building.RES` at about 98 kt has MDR 0.30 and cv 0.70.
@@ -244,8 +235,6 @@ NATCAT_CURVES=/path/to/my_curves python -c \
 
 An override replaces the packaged library; it does not patch it.
 
-- To drive the data-centre model it must include a `datacentre:` block, otherwise
-  `DataCentreParams.from_library` raises.
 - Merged files must agree on `schema_version` and the `intensity` block, and no two may declare the
   same top-level extra key. A conflict raises an error naming both files.
 - Merged `library_version` strings are joined with `+`, so `LossResult.library_version` records the
@@ -263,10 +252,7 @@ The `version` string marks how far an entry can be trusted:
 | `0.5-low-confidence` | Sourced, but resting on judgement or a few observations; `notes` says what would change it | Silent |
 | `1.0` and up | Sourced and traceable to a named table, fit or filing | Silent |
 
-One placeholder remains in the curve library (`wtc.mod.dc.tier`) and one in the data-centre
-parameters (`value_split`, reported by `DataCentreParams.placeholder_groups`). `DataCentreModel`
-also warns when it uses a placeholder group. A run that touches either is indicative only: compare
-portfolios that share a library version, and do not read absolute numbers off such a run.
+No shipped entry is a placeholder.
 
 To see what a run used:
 
@@ -274,8 +260,8 @@ To see what a run used:
 from natcat.vulnerability import CurveLibrary
 
 library = CurveLibrary.load()
-library.version                 # '2026.09.2'
-library.placeholder_ids         # ('wtc.mod.dc.tier',)
+library.version                 # '2026.12.1'
+library.placeholder_ids         # ()
 library.provenance()            # id, kind, model_class, coverage, component, form,
                                 # version, source, notes, placeholder
 ```
@@ -285,10 +271,10 @@ library.provenance()            # id, kind, model_class, coverage, component, fo
 
 ## Shipped curves
 
-At `library_version` 2026.09.2. Full derivations, brackets and open questions are in
-[Vulnerability parameter research](data-centre-assumptions.md).
+At `library_version` 2026.12.1. Full derivations, brackets and open questions are in
+[Curve derivations](curve-derivations.md).
 
-*Table: shipped curves, library 2026.09.2; thresholds and \(v_{50}\) in kt (1-min sustained, 10 m), \(k\) in 1/kt, scale, cap, \(a\), \(b\) and cv dimensionless.*
+*Table: shipped curves, library 2026.12.1; thresholds and \(v_{50}\) in kt (1-min sustained, 10 m), \(k\) in 1/kt, scale, cap, \(a\), \(b\) and cv dimensionless.*
 
 | Curve id | Class | Cov | Component | Form | Parameters | Version | cv | Provenance |
 |---|---|---|---|---|---|---|---|---|
@@ -298,28 +284,21 @@ At `library_version` 2026.09.2. Full derivations, brackets and open questions ar
 | `wtc.contents.RES` | RES | 3 | contents | derived | a 1.080, b 1.254, cap 0.99 | 1.0 | 0.70 | High. Hazus contents-vs-building loss ratio, log-log fit; convex |
 | `wtc.contents.COM` | COM | 3 | contents | derived | a 0.845, b 1.163, cap 0.88 | 1.0 | 0.80 | High. Same method; the cap is the observed Hazus plateau |
 | `wtc.contents.IND` | IND | 3 | contents | derived | a 0.817, b 1.038, cap 0.94 | 1.0 | 0.85 | High. Same method; near-linear, as a metal building's contents wet as soon as the envelope goes |
-| `wtc.building.DC.envelope` | DC | 1 | envelope | logistic | thr 55 kt, \(v_{50}\) 121.9 kt, k 0.082 /kt, scale 0.672 | 1.0 | 0.50 | Medium. Blend of hardened Hazus concrete/steel low-rise archetypes; no Hazus data-centre class. Dominant sensitivity is opening protection (5× at 100 kt) |
-| `wtc.me.DC.yard` | DC | 2 | me_yard | logistic | thr 45 kt, \(v_{50}\) 112.0 kt, k 0.075 /kt, scale 0.75 | 0.5-low-confidence | 0.60 | Low; the weakest curve. Judgement between Hazus SPMB and the DC shell, checked against six FEMA MAT rooftop-HVAC observations; probably over-states yard damage |
-| `wtc.contents.DC.it` | DC | 3 | it | derived | a 1.60, b 1.05, cap 0.85 | 0.5-low-confidence | 0.60 | Low. Judgement, raised above the Hazus contents relation because an energised IT hall is far less water-tolerant. Most in need of claims data |
 | `wtc.fallback.UNK` | UNK | 1 | — | emanuel | \(v_{\text{thresh}}\) 50 kt, \(v_{\text{half}}\) 163 kt, slope 0 | 2.0 | 0.50 | `EMANUEL_CALIBRATED_PARAMS`, fitted 2026-09-18: only \(v_{\text{half}}\), on seven wind-driven US landfalls (marine basis). Building curve for coverages 1 and 2 only; no modifier may apply |
 | `wtc.contents.UNK` | UNK | 3 | contents | derived | a 0.845, b 1.163, cap 0.88 | 0.5-low-confidence | 0.80 | Low, by construction. The Hazus commercial contents relation reused for unknown occupancy, parent `wtc.fallback.UNK` |
 
 Derived parents: each `wtc.contents.<CLASS>` derives from `wtc.building.<CLASS>`;
-`wtc.contents.DC.it` from `wtc.building.DC.envelope`; `wtc.contents.UNK` from `wtc.fallback.UNK`.
+`wtc.contents.UNK` from `wtc.fallback.UNK`.
 
 ## Shipped modifiers
 
-*Table: shipped modifiers, library 2026.09.2; factors dimensionless, `YearBuilt` in calendar years.*
+*Table: shipped modifiers, library 2026.12.1; factors dimensionless, `YearBuilt` in calendar years.*
 
 | Modifier id | Applies to | Key | Kind | Table | Version | Provenance |
 |---|---|---|---|---|---|---|
 | `wtc.mod.year_built.RES` | `wtc.building.RES` | `YearBuilt` | piecewise | ≤1994: 1.45; 1995–2001: 1.00; ≥2002: 0.35 | 1.0 | Medium. Hazus configuration bundles by code era, damped by about a third |
 | `wtc.mod.year_built.COM` | `wtc.building.COM` | `YearBuilt` | piecewise | ≤2001: 1.40; ≥2002: 0.55 | 1.0 | Medium. Hazus shutters attribute as the code-era proxy, damped |
 | `wtc.mod.year_built.IND` | `wtc.building.IND` | `YearBuilt` | piecewise | ≤2001: 1.24; ≥2002: 0.91 | 0.5-low-confidence | Low. No year-built signal for metal buildings; deck quality dominates and the era mapping is a NatCat proxy |
-| `wtc.mod.dc.tier` | `wtc.me.DC.yard` | `NatCatTier` | lookup | 1: 1.15; 2: 1.05; 3: 0.95; 4: 0.85 | 0.1-placeholder | Unsourced. Nothing ties Uptime tier to outdoor-plant wind capacity; the research recommends a jurisdiction key instead |
-
-The data-centre envelope and yard have no year-built modifier: the envelope curve is already
-conditioned on the hardened attribute set a post-2002 code would deliver.
 
 !!! warning "Terrain exposure of the intensity measure is unresolved"
     NatCat's hazard returns an unadjusted best-track 1-minute wind, effectively a marine exposure.
@@ -329,12 +308,10 @@ conditioned on the hardened attribute set a post-2002 code would deliver.
     marine wind every \(v_{50}\) above should rise by about 15 % (1.23 / 1.068 = 1.15; 1.12–1.21
     over the published 1.20–1.29 gust factors). No adjustment has been made. The `intensity`
     block of `wtc_v1.yaml` records the question; see
-    [Vulnerability parameter research](data-centre-assumptions.md#intensity-measure-and-gust-conversion).
+    [Curve derivations](curve-derivations.md#intensity-measure-and-gust-conversion).
 
 ## Related pages
 
-- [Data-centre model](data-centre.md): the three components and the downtime model
-- [Vulnerability parameter research](data-centre-assumptions.md): parameter-by-parameter sources
-- [Data-centre portfolios](../user-guide/data-centre-portfolio.md): building and running one
+- [Curve derivations](curve-derivations.md): parameter-by-parameter sources
 - [Vulnerability](vulnerability.md): the Emanuel aggregate curve and the original logistic
 - [Calibration](calibration.md): how the `UNK` fallback was fitted
