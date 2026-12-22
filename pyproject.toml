@@ -32,7 +32,6 @@ dependencies = [
 
 [project.optional-dependencies]
 geo = ["cartopy", "climada"]
-land = ["rasterio"]
 elt = ["pyarrow"]
 dev = ["pytest", "ruff"]
 docs = ["mkdocs-material", "mkdocstrings[python]", "mkdocs-jupyter"]

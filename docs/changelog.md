@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased: 0.2.0, physics-first calibration, OED exposure, land surface and data centres
+## Unreleased: 0.2.0, calibration, OED exposure and data centres
 
 Exposure is [OED](https://github.com/OasisLMF/ODS_OpenExposureData)-native, vulnerability is a
 versioned YAML curve library, losses are per coverage and net of location terms, and data centres
 have their own model. The model is recalibrated in two steps: the wind field against observed
-wind radii, the damage function against storm losses. An opt-in land surface converts the
-over-water wind to over-land wind. Legacy DataFrame portfolios still run through `LossCalculator`
+wind radii, the damage function against storm losses. Typical storm-loss error on 19 US landfalls falls from
+5.7x to 3.1x ([comparison](methodology/calibration.md#against-the-released-version-010)). Legacy DataFrame portfolios still run through `LossCalculator`
 and `LossSimulator`.
 
 !!! danger "Breaking change in defaults"
@@ -65,6 +65,26 @@ and `LossSimulator`.
 
 **Calibration**
 
+- `natcat.calibration`: `load_observed_losses` / `normalise_losses` (bundled NHC US-landfall
+  CSV, GDP-normalised by default); `prepare_inputs`, `cases_from_inputs`, `save_inputs`,
+  `load_inputs` (`CaseInput`); `build_cases`, `save_cases`, `load_cases` (`StormCase`);
+  `Calibrator` / `CalibrationResult` (differential evolution plus local polish). See
+  `scripts/calibrate.py`, [Calibration](user-guide/calibration.md) and
+  [methodology](methodology/calibration.md).
+- `calibrate_hazard_grid` / `HazardGridResult`: grid over Rankine decay exponent and asymmetry
+  factor, refitting vulnerability at each point (diagnostic only).
+- `ValueDependentVulnerability`: logistic curve whose half-damage wind varies with log tile value;
+  `CALIBRATED_PARAMS` are the loss-tuned draft, kept for reference and deprecated.
+- `VulnerabilityModel.damage_ratio(tiv=...)`; `params` / `with_params` on `WindVulnerability` and
+  `ValueDependentVulnerability`.
+- `natcat.tracks.processing.willoughby_rmw` (Willoughby, Darling & Rahn 2006), default for
+  `fill_missing_rmw` / `prepare_track`; the step table remains as `method="step"`.
+- `plotting.plot_calibration`, `plot_value_dependent_curves`, `plot_hazard_grid`.
+- `natcat.stochastic.decay.LandDecayModel` (exponential decay to a background wind, after Kaplan &
+  DeMaria 1995) fitted to historical landfalls; `extract_landfall_segments`;
+  `LandDecayModel.from_rate` for the legacy rule. See
+  [inland decay](methodology/stochastic-track-generator.md#inland-decay).
+- `plotting.plot_land_decay` and figure `land_decay.png`.
 - `natcat.calibration.wind_radii`: `load_wind_radii` (5,254 NHC 34/50/64 kt quadrant radii from
   131 Atlantic storms, 2004–2020, hurricane fixes with observed RMW equatorward of 45°),
   `model_wind_radii`, `wind_radii_error` (mean squared log10 ratio), `fit_wind_field` (k-fold
@@ -83,60 +103,6 @@ and `LossSimulator`.
   Sealy & Strobl 2017, key renamed from "Emanuel 2011 (USA)" to "CLIMADA default (Sealy & Strobl
   2017)"; Eberenz et al. 2021). See [Vulnerability](methodology/vulnerability.md).
 - `natcat.calibration.validation`: `leave_one_out` and `bootstrap_params`.
-
-**Land surface (opt-in)**
-
-- `natcat.hazards.land_surface`: per-location site coefficient (over-water → over-land 1-minute
-  sustained) and gust coefficient (→ 3-second gust) for eight wind sectors, from the effective
-  roughness of the 3 km upwind wedge. Published physics, nothing fitted to losses: Simiu &
-  Scanlan (1996), Harper, Kepert & Ginger (2010, WMO/TD-1555), fetch of Powell et al. (2005),
-  transition length of Vickery et al. (2009) / Hazus 5.1. `SiteCoefficients` (`from_roughness`,
-  `uniform`, `mosaic`, `at`, `save`/`load`), `PointCoefficients`, `effective_roughness`,
-  `site_coefficient`, `gust_coefficient`, `gust_factor`, `mean_wind_ratio`, `wind_sector`,
-  `MARINE_ROUGHNESS_M`. See [Land surface](methodology/land-surface.md).
-- `natcat.hazards.roughness`: `load_roughness` reads ESA WorldCover 10 m v200 (2021) from the
-  public cloud-optimised GeoTIFFs, aggregates class fractions to a ~222 m grid, takes the log mean
-  of \(z_0\) and caches the result. `LAND_COVER_ROUGHNESS`: Hazus 5.1 Table 4-13 crosswalk
-  (primary), Davenport–Wieringa (Harper et al. 2010 Table 2.1, sensitivity), Table 4-13 for NLCD.
-  `RoughnessGrid`, `roughness_from_land_cover`, `substitute_class_roughness`,
-  `ESA_WORLDCOVER_ATTRIBUTION`. Needs `pip install "natcat[land]"`.
-- `land_surface=` and `intensity_measure=` (`"sustained_1min"`, `"gust_3s"`) on
-  `TropicalCycloneHazard`, `max_wind_footprint`, `max_wind_history`, `wind_snapshots`; the
-  footprint is the time maximum of wind × sector coefficient. `wind_direction` uses the 22.6°
-  inflow angle of Zhang & Uhlhorn (2012) (`DEFAULT_INFLOW_ANGLE_DEG`; storm motion excluded).
-  `land_surface=None` reproduces the previous arrays bit for bit; with a land surface a footprint
-  costs run time ×1.17 and a history run time ×1.9.
-- `natcat.calibration.station_winds`: `load_station_peaks(track)` pulls peak sustained wind, gust
-  and `PK WND` remarks from the Iowa Environmental Mesonet ASOS/AWOS archive (2-minute mean,
-  5-second gust, `GUST_5S_TO_3S = 1.048`), with an outage flag and quality control. Disk-cached.
-- Wind validation against station observations: `scripts/build_site_coefficients.py`,
-  `scripts/validate_land_wind.py`, `docs/assets/data/land_wind_validation.json` (table below).
-- Land-basis damage parameters (opt-in; marine stays default):
-  `EMANUEL_LAND_SUSTAINED_CALIBRATED_PARAMS` (34 / 118 kt; 2.22x in sample, 2.51x leave-one-out),
-  `EMANUEL_LAND_GUST_CALIBRATED_PARAMS` (43.5 / 168 kt; 2.18x / 2.46x), against 2.43x / 2.83x for
-  marine. Not significant at seven storms (`basis_comparison` in `scripts/calibrate.py`): 5 of 7
-  improve, sign test p = 0.23, paired bootstrap P(land better) = 0.80 with 90 % interval
-  [−0.64, +0.16], Isaias carries the gain. `INTENSITY_BASES`, `EMANUEL_V_THRESH_KT_BY_BASIS`
-  (a priori, never fitted), `EMANUEL_CALIBRATED_PARAMS_BY_BASIS`,
-  `HAZUS_RESIDENTIAL_MDR_BY_GUST_KT`, `hazard_intensity_basis`,
-  `EmanuelVulnerability(intensity_basis=...)`, `.calibrated(basis)`, `.for_hazard(hazard)`,
-  `.check_intensity_basis(hazard)`.
-
-Wind validation, 3,570 station-storm pairs from 24 US landfalls (2004–2020):
-
-*Table: land-surface against marine wind at airport stations; errors in m/s, shares in %, direction error in degrees.*
-
-| Measure | Marine | Land surface |
-|---|---|---|
-| Sustained RMSE (m/s) | 8.33 | 4.07 (better for all 24 storms) |
-| Sustained bias (m/s) | +6.71 | +1.78 |
-| Sustained within 10 m/s | 76 % | 98 % |
-| Gust RMSE (m/s) | 6.49 | 4.96 (worse for 8 of 24 storms; strong gusts 2.25 m/s low) |
-| Wind direction, median error | +35° (no inflow angle) | +13° |
-
-Controls: a least-squares flat factor (0.596) scores 3.52 m/s, an unfitted 0.70 scores 4.03, one
-uniform roughness of 0.3 m scores 3.72; removing the direction or site pattern costs 0.02 and
-0.06 m/s. The level is validated, the spatial pattern is not.
 
 **Tracks and plotting**
 
@@ -159,21 +125,17 @@ uniform roughness of 0.3 m scores 3.72; removing the direction or site pattern c
   interquartile ranges and n per bin; `annual_loss_distribution` a 95 % interval on the AAL.
 - Damage-ratio scales end at the 99th percentile of damaged locations, rounded up to 0.1
   (`damage_ratio_ceiling`); `max_value=1.0` restores the storm-comparable scale.
-- New plots: `plot_wind_field_fit`, `plot_damage_functions`, `plot_wind_field_panels`,
-  `plot_site_coefficient_map`, `plot_station_validation`, `plot_damage_comparison`. New figures
-  `wind_field_fit.png`, `land_wind_validation.png`, `michael_land_surface.png`,
-  `michael_land_damage.png`, `site_coefficient_map.png`, `calibration_land.png`,
-  `michael_damage_evolution_land.gif`.
+- New plots: `plot_wind_field_fit`, `plot_damage_functions`. New figure
+  `wind_field_fit.png`.
 - Data-centre and curve-library plots: `plot_datacentre_components`, `plot_datacentre_timeline`,
   `plot_datacentre_wind_response`, `plot_datacentre_tiers`, `plot_datacentre_event`,
-  `plot_site_wind_reduction`, `plot_curve_library`. New figures `dc_components.png`,
-  `dc_timeline.png`, `dc_wind_response.png`, `dc_tier.png`, `dc_michael.png`, `dc_land.png`,
+  `plot_curve_library`. New figures `dc_components.png`,
+  `dc_timeline.png`, `dc_wind_response.png`, `dc_tier.png`, `dc_michael.png`,
   `curve_library.png`.
 
 **Docs**: [Curve library](methodology/curve-library.md),
 [Data-centre model](methodology/data-centre.md),
 [Vulnerability parameter research](methodology/data-centre-assumptions.md),
-[Land surface](methodology/land-surface.md),
 [Data-centre portfolios](user-guide/data-centre-portfolio.md),
 [Policy terms](user-guide/financial-terms.md), rewritten wind-field, calibration and
 [limitations](methodology/limitations.md) pages, notebook
@@ -181,10 +143,21 @@ uniform roughness of 0.3 m scores 3.72; removing the direction or site pattern c
 
 ### Changed
 
-- Wind field fitted to wind observations, not losses (breaking). `DEFAULT_DECAY_EXPONENT = None`
-  (the intensity relation; a float forces one exponent), `DEFAULT_ASYMMETRY_FACTOR` 0.3 → 0.35.
-  Typical factor error on wind radii 1.54x in sample, 1.55x 4-fold CV, against 1.62x for 0.1.
-  natcat 0.1 was 1.24x / 1.35x / 1.53x / 1.92x too wide at Categories 2–5; 0.2 is 1.00–1.11x.
+- RMW fill defaults to Willoughby. The step table gave every Category 4+ storm 25 nm (Michael
+  10 nm at landfall in the best track), which mattered for pre-2005 tracks without observed RMW.
+- `SyntheticTCCatalog` fits on full historical life cycles.
+- Inland decay fitted from data (`land_decay=None`) instead of a fixed 0.92/h multiplier. Coast
+  crossings split the step between land rule and water delta (`step_track`); storms over land
+  for `land_remnant_hours` (24 h) below `remnant_wind_kt` (34 kt) terminate. RMSE against
+  historical landfalls 21 kt (bias +19 kt) → 8.7 kt. Hours over the contiguous US at hurricane
+  force per landfalling storm: 0.8 → 2.1 (observed 2.8). Legacy rule via `land_decay=0.92`.
+- `ValueDependentVulnerability.DEFAULT_BOUNDS` physical: `threshold_kt` 34–55, `v50_ref`
+  80–180, `v50_slope` −10 to 30, `k` 0.05–0.30, `scale` 0.05–1.
+- Wind field fitted to wind observations, not losses (breaking). `DEFAULT_DECAY_EXPONENT` 2.0 → `None`
+  (the intensity relation; a float forces one exponent), asymmetry factor 0.5 → 0.35.
+  Typical factor error on wind radii 1.54x in sample, 1.55x 4-fold CV, against 1.62x for
+  an unreleased loss-tuned draft, which was 1.24x / 1.35x / 1.53x / 1.92x too wide at Categories
+  2–5; 0.2 is 1.00–1.11x.
   Michael's mean 34/50/64 kt radii at landfall (10 Oct 2018, 17:30 UTC, 140 kt, RMW 10 nm):
   236/109/67 nm → close to the observed 102/60/30 nm.
 - Motion no longer double-counted (breaking): the vortex uses `symmetric_vmax`, so the field peak
@@ -195,7 +168,7 @@ uniform roughness of 0.3 m scores 3.72; removing the direction or site pattern c
   145.2 kt (the CLIMADA default after Sealy & Strobl 2017). Factor error 2.70x (literature curve) → 2.43x; leave-one-out 2.83x; jackknife
   157–174 kt; bootstrap 90 % interval 139–188 kt (contains the published 145–173 kt). The 12
   mixed-driver storms are scored, not fitted; the wind model explains a median 47 % of their
-  total. The 0.1 logistic scores 1.90x on the same seven storms; see
+  total. The loss-tuned draft's logistic scores 1.90x on the same seven storms; see
   [Calibration](methodology/calibration.md).
 - `truncate_after_hurricane` defaults to `False` in `prepare_track`, `load_best_track` and
   `LossSimulator` (breaking). With a 50 kt threshold, decaying storms no longer add trace damage,
@@ -211,32 +184,16 @@ uniform roughness of 0.3 m scores 3.72; removing the direction or site pattern c
   `datacentre`, `uncertainty`, `sink`, `apply_terms`, `keep_tracks`. `SimulationResults.events`
   has `ground_up` and `gross` (`loss` aliases `gross`); `annual_losses` and EP curves are gross.
   Without terms the two are equal.
-- `LossEngine` and `LossCalculator` warn on a hazard/curve wind-basis mismatch
-  (`warn_on_intensity_basis_mismatch`); a marine curve on a land hazard gave Michael $0.90 B
-  instead of $5.33 B.
-- `SiteCoefficients.at` warns when more than 5 % of locations fall off the grid
-  (`OUTSIDE_GRID_WARN_FRACTION`), naming the 0–360 longitude convention when it applies.
-- `cached_cases(..., fingerprint=...)` rebuilds a cache whose fingerprint does not match;
-  `scripts/calibrate.py` fingerprints the coefficient grid (`file_fingerprint`).
+- `cached_cases(..., fingerprint=...)` rebuilds a cache whose fingerprint does not match.
 - `natcat.exposure`, `natcat.vulnerability`, `natcat.loss`, `natcat.financial`, `natcat.hazards`
-  and `natcat` export the new classes; `natcat.SiteCoefficients` is top level;
-  `natcat.calibration` exports `load_station_peaks`, `load_station_reports`, `station_peaks`.
-- `pyproject.toml`: `pyyaml` dependency, `elt = ["pyarrow"]` and `land = ["rasterio"]` extras,
+  and `natcat` export the new classes.
+- `pyproject.toml`: `pyyaml` dependency, `elt = ["pyarrow"]` extra,
   curve library, OED code tables and fonts shipped as package data.
-
-### Fixed
-
-- Coefficient-grid halo divided by cos(latitude) in `scripts/build_site_coefficients.py` (at 48°N
-  a 3 km fetch saw 2.0 km east-west). Grids rebuilt; Michael's loss moves by −0.0001 %.
-- Upwind wedge mean clipped to the raster range; float32 FFT overshoot left ~0.03 % of coastal
-  sustained coefficients at 1.0000001.
-- `SiteCoefficients` no longer pickles its lookup cache; `at()` has an identity fast path.
-- `TropicalCycloneHazard.__repr__` always shows `intensity_measure`.
 
 ### Deprecated
 
-- `ValueDependentVulnerability.calibrated()` warns: `CALIBRATED_PARAMS` were fitted on the 0.1
-  wind field (34 kt threshold, 0.53 ceiling, three of five parameters on bounds). Use
+- `ValueDependentVulnerability.calibrated()` warns: `CALIBRATED_PARAMS` were fitted on the loss-tuned
+  draft's wind field (34 kt threshold, 0.53 ceiling, three of five parameters on bounds). Use
   `ValueDependentVulnerability(**CALIBRATED_PARAMS)` for the old curve deliberately.
 - `natcat.financial.EventResult` and `YearResult` warn and will be removed in 0.3. Use
   `SimulationResults.events`, `LossResult` and `SimulationResults.annual_losses`. A treaty layer
@@ -244,95 +201,95 @@ uniform roughness of 0.3 m scores 3.72; removing the direction or site pattern c
 
 ## 0.1.0: first packaged release
 
-The `src/` notebook collection became the installable `natcat` package with a public API,
-documentation site and test suite.
+The flat, notebook-oriented `src/` collection (imported via `sys.path.append('../src')`) has been
+refactored into an installable package, `natcat` (`pip install -e .`), with a clean, stable public
+API, a documentation site, and a test suite.
 
 ### Added
 
-- `natcat.calibration`: `load_observed_losses` / `normalise_losses` (bundled NHC US-landfall
-  CSV, GDP-normalised by default); `prepare_inputs`, `cases_from_inputs`, `save_inputs`,
-  `load_inputs` (`CaseInput`); `build_cases`, `save_cases`, `load_cases` (`StormCase`);
-  `Calibrator` / `CalibrationResult` (differential evolution plus local polish). See
-  `scripts/calibrate.py`, [Calibration](user-guide/calibration.md) and
-  [methodology](methodology/calibration.md).
-- `calibrate_hazard_grid` / `HazardGridResult`: grid over Rankine decay exponent and asymmetry
-  factor, refitting vulnerability at each point (a diagnostic only from 0.2).
-- `ValueDependentVulnerability`: logistic curve whose half-damage wind varies with log tile value;
-  `calibrated()` / `CALIBRATED_PARAMS` ship the 19-storm fit (typical factor error 1.89x).
-- `VulnerabilityModel.damage_ratio(tiv=...)`; `params` / `with_params` on `WindVulnerability` and
-  `ValueDependentVulnerability`.
-- `natcat.tracks.processing.willoughby_rmw` (Willoughby, Darling & Rahn 2006), default for
-  `fill_missing_rmw` / `prepare_track`; the step table remains as `method="step"`.
-- `plotting.plot_calibration`, `plot_value_dependent_curves`, `plot_hazard_grid`.
-- `natcat.stochastic.decay.LandDecayModel` (exponential decay to a background wind, after Kaplan &
-  DeMaria 1995) fitted to historical landfalls; `extract_landfall_segments`;
-  `LandDecayModel.from_rate` for the legacy rule. See
-  [inland decay](methodology/stochastic-track-generator.md#inland-decay).
-- `plotting.plot_land_decay` and figure `land_decay.png`.
-- Package layout `natcat/{data, tracks, hazards, vulnerability, exposure, loss, stochastic,
-  financial, plotting, utils}`, each with a docstring and `__all__`.
-- Top-level exports: `TropicalCycloneHazard`, `WindVulnerability`, `LossCalculator`,
-  `LossSimulator`, `SyntheticTCCatalog`, `ExceedanceProbability`, `load_best_track`,
-  `synthetic_portfolio`.
-- Offline-safe test suite; MkDocs Material site with API reference and notebooks;
-  `NATCAT_DATA_DIR`.
+- Installable package layout: `natcat/{data, tracks, hazards, vulnerability, exposure, loss,
+  stochastic, financial, plotting, utils}`, each module with a docstring and explicit `__all__`.
+- Top-level re-exports from `natcat/__init__.py`: `TropicalCycloneHazard`, `WindVulnerability`,
+  `LossCalculator`, `LossSimulator`, `SyntheticTCCatalog`, `ExceedanceProbability`,
+  `load_best_track`, `synthetic_portfolio`.
+- Test suite (`tests/`) covering geo/unit utilities, ATCF parsing, track processing, the wind
+  field, hazard/vulnerability models, loss calculation, the stochastic model, and financial
+  metrics; offline-safe via `pytest.skip` when historical fixture data is absent.
+- This documentation site (MkDocs Material, `mkdocstrings` API reference, worked example
+  notebooks).
+- `NATCAT_DATA_DIR` environment variable for explicit data-directory configuration.
 
 ### Changed
 
-- Hazard defaults calibrated on 19 US landfalls: `DEFAULT_DECAY_EXPONENT` 2.0 → 0.5,
-  `DEFAULT_ASYMMETRY_FACTOR` 0.5 → 0.3 (typical factor error 4.35x → 1.89x).
-- RMW fill defaults to Willoughby. The step table gave every Category 4+ storm 25 nm (Michael
-  10 nm at landfall in the best track), which mattered for pre-2005 tracks without observed RMW.
-- `SyntheticTCCatalog` fits on full historical life cycles; `LossSimulator` still truncates.
-- Inland decay fitted from data (`land_decay=None`) instead of a fixed 0.92/h multiplier. Coast
-  crossings split the step between land rule and water delta (`step_track`); storms over land
-  for `land_remnant_hours` (24 h) below `remnant_wind_kt` (34 kt) terminate. RMSE against
-  historical landfalls 21 kt (bias +19 kt) → 8.7 kt. Hours over the contiguous US at hurricane
-  force per landfalling storm: 0.8 → 2.1 (observed 2.8). Legacy rule via `land_decay=0.92`.
-- `ValueDependentVulnerability.DEFAULT_BOUNDS` physical: `threshold_kt` 34–55, `v50_ref`
-  80–180, `v50_slope` −10 to 30, `k` 0.05–0.30, `scale` 0.05–1.
-- `truncate_after_hurricane` (default on in `prepare_track`, `load_best_track`,
-  `LossSimulator`) cuts tracks after the last hurricane fix; post-landfall RMW of 100+ nm caused
-  distant trace damage (Michael: coastal Georgia from a 45 kt storm over South Carolina).
-- Track interpolation defaults to 5 minutes (`DEFAULT_TRACK_FREQ`); the refactor's 1-hour step
-  halved Michael's loss.
-- `plot_footprint` / `animate_footprint`: markers sized to the exposure grid
-  (`tiling_marker_size`), weak locations drawn first, damage ≤ 0.1 % hidden (`min_value`),
-  pale-to-red scale.
-- `max_wind_footprint` / `max_wind_history`: `(T, N)` broadcasting in chunks replaces
-  `iterrows()`.
-- `compute_intensity_history`: one wind-field pass with `numpy.maximum.accumulate`, previously
-  \(O(T^2 N)\).
-- `ExceedanceProbability` replaces `ExceedenceProbabilityCalculator`: duplicate method removed,
-  vectorised `aep`/`oep`, GPD excess bug fixed, no access to private `_results`.
-- `SyntheticTCCatalog` threads one seeded `numpy.random.Generator` through all sampling; seeds
-  were previously ignored.
-- `read_best_track` de-duplicates per timestamp.
-- `interpolate_track` and related functions no longer mutate input.
-- Renamed: `velocity_kt` → `translation_speed_kt`, `bearing_deg` → `heading_deg`,
-  `check_a_deck_quality` → `validate_track`; "exceedence"/"emperical" → "exceedance"/"empirical".
-- `LossCalculator.total_loss` raises `RuntimeError` before `compute()`.
-- `WindVulnerability` raises `ValueError` for unknown construction types.
-- One LitPop loader (`natcat.exposure.litpop`), `climada` imported lazily.
-- OEP clipped to AEP in `oep` and `loss_at_return_period(kind="oep")`, with a warning when it
-  binds.
-- `max_hours` is in hours (default 720), previously days.
-- `max_wind_kt=185.0` and `max_rmw_nm=150.0` caps on each Markov step; genesis values unaffected.
-- All figures regenerated in the `natcat.plotting` house style.
+- **Tracks are truncated after the last hurricane-strength fix** (`truncate_after_hurricane`,
+  default on in `prepare_track`, `load_best_track` and `LossSimulator`). The decaying
+  post-landfall phase carries observed radii of maximum wind of 100 nm and more, which the
+  Rankine vortex turned into trace damage far from the track (for Michael: coastal Georgia from a
+  45 kt tropical storm over South Carolina).
+- **Track interpolation defaults to 5 minutes** (`DEFAULT_TRACK_FREQ`), restoring the pre-refactor
+  behaviour of the single-event pipeline. The hazard footprint is a maximum over discrete track
+  positions, so the 1-hour default introduced during the refactor under-sampled compact,
+  fast-moving storms (Hurricane Michael's loss halved and the footprint broke up into rings).
+- **Footprint maps redrawn.** `plot_footprint` and `animate_footprint` size markers to the
+  exposure grid (`tiling_marker_size`), draw weak locations first, hide damage ratios at or below
+  0.1 % (`min_value`) and use a pale-to-red colour scale, so trace damage in the tropical-storm
+  fringe no longer appears as a solid yellow field.
+- **Vectorised wind field.** `max_wind_footprint`/`max_wind_history` replace a Python
+  `DataFrame.iterrows()` loop with `(T, N)` broadcasting in bounded chunks; footprint computation
+  no longer scales with a per-timestamp Python loop.
+- **Fixed time-evolution complexity.** `TropicalCycloneHazard.compute_intensity_history` computes
+  the wind field once as a cumulative running maximum (`numpy.maximum.accumulate`) instead of
+  recomputing the full footprint at every timestamp (previously \(O(T^2 N)\)).
+- **Rewritten exceedance-probability engine.** `ExceedanceProbability` replaces
+  `ExceedenceProbabilityCalculator`: fixes a duplicate method definition, vectorises `aep`/`oep`
+  over an array of thresholds, removes a list-minus-numpy-scalar bug in the GPD excess
+  calculation, and no longer reads a simulation object's private `_results`.
+- **Seeded, reproducible stochastic model.** `SyntheticTCCatalog` threads a single
+  `numpy.random.Generator` through genesis sampling, KNN neighbor choice, transition draws and
+  Poisson sampling; a fixed `seed` now actually reproduces a run (previously silently ignored in
+  favor of global `numpy.random` calls).
+- **De-duplicated best-track parsing.** `read_best_track` drops duplicate rows per timestamp
+  (B-deck repeats each fix once per wind-radius threshold), fixing interpolation failures on
+  duplicate x-values.
+- **Pure track processing.** `interpolate_track` and related functions no longer mutate the input
+  DataFrame or rely on `SettingWithCopy`-prone assignment.
+- Renamed for clarity: `velocity_kt` &rarr; `translation_speed_kt`, `bearing_deg` &rarr;
+  `heading_deg`, `check_a_deck_quality` &rarr; `validate_track`, "exceedence"/"emperical" spelling
+  fixed to "exceedance"/"empirical" throughout.
+- `LossCalculator.total_loss` raises `RuntimeError` (not `AttributeError`) when accessed before
+  `compute()`.
+- `WindVulnerability` raises `ValueError` (listing known construction types) for an unknown
+  construction type, instead of silently falling back to default parameters.
+- Single implementation of LitPop exposure loading (`natcat.exposure.litpop`), removing the
+  duplicate previously split across `portfolio/generate.py` and
+  `preprocessing/tropical_cyclone/exposure.py`; `climada` is imported lazily.
+- **OEP clipped to AEP.** `ExceedanceProbability.oep`/`loss_at_return_period(kind="oep")` clip the
+  occurrence curve to the annual curve (never returning an OEP loss greater than the AEP loss at
+  the same return period) for consistency between the two, logging a warning whenever the clip
+  binds &#8212; an artefact of fitting independent GPD tails to each.
+- **`max_hours` is now in hours**, not days; `SyntheticTCCatalog(..., max_hours=720)` is the new
+  default (previously a day-count parameter with an implicit unit mismatch).
+- `SyntheticTCCatalog`/`step_track` gained `max_wind_kt=185.0` and `max_rmw_nm=150.0`, physical
+  caps applied at every Markov step so the unbounded random walk cannot drift past the strongest
+  recorded storm or grow an implausible radius of maximum wind; genesis values are copied directly
+  from the historical record and are not affected by these caps.
+- All documentation and README figures regenerated with the `natcat.plotting` house style.
 
 ### Fixed
 
-- Zero genesis points, zero-storm years and empty event concatenation no longer raise.
-- Downloads set a `timeout`, call `raise_for_status()`, and raise `FileNotFoundError` /
-  `RuntimeError` with the URL instead of returning `None`.
-- Bare `except:` removed from track preparation.
-- `np.float_` → `np.float64` (NumPy 2).
-- `spatial_loss`'s hard-coded `tiv > 1e8` filter is now `min_tiv`.
-- `storm_per_year` no longer mutates its input.
+- Empty-input handling: zero synthetic genesis points, zero storms in a Poisson-sampled year, and
+  empty per-year event concatenation no longer raise.
+- Network requests (`download_best_track`, `download_a_deck`, `download_archive`) now set an
+  explicit `timeout`, call `raise_for_status()`, and raise `FileNotFoundError`/`RuntimeError` with
+  the failing URL instead of silently returning `None`.
+- Removed a bare `except:` in track preparation.
+- `np.float_` (removed in NumPy 2) replaced with `np.float64` throughout.
+- `spatial_loss`'s hard-coded `tiv > 1e8` filter is now a `min_tiv` parameter.
+- `storm_per_year` no longer mutates the DataFrame passed to it.
 
 ### Removed
 
-- `src/` import path; old modules kept under `legacy/`.
-- Unused imports and the `DateTime` export from `hazards.base`.
-- `TropicalCycloneHazard.compute_intensity_over_time`, superseded by
-  `compute_intensity_history`.
+- `src/` as an import path; superseded modules preserved verbatim under `legacy/` for reference.
+- Unused imports and the unused `DateTime` export from `hazards.base`.
+- `TropicalCycloneHazard.compute_intensity_over_time` (incorrect docstring, unused, superseded by
+  `compute_intensity_history`).

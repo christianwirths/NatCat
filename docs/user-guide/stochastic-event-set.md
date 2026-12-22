@@ -71,7 +71,7 @@ results = simulator.run(n_years=1000, progress=True)
 | `buffer_deg` | `5.0` | Pads the portfolio bounding box; storms that never enter it are skipped before any hazard is built |
 | `freq` | `"5min"` | Step the 3-hourly synthetic tracks are interpolated to. Coarser steps under-sample compact storms and bias loss low ([temporal sampling](../methodology/wind-field.md#temporal-sampling)) |
 | `truncate_after_hurricane` | `False` | `True` cuts each track after its last fix ≥ 64 kt; storms that never reach 64 kt run in full |
-| `hazard_params` | `None` | Forwarded to every `TropicalCycloneHazard`. `{"decay_exponent": 0.7}` forces one exponent instead of the fitted intensity-dependent relation; `{"land_surface": land}` switches on the [land surface](../methodology/land-surface.md) (pair it with `EmanuelVulnerability.calibrated("land_sustained_1min")`) |
+| `hazard_params` | `None` | Forwarded to every `TropicalCycloneHazard`. `{"decay_exponent": 0.7}` forces one exponent instead of the fitted intensity-dependent relation |
 | `apply_terms` | `True` | Apply location deductibles and limits to get gross loss |
 | `datacentre`, `uncertainty` | `None` | Data-centre model and secondary uncertainty for the loss engine |
 | `sink` | `None` | Destination for per-location, per-coverage rows (see below) |
@@ -90,7 +90,7 @@ Use `"1h"` for exploration and the default for any number you quote.
 
 `truncate_after_hurricane` defaults to `False`. The calibrated damage function is zero below
 50 kt, so the decaying post-landfall phase adds no spurious trace damage, while truncating it
-drops real tropical-storm loss. `True` restores the natcat 0.1 behaviour.
+drops real tropical-storm loss. `True` restores the 0.1.0 behaviour.
 
 ## `SimulationResults`
 

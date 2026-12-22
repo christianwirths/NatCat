@@ -217,45 +217,8 @@ results = LossSimulator(catalog, portfolio, model, seed=42).run(n_years=1000)  #
 `decay_exponent` or `asymmetry_factor` invalidates the damage-curve fit.
 
 !!! warning "`ValueDependentVulnerability.calibrated()` is deprecated"
-    Its parameters were fitted against the natcat 0.1 wind field and emit a `DeprecationWarning`.
-    Use `ValueDependentVulnerability(**CALIBRATED_PARAMS)` to reproduce a natcat 0.1 result.
-
-### Calibrating on another wind basis
-
-A hazard with a [land surface](../methodology/land-surface.md) produces a different wind, so the
-curve needs its own fit. Pass the hazard to `cases_from_inputs`:
-
-```python
-from functools import partial
-
-from natcat.calibration import cases_from_inputs
-from natcat.hazards import SiteCoefficients, TropicalCycloneHazard
-
-land = SiteCoefficients.load("data/processed/site_coefficients/all_esa_worldcover_s8_f3_built_up_r0.002_t150.npz")
-cases = cases_from_inputs(
-    inputs, partial(TropicalCycloneHazard, land_surface=land, intensity_measure="sustained_1min"),
-)
-```
-
-`scripts/calibrate.py --bases marine,land_sustained,land_gust --land-surface PATH` fits all three
-and writes them to `docs/assets/data/calibration_result.json` under `bases`:
-
-*Table: Shipped half-damage wind and loss-fit error per wind basis, seven wind-driven storms;
-\(v_{\text{half}}\) in kt on that basis's own wind, factor errors dimensionless (modelled /
-observed).*
-
-| Basis | \(v_{\text{half}}\) (kt) | In-sample factor error (×) | Leave-one-out factor error (×) |
-|---|---|---|---|
-| `marine_1min` (default) | 163 | 2.43 | 2.83 |
-| `land_sustained_1min` | 118 | 2.22 | 2.51 |
-| `land_gust_3s` | 168 | 2.18 | 2.46 |
-
-Each basis has its own a-priori \(v_{\text{thresh}}\), which is never fitted.
-`EmanuelVulnerability.calibrated(basis)` returns a set and `EmanuelVulnerability.for_hazard(hazard)`
-picks the one matching a hazard. The values are parameters of different wind speeds and are not
-comparable with each other. At seven storms the loss fit does not distinguish the bases (the paired
-comparison is in the JSON as `basis_comparison`); see
-[Land surface](../methodology/land-surface.md).
+    Its parameters were fitted against the loss-tuned draft wind field and emit a `DeprecationWarning`.
+    Use `ValueDependentVulnerability(**CALIBRATED_PARAMS)` to reproduce a loss-tuned draft result.
 
 ## Reference
 
@@ -279,8 +242,8 @@ comparison is in the JSON as `basis_comparison`); see
 | `wind_radii_error(radii, modelled)` | `dict` |
 | `fit_wind_field(radii, *, folds=4, seed=0)` | `WindFieldFit` |
 | `calibrate_hazard_grid(inputs, model, *, decay_exponents=(0.5, 0.75, 1.0, 1.5, 2.0), asymmetry_factors=(0.3, 0.5, 0.7), param_names=None, bounds=None, method="global", maxiter=200, seed=None, progress=True)` | `HazardGridResult` |
-| `EmanuelVulnerability(*, v_thresh_kt=50.0, v_half_kt=145.2, v_half_slope=0.0, tiv_ref=1e7, v_half_bounds=(100.0, 300.0), intensity_basis="marine_1min")` | model |
-| `EmanuelVulnerability.calibrated(basis="marine_1min", **overrides)` | model |
+| `EmanuelVulnerability(*, v_thresh_kt=50.0, v_half_kt=145.2, v_half_slope=0.0, tiv_ref=1e7, v_half_bounds=(100.0, 300.0))` | model |
+| `EmanuelVulnerability.calibrated(**overrides)` | model |
 | `ValueDependentVulnerability(*, threshold_kt=40.0, v50_ref=105.0, v50_slope=0.0, k=0.12, scale=1.0, tiv_ref=1e7, v50_bounds=(90.0, 250.0))` | model (legacy) |
 
 See the [API reference](../api/calibration.md) for details.

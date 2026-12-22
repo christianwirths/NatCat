@@ -3,7 +3,7 @@
 .. note::
    This grid no longer chooses natcat's wind-field defaults. Picking the decay
    exponent by loss fit lets a too-wide wind field and a too-flat damage curve
-   cancel, which storm totals cannot detect (natcat 0.1 ended up with Category
+   cancel, which storm totals cannot detect (the loss-tuned draft ended up with Category
    4-5 wind fields 1.5-1.9 times too wide). The defaults are now fitted to
    observed wind radii in :mod:`natcat.calibration.wind_radii`. The grid stays
    as a diagnostic: it shows how much of a loss misfit a different footprint

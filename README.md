@@ -26,10 +26,11 @@
 ---
 
 NatCat is a transparent tropical-cyclone cat model in Python. Every step, from NHC best track to
-wind field, damage ratio and annual exceedance-probability (AEP) curve, is open code with its
-parameters fitted to public observations and documented provenance. It reads OED location files,
-so a portfolio prepared for a commercial model runs here unchanged, and each loss can be traced to
-the wind, curve and terms that produced it.
+wind field, damage ratio and annual exceedance-probability (AEP) curve, is open code. The wind
+field and the default damage curve are fitted to public observations; other parameters come from
+cited literature, and the few placeholders are marked as such. It reads OED location files (wind
+peril only; deductibles and limits as amounts or % of insured value), and each loss can be traced
+to the wind, curve and terms that produced it.
 
 <p align="center"><em>Table 1. Components of the <code>natcat</code> package.</em></p>
 
@@ -37,7 +38,7 @@ the wind, curve and terms that produced it.
 |---|---|---|
 | **Data** | Reads NHC ATCF best-track (B-deck) and forecast-aid (A-deck) files, downloads on demand | `natcat.data` |
 | **Tracks** | De-duplicates fixes, fills missing radius of maximum wind (RMW), interpolates (linear or spline), derives storm motion | `natcat.tracks` |
-| **Hazard** | Vectorised modified-Rankine wind field with motion asymmetry, fitted to observed NHC wind radii; opt-in land surface | `natcat.hazards` |
+| **Hazard** | Vectorised modified-Rankine wind field with motion asymmetry, fitted to observed NHC wind radii | `natcat.hazards` |
 | **Vulnerability** | Calibrated Emanuel (2011) damage function; versioned YAML curve library with per-curve provenance; data-centre model with downtime | `natcat.vulnerability` |
 | **Exposure** | OED `Portfolio`, data-centre, synthetic and LitPop portfolios | `natcat.exposure` |
 | **Loss** | Per-coverage ground-up and gross loss, multi-year simulation, event loss table | `natcat.loss` |
@@ -58,10 +59,9 @@ conda activate NatCat
 ```
 
 Conda is recommended: maps need cartopy and LitPop exposure needs CLIMADA. With pip, use
-`pip install -e ".[geo]"`. Other extras: `land` (rasterio, for the land surface), `elt` (pyarrow),
-`dev`, `docs`. Data live under `./data` by default; set `NATCAT_DATA_DIR` to move the root.
+`pip install -e ".[geo]"`. Other extras: `elt` (pyarrow), `dev`, `docs`. Data live under `./data` by default; set `NATCAT_DATA_DIR` to move the root.
 
-## Quickstart: Hurricane Michael (2018)
+## Quickstart: Hurricane Charley (2004)
 
 ```python
 from natcat import (
@@ -69,32 +69,32 @@ from natcat import (
     load_best_track, synthetic_portfolio, plotting,
 )
 
-track = load_best_track(2018, "al", "14")                      # AL142018, 5-minute steps
-portfolio = synthetic_portfolio(n=2000, bounds=(30.2, 31.2, -86.0, -84.5), seed=1)  # on land
+track = load_best_track(2004, "al", "03")                      # AL032004, 5-minute steps
+portfolio = synthetic_portfolio(n=2000, bounds=(26.8, 28.2, -82.0, -81.0), seed=1)  # on land
 
 calc = LossCalculator(TropicalCycloneHazard(track), EmanuelVulnerability.calibrated())
 result = calc.compute(portfolio)                               # adds intensity, damage_ratio, loss
-print(f"Ground-up loss: ${calc.total_loss/1e6:,.1f} M")         # Ground-up loss: $60.7 M
+print(f"Ground-up loss: ${calc.total_loss/1e6:,.1f} M")         # Ground-up loss: $33.5 M
 
-plotting.plot_footprint(result, extent=(-89, -79, 24.3, 33.2), portfolio=portfolio, track=track,
+plotting.plot_footprint(result, extent=(-86.5, -78.5, 24.3, 31.5), portfolio=portfolio, track=track,
                         theme="light")
 ```
 
-The snippet downloads the Michael best track on first use and prints a ground-up loss of
-$60.7 M on 2,000 synthetic locations ($669 M total insured value). Figure 2 runs the same chain on
-LitPop exposure, as in [notebook 01](notebooks/01_single_event_loss.ipynb).
+The snippet downloads the Charley best track on first use and prints a ground-up loss of
+$33.5 M on 2,000 synthetic locations ($669 M total insured value). Figure 2 runs the same chain on
+LitPop exposure; [notebook 01](notebooks/01_single_event_loss.ipynb) does so for Hurricane Michael.
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/michael_footprint_dark.png"><img src="docs/assets/figures/michael_footprint.png" alt="Modelled damage ratio for Hurricane Michael on LitPop exposure" width="72%"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/charley_footprint_dark.png"><img src="docs/assets/figures/charley_footprint.png" alt="Modelled damage ratio for Hurricane Charley on LitPop exposure" width="72%"></picture>
 </p>
-<p align="center"><em>Figure 2. Modelled damage ratio (loss / total insured value, dimensionless) of Hurricane Michael on 12,201 LitPop tiles (24.5–32.0° N, 80.0–87.6° W), peak 1-minute sustained wind and the calibrated damage curve, spline-interpolated track coloured by Saffir-Simpson category. Modelled ground-up loss $6.39 B (USD).</em></p>
+<p align="center"><em>Figure 2. Modelled damage ratio (loss / total insured value, dimensionless) of Hurricane Charley on 12,201 LitPop tiles (24.5–32.0° N, 80.0–87.6° W), peak 1-minute sustained wind and the calibrated damage curve, spline-interpolated track coloured by Saffir-Simpson category. Modelled ground-up loss $40.7 B, against $25.4 B reported (GDP-normalised to 2018 USD); Charley is one of the seven storms the damage curve was fitted to.</em></p>
 
 `calc.compute_history` evaluates the same chain at successive time steps:
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/animations/michael_damage_evolution_dark.gif"><img src="docs/assets/animations/michael_damage_evolution.gif" alt="Damage evolution of Hurricane Michael" width="72%"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/animations/charley_damage_evolution_dark.gif"><img src="docs/assets/animations/charley_damage_evolution.gif" alt="Damage evolution of Hurricane Charley" width="72%"></picture>
 </p>
-<p align="center"><em>Figure 3. Accumulated damage ratio (dimensionless) of Hurricane Michael in hourly frames; the see-through bands are the wind field (kt) at that moment.</em></p>
+<p align="center"><em>Figure 3. Accumulated damage ratio (dimensionless) of Hurricane Charley in hourly frames; the see-through bands are the wind field (kt) at that moment.</em></p>
 
 ## Stochastic event set and risk metrics
 
@@ -146,7 +146,7 @@ Table 2 and Figure 5 come from the same chain run for 1,000 years
 | 250 years | $215 B | $194 B |
 | **AAL** | **$7.01 B** (standard error $1.07 B) | |
 
-## Data centres and OED portfolios
+## Data centres and OED portfolios (experimental)
 
 Exposure can be an OED portfolio with occupancy and construction codes, four coverages, and
 location deductibles and limits. Data centres (occupancy `2306`) get a three-component model
@@ -159,10 +159,10 @@ from natcat.loss import LossEngine
 from natcat.vulnerability import CurveLibrary, DataCentreModel, LibraryVulnerability
 
 library = CurveLibrary.load()
-portfolio = synthetic_datacentre_portfolio(40, seed=7, bounds=(29.3, 31.2, -87.0, -84.0))
+portfolio = synthetic_datacentre_portfolio(40, seed=7, bounds=(26.8, 28.2, -82.0, -81.0))
 
 engine = LossEngine(LibraryVulnerability(library), datacentre=DataCentreModel(library))
-result = engine.compute(TropicalCycloneHazard(track), portfolio, event_id="AL142018")  # quickstart track
+result = engine.compute(TropicalCycloneHazard(track), portfolio, event_id="AL032004")  # quickstart track
 
 print(result.by_coverage())        # per coverage; no terms on synthetic sites, so gross = ground-up
 print(result.locations["bi_days"].describe())      # modelled downtime per site (days)
@@ -174,36 +174,18 @@ the three data-centre curves are placeholders or low confidence. See
 [data-centre model](docs/methodology/data-centre.md) and its
 [assumptions](docs/methodology/data-centre-assumptions.md).
 
-## Land surface (opt-in)
+## Damage curves
 
-The hazard paints an over-water wind. The land surface converts it, per location and per wind
-sector, to an over-land 1-minute sustained wind or 3-second gust, using the roughness of the 3 km
-upwind of each site from ESA WorldCover and published boundary-layer physics. It is off by default.
-On 3,570 station-storm peaks from 24 US landfalls it cuts the sustained-wind RMSE from 8.3 to
-4.1 m/s with no fitted parameters. A single fitted reduction factor scores better still (3.5 m/s),
-so the average over-land reduction is validated but its spatial and directional pattern is not.
-For gusts it beats every flat control but is worse than the unreduced marine wind for 8 of 24
-storms. See [Land surface](docs/methodology/land-surface.md).
+<p align="center"><em>Table 3. Damage curves shipped with NatCat, their source and status.</em></p>
 
-The coefficient grid is built once (`land` extra, about 500 MB of WorldCover downloads and
-8–12 min for the Gulf and East coasts):
+| Curve | Source | Status |
+|---|---|---|
+| Default, all gridded exposure | Emanuel (2011) form; half-damage wind fitted here to 7 US landfalls | Calibrated |
+| Residential, commercial, industrial (building and contents) | Fitted to FEMA Hazus 5.1 damage functions | Transferred, not checked against claims |
+| Data-centre envelope | Hazus 5.1 engineered low-rise buildings | Analogue |
+| Data-centre equipment yard, IT contents | Judgement, starting from Hazus | Low confidence |
 
-```bash
-python scripts/build_site_coefficients.py --storms all --out data/processed/site_coefficients.npz
-```
-
-```python
-from natcat import SiteCoefficients
-
-land = SiteCoefficients.load("data/processed/site_coefficients.npz")
-hazard = TropicalCycloneHazard(track, land_surface=land)       # over-land 1-min sustained wind
-vulnerability = EmanuelVulnerability.for_hazard(hazard)        # the curve fitted on that wind
-```
-
-<p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/michael_land_surface_dark.png"><img src="docs/assets/figures/michael_land_surface.png" alt="Hurricane Michael on the marine, over-land sustained and over-land gust wind bases" width="100%"></picture>
-</p>
-<p align="center"><em>Figure 6. Lifetime peak 10 m wind (kt) of Hurricane Michael on three wind bases: (a) marine 1-minute sustained (package default), (b) over-land 1-minute sustained, (c) over-land 3-second gust; 8 direction sectors, 3 km upwind fetch.</em></p>
+Every entry in the [curve library](docs/methodology/curve-library.md) carries its full source.
 
 ## Calibration
 
@@ -222,21 +204,25 @@ modelled to observed values.
    145–173 kt (CLIMADA default after Sealy & Strobl 2017; Eberenz et al. 2021, region NA2), with
    a typical factor error of 2.43× in sample and 2.83× leave-one-out.
 
+Against version 0.1.0, the typical factor error on 19 US landfalls falls from 5.7× to 3.1×, and from
+6.0× to 3.4× on the 12 storms not used in the fit. It does not improve every storm: Hurricane Michael
+(2018) is modelled at 0.26 times its reported loss (Figure 6).
+
 See [Calibration](docs/user-guide/calibration.md) and the
 [methodology](docs/methodology/calibration.md).
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/calibration_scatter_dark.png"><img src="docs/assets/figures/calibration_scatter.png" alt="Modelled vs observed storm loss, before and after calibration" width="72%"></picture>
 </p>
-<p align="center"><em>Figure 7. Modelled against observed ground-up loss (2018 USD, log scales) for 19 US landfalls, before (grey) and after (blue) calibration. Filled: the 7 wind-driven storms fitted; hollow: 12 storms whose reported totals include surge and flood, not fitted. Storms that cannot be named beside their marker carry a number keyed under the statistics table. Shading: within a factor of 2.</em></p>
+<p align="center"><em>Figure 6. Modelled against observed ground-up loss (2018 USD, log scales) for 19 US landfalls, before (grey) and after (blue) calibration. Filled: the 7 wind-driven storms fitted; hollow: 12 storms whose reported totals include surge and flood, not fitted. Storms that cannot be named beside their marker carry a number keyed under the statistics table. Shading: within a factor of 2.</em></p>
 
 ## Example notebooks
 
-<p align="center"><em>Table 3. Example notebooks.</em></p>
+<p align="center"><em>Table 4. Example notebooks.</em></p>
 
 | Notebook | Content |
 |---|---|
-| [`01_single_event_loss`](notebooks/01_single_event_loss.ipynb) | Best track to loss, footprint map, time-evolving damage, the opt-in land surface |
+| [`01_single_event_loss`](notebooks/01_single_event_loss.ipynb) | Best track to loss, footprint map, time-evolving damage (Hurricane Michael) |
 | [`02_stochastic_event_set`](notebooks/02_stochastic_event_set.ipynb) | Genesis, Markov track walk, historical vs synthetic tracks |
 | [`03_portfolio_risk_metrics`](notebooks/03_portfolio_risk_metrics.ipynb) | Multi-year simulation, AAL, AEP/OEP, layer pricing |
 | [`04_calibration`](notebooks/04_calibration.ipynb) | Observed losses, fitting the damage function, applying it to Michael |
@@ -262,9 +248,6 @@ repository" button renders it as APA or BibTeX), and cite the data sources below
 - Best tracks: NOAA National Hurricane Center ATCF archive, https://ftp.nhc.noaa.gov/atcf/ (US
   government work, public domain).
 - Exposure: LitPop (Eberenz et al. 2020) via CLIMADA, CC-BY 4.0.
-- Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)
-  processed by the ESA WorldCover consortium, CC-BY 4.0 (Zanaga et al. 2022).
-- Station winds: Iowa Environmental Mesonet ASOS/AWOS archive, Iowa State University.
 - Observed losses: NHC Tropical Cyclone Reports, https://www.nhc.noaa.gov/data/tcr/.
 
 ## References
@@ -274,14 +257,10 @@ repository" button renders it as APA or BibTeX), and cite the data sources below
 - Eberenz, S., Stocker, D., Röösli, T., & Bresch, D. N. (2020). Asset exposure data for global physical risk assessment. *Earth Syst. Sci. Data*, 12(2), 817–833. [doi:10.5194/essd-12-817-2020](https://doi.org/10.5194/essd-12-817-2020)
 - Emanuel, K. (2011). Global warming effects on U.S. hurricane damage. *Weather, Climate, and Society*, 3(4), 261–268. [doi:10.1175/WCAS-D-11-00007.1](https://doi.org/10.1175/WCAS-D-11-00007.1)
 - Emanuel, K., Ravela, S., Vivant, E., & Risi, C. (2006). A statistical deterministic approach to hurricane risk assessment. *Bull. Amer. Meteor. Soc.*, 87(3), 299–314. [doi:10.1175/BAMS-87-3-299](https://doi.org/10.1175/BAMS-87-3-299)
-- Harper, B. A., Kepert, J. D., & Ginger, J. D. (2010). *Guidelines for converting between various wind averaging periods in tropical cyclone conditions.* WMO/TD-No. 1555, World Meteorological Organization.
-- Mani, B., et al. (2026). Reask Metryc: A probabilistic wind gust model for tropical cyclone event response with global coverage. *J. Catastrophe Risk and Resilience*, 4:05. [doi:10.63024/wnbk-07j1](https://doi.org/10.63024/wnbk-07j1)
 - OasisLMF. *Open Exposure Data (OED) standard.* https://github.com/OasisLMF/ODS_OpenExposureData
-- Powell, M. D., et al. (2005). State of Florida hurricane loss projection model: atmospheric science component. *J. Wind Eng. Ind. Aerodyn.*, 93, 651–674. [doi:10.1016/j.jweia.2005.05.008](https://doi.org/10.1016/j.jweia.2005.05.008)
+- FEMA. *Hazus Hurricane Model Technical Manual* (versions 5.1 and 7.0), and the Hazus 5.1 damage functions as redistributed by the [NHERI SimCenter](https://github.com/NHERI-SimCenter/DamageAndLossModelLibrary).
 - Sealy, K. S., & Strobl, E. (2017). A hurricane loss risk assessment of coastal properties in the Caribbean: Evidence from the Bahamas. *Ocean Coast. Manag.*, 149, 42–51. [doi:10.1016/j.ocecoaman.2017.09.013](https://doi.org/10.1016/j.ocecoaman.2017.09.013)
 - Vickery, P. J., Skerlj, P. F., & Twisdale, L. A. (2000). Simulation of hurricane risk in the U.S. using empirical track model. *J. Struct. Eng.*, 126(10), 1222–1237. [doi:10.1061/(ASCE)0733-9445(2000)126:10(1222)](https://doi.org/10.1061/(ASCE)0733-9445(2000)126:10(1222))
-- Vickery, P. J., Wadhera, D., Powell, M. D., & Chen, Y. (2009). A hurricane boundary layer and wind field model for use in engineering applications. *J. Appl. Meteor. Climatol.*, 48, 381–405. [doi:10.1175/2008JAMC1841.1](https://doi.org/10.1175/2008JAMC1841.1)
-- Zanaga, D., et al. (2022). *ESA WorldCover 10 m 2021 v200.* [doi:10.5281/zenodo.7254221](https://doi.org/10.5281/zenodo.7254221)
 
 ## License
 

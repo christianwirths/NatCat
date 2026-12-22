@@ -195,7 +195,7 @@ def pipeline(theme):
     # Row 2: what feeds each stage.
     y2 = 300
     feed_x = [x + 150 for x in xs]  # where a feed leaves its box, right of the label
-    names = ("EVENT GENERATION", "OPT-IN MODIFIER", "EXPOSURE", "RISK METRICS")
+    names = ("EVENT GENERATION", "CALIBRATION", "EXPOSURE", "RISK METRICS")
     for x, fx, name in zip(xs, feed_x, names, strict=True):
         o.append("  " + label(t, x, y2 - 12, name, room=fx - x - 8))
     row2 = [
@@ -206,8 +206,8 @@ def pipeline(theme):
             None,
         ),
         (
-            "Land surface",
-            ["land-cover roughness,", "eight wind sectors,", "gust factors"],
+            "Observations",
+            ["NHC wind radii for", "the wind field, storm", "losses for the curve"],
             "purple",
             None,
         ),
@@ -248,7 +248,7 @@ def pipeline(theme):
     )
     # Legend.
     ly = y2 + bh + 38
-    note = "Optional land-surface wind reduction, applied inside the wind hazard"
+    note = "Offline fit to observations, done once"
     fits(note, SIZE["legend"], W - 190)
     o += [
         f'  <line x1="15" y1="{ly - 4}" x2="43" y2="{ly - 4}" stroke="{t["neutral"]}" stroke-width="1.4" '
@@ -277,7 +277,7 @@ def architecture(theme):
         (
             "MODEL COMPONENTS",
             [
-                ("natcat.hazards", ["wind field,", "land surface"], "blue"),
+                ("natcat.hazards", ["parametric wind field,", "motion asymmetry"], "blue"),
                 ("natcat.vulnerability", ["Emanuel curve,", "curve library"], "blue"),
                 ("natcat.exposure", ["OED portfolios,", "LitPop, OSM"], "blue"),
                 ("natcat.stochastic", ["genesis, transitions,", "inland decay"], "blue"),
@@ -287,7 +287,7 @@ def architecture(theme):
             "ENGINE AND FITTING",
             [
                 ("natcat.loss", ["calculator, engine,", "simulation"], "blue"),
-                ("natcat.calibration", ["wind radii, storm", "losses, stations"], "blue"),
+                ("natcat.calibration", ["wind radii, storm", "losses, validation"], "blue"),
             ],
         ),
         (

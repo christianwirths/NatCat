@@ -236,7 +236,7 @@ def plot_wind_profile(
     exponents : tuple[float or None, ...], default (None, 0.5, 1.0, 2.0)
         Rankine decay exponents to compare. ``None`` is natcat's default, the
         intensity-dependent exponent fitted to observed wind radii; 0.5 was
-        the loss-tuned default of natcat 0.1, 1.0 is the classical Rankine
+        the value of an unreleased loss-tuned draft, 1.0 is the classical Rankine
         vortex and 2.0 the original behaviour.
     translation_speed : float, default 15.0
         Storm translation speed (kt) used in the asymmetry panel.
@@ -291,7 +291,7 @@ def plot_wind_profile(
                 caption = f"n = {value:.2f}, intensity-dependent (default)"
             else:
                 value = float(exponent)
-                note = {0.5: ", natcat 0.1", 1.0: ", classical Rankine"}.get(value, "")
+                note = {0.5: ", loss-tuned draft", 1.0: ", classical Rankine"}.get(value, "")
                 caption = f"n = {value:.1f}{note}"
             width = 2.0 if exponent is None else 1.5
             axes[0].plot(radius, _rankine_profile(radius, vmax, rmw, value), color=colour,

@@ -26,46 +26,15 @@ against insured claims.
 - **Climatological RMW.** `willoughby_rmw` gives every storm of a given intensity and latitude the
   same radius, so unusually compact or broad storms are misrepresented.
 - **No duration term.** A footprint keeps only the peak wind at each site, not how long it lasted.
-- **Marine wind by default.** Without a [land surface](land-surface.md), every wind is an over-water
-  1-minute sustained wind at 10 m: 1/0.839 = 1.19 times the land-surface chain's open-terrain
-  wind, and 1/0.71 = 1.4 times the average realised at the validation airports. The calibrated
-  \(v_{\text{half}}\) absorbs that reduction implicitly, which holds only for terrain like the US
-  coastal average.
+- **Marine wind over land.** Every wind is an over-water 1-minute sustained wind at 10 m, applied
+  unchanged over land, so winds inland are too high. The calibrated \(v_{\text{half}}\) absorbs the
+  average reduction implicitly, which holds only for terrain like the US coastal average.
 - **Footprints are sampled in time.** The default 5-minute step is accurate; a 1-hour `freq`
   under-samples compact, fast storms and lowers AAL by about a quarter
   ([Temporal sampling](wind-field.md#temporal-sampling)).
 - **Decaying storms fit the profile poorly.** Tracks run in full by default, but a post-hurricane
   storm with an RMW of 100 nm or more and a flat circulation is poorly represented by a Rankine
   profile. The 50 kt damage threshold keeps most of that error out of the loss.
-
-## Land surface
-
-The [land surface](land-surface.md) is opt-in. Its gaps:
-
-- **The level is validated, the pattern is not.** Against 3,570 station-storm pairs the over-land
-  reduction has the right magnitude with no fitted parameter, but airport stations sample a narrow
-  band of roughness. A single uniform \(z_0\) of 0.3 m fits them better than the land-cover map
-  does (RMSE 3.72 against 4.07 m/s), so the spatial and directional pattern rests on published
-  physics alone.
-- **The gust chain is weaker than the sustained chain.** Over-land sustained wind improves all 24
-  validation storms; the 3-second gust is worse than the marine baseline for 8 of them and
-  under-predicts by 2.25 m/s at stations that saw 30 kt or more. The sustained wind is the primary
-  land basis.
-- **Inflow angle about 13° too small over land.** The modelled wind direction at peak is a median
-  13° clockwise of the observed one. This moves the upwind sector, not the wind speed; storm motion
-  is also left out of the direction.
-- **Land cover postdates the storms.** ESA WorldCover is the 2021 map. Michael flattened about
-  1.13 million ha of timber, so inside its swath the map overstates the roughness the storm met.
-- **Built-up roughness probably too high for US suburbia.** WorldCover class 50 maps to the NLCD
-  developed-intensity classes (\(z_0\) 0.394 m) and ignores developed open space, so winds are
-  likely too low exactly where exposure sits.
-- **Gust factors assume an hourly reference period.** Reading the best-track wind as the strongest
-  minute of ten minutes instead would lower every coefficient by 2–8 %.
-- **Roughness only.** No topographic speed-up, valley channelling or non-neutral stability.
-- **Validation data are biased low at the top.** 21 % of station-storm rows, mostly inside the
-  damage swath, are excluded as suspected outages.
-- **Cost.** Run time ×1.17 for a footprint and ×1.9 for a history against the marine run, and the coefficient grid needs about
-  500 MB of downloads to build once.
 
 ## Vulnerability
 
@@ -74,26 +43,20 @@ The [land surface](land-surface.md) is opt-in. Its gaps:
   portfolio has been validated.
 - **One parameter, seven storms.** The [aggregate curve](vulnerability.md#the-emanuel-damage-function)
   fits only \(v_{\text{half}}\), on seven wind-driven landfalls (bootstrap 90 % interval
-  139–188 kt). It scores 2.43x, worse than the 1.90x of the overtuned natcat 0.1 logistic
+  139–188 kt). It scores 2.43x, worse than the 1.90x of the loss-tuned draft logistic
   ([Calibration](calibration.md)).
 - **No damage below the threshold.** MDR is exactly zero below 50 kt, although tropical-storm-force
   wind fells trees and power lines. The 50 kt itself is asserted by Emanuel (2011), not derived; a
   40 kt threshold fits the seven storms better (2.01x).
-- **Far below Hazus at high wind.** On the gust basis the curve matches the Hazus wood-frame
-  residential building loss ratio between 70 and 90 mph, then falls a factor of 2.5–3 below it at
-  120–150 mph. Michael is modelled at about 6.5 B USD (marine) or 5.3 B USD (land) against 25 B
-  reported. A one-parameter cubic sigmoid is the likely cause.
-- **Land-basis curves are not measurably better.** `land_sustained_1min` and `land_gust_3s` score
-  2.22x and 2.18x against 2.43x, but the paired sign test gives p = 0.23 and Isaias alone carries
-  the gain. The marine set stays the default ([Land surface](land-surface.md)).
-- **Basis mismatch is silent in the library.** `EmanuelVulnerability` warns when fed another wind
-  basis; `LibraryVulnerability` has no basis and does not.
+- **Too flat at high wind.** Michael is modelled at about 6.5 B USD against 25 B reported. A
+  one-parameter cubic sigmoid cannot be steep in the middle and high at the top, the likely cause.
+- **One wind basis.** The curves hold for the over-water 1-minute wind only. Nothing checks this if
+  you supply your own hazard.
 - **No value dependence.** `v_half_slope` is zero, so a 100 k USD rural tile and a 1 bn USD urban
   tile share one curve.
 - **Terrain-exposure convention unresolved.** Hazus curves assume open-terrain winds; NatCat's
   default hazard is effectively marine, so on it the library \(v_{50}\) values are about 15 % too
-  low ([curve library](curve-library.md#shipped-modifiers)). Library losses are likely biased high,
-  and the library has not been re-expressed on the land-surface gust.
+  low ([curve library](curve-library.md#shipped-modifiers)). Library losses are likely biased high.
 - **Coverage 2 uses the building curve.** Fences, yards and canopies are assumed as fragile as the
   building.
 - **No BI outside data centres.** Coverage 4 is zero for `RES`, `COM`, `IND` and `UNK`, so a

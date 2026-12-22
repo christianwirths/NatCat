@@ -390,18 +390,7 @@ Each item below is quantified on the worked-example site.
 - **One occupancy, one peril.** Coverage 4 is zero for non-data-centre locations. Storm surge and
   flood are not modelled, although every documented Manhattan data-centre loss in Sandy was surge.
 - **Marine wind basis.** The curves and \(T_{\text{grid}}\) are evaluated on the package-default
-  marine 1-min wind. On the opt-in [land surface](land-surface.md), Michael's sustained wind at the
-  40 synthetic sites of the [portfolio guide](../user-guide/data-centre-portfolio.md) is a median
-  0.62 of the marine value (0.55–0.98). The data-centre parameters have not been re-expressed on
-  that basis, and a library run is not checked for the mismatch (see the
-  [curve library](curve-library.md) warning).
-
-![Over-land against marine peak wind at the data-centre sites during Hurricane Michael](../assets/figures/dc_land.png#only-light){ width="100%" }
-![Over-land against marine peak wind at the data-centre sites during Hurricane Michael](../assets/figures/dc_land_dark.png#only-dark){ width="100%" }
-*Figure: a, peak over-land 1-min sustained wind and 3-s gust (kt) against peak marine 1-min
-sustained wind (kt) at 40 synthetic data-centre sites during Hurricane Michael (2018); b,
-over-land / marine sustained ratio (dimensionless) across the sites. Land cover: ESA WorldCover
-2021, CC-BY 4.0.*
+  marine 1-min wind, which overstates sustained winds inland.
 
 ## Related pages
 

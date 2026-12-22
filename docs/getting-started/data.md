@@ -1,7 +1,7 @@
 # Data
 
 NatCat reads tracks in the NHC Automated Tropical Cyclone Forecasting (ATCF) format and,
-optionally, exposure from CLIMADA's LitPop dataset and land cover for the land surface.
+optionally, exposure from CLIMADA's LitPop dataset.
 
 ## ATCF best-track archive
 
@@ -73,21 +73,3 @@ request, typically under `~/climada/data/exposures/litpop/`.
 !!! tip "No CLIMADA? Use a synthetic portfolio"
     `natcat.exposure.synthetic_portfolio` generates a random portfolio in a bounding box with no
     extra dependencies. The quickstart and most of the user guide use it.
-
-## Land cover and station winds
-
-The opt-in [land surface](../methodology/land-surface.md) uses two more open datasets. Both are
-downloaded on demand and cached under the data directory; neither is needed unless you opt in.
-
-*Table: Open datasets behind the opt-in land surface, where NatCat caches them and their licence;
-no units.*
-
-| Dataset | Source | Cache | Licence / attribution |
-|---|---|---|---|
-| ESA WorldCover 10 m v200 (2021) | Public AWS bucket, read as cloud-optimised GeoTIFF windows by `natcat.hazards.roughness.load_roughness` (needs the `land` extra) | `<data dir>/raw/worldcover/` | CC-BY 4.0: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium |
-| ASOS/AWOS station winds (METAR/SPECI) | Iowa Environmental Mesonet, Iowa State University, read by `natcat.calibration.load_station_peaks` | `<data dir>/raw/station_winds/` | Open; credit the IEM ASOS archive |
-
-`scripts/build_site_coefficients.py` writes the per-sector coefficient grids to
-`<data dir>/processed/site_coefficients/`. The whole US Gulf and East coast takes about 500 MB of
-WorldCover reads and 8–12 minutes once. A repeat run touches no network, and loading an existing
-`.npz` needs neither the network nor `rasterio`.

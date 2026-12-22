@@ -811,7 +811,7 @@ def plot_damage_functions(
                     zorder=4)  # fmt: skip
             handles.append(
                 Line2D([], [], color=muted, lw=1.3, ls=(0, (4, 2.5)),
-                       label="natcat 0.1 logistic, $10M tile, tuned on losses")
+                       label="Loss-tuned draft logistic, $10M tile")
             )  # fmt: skip
         # The onset rule stops below the key, so it never runs through its text.
         ax.axvline(model.v_thresh_kt, ymax=0.6, color=PALETTE["spine"], lw=0.8,
@@ -877,12 +877,12 @@ def plot_wind_field_fit(
     Panel **a**: the decay exponent implied by each observed wind radius
     (median and inter-quartile range per 10-kt bin of maximum wind, bins with
     at least 20 radii, ``n`` per bin along the bottom) against the fitted
-    linear relation and the single exponent 0.5 of natcat 0.1; the spread of
+    linear relation and the single exponent 0.5 of the loss-tuned draft; the spread of
     the relation over the cross-validation folds is quoted in the panel.
     Panel **b**: ratio of modelled to observed wind radius per
     Saffir-Simpson category (median and inter-quartile range over all
     reported quadrant radii, log scale, ``n`` under each category) for the
-    fitted wind field and for natcat 0.1. One is unbiased; above one the
+    fitted wind field and for the loss-tuned draft. One is unbiased; above one the
     modelled wind field is too wide.
 
     Parameters
@@ -1012,7 +1012,7 @@ def plot_wind_field_fit(
                        lw=0.9, label="Implied by observed radii, median and IQR per 10 kt"),
                 Line2D([], [], color=accent, lw=1.8, label=model_label),
                 Line2D([], [], color=muted, lw=1.2, ls=(0, (4, 2.5)),
-                       label="natcat 0.1, constant n = 0.5"),
+                       label="Loss-tuned draft, constant n = 0.5"),
             ],
             loc="upper left", fontsize=7.5, labelcolor=ink, handlelength=2.0,
             borderaxespad=0.3, labelspacing=0.45,
@@ -1064,7 +1064,7 @@ def plot_wind_field_fit(
                 Line2D([], [], color=accent, marker="o", ms=5.2, mfc=accent, mec=accent, lw=0.9,
                        label=model_label),
                 Line2D([], [], color=muted, marker="s", ms=5.2, mfc=PALETTE["surface"], mec=muted,
-                       mew=1.1, lw=0.9, label="natcat 0.1"),
+                       mew=1.1, lw=0.9, label="Loss-tuned draft"),
             ],
             loc="upper left", fontsize=7.5, labelcolor=ink, handlelength=2.0,
             borderaxespad=0.3, labelspacing=0.45, title="Median and IQR", title_fontsize=7.5,

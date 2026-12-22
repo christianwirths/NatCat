@@ -74,7 +74,7 @@ data centres.
 |---|---|---|
 | `logistic` | \(0\) below `threshold`, else \(\text{scale} \big/ \big(1 + e^{-k(v - v_{50})}\big)\) | Every building and M&E curve |
 | `emanuel` | \(v_n^3 / (1 + v_n^3)\) with \(v_n = \max(v - v_{\text{thresh}}, 0) / (v_{\text{half}} - v_{\text{thresh}})\) | The `UNK` fallback |
-| `value_logistic` | As `logistic`, with \(v_{50}\) rising with \(\log_{10}\) of location value | The legacy natcat 0.1 fallback; none shipped |
+| `value_logistic` | As `logistic`, with \(v_{50}\) rising with \(\log_{10}\) of location value | The legacy loss-tuned draft fallback; none shipped |
 | `table` | Linear interpolation through \((x, y)\), clamped at both ends | Empirical curves; none shipped |
 | `derived` | \(\min\big(\text{cap},\; a \cdot \mathrm{MDR}_{\text{parent}}^{\,b}\big)\) | Contents following the building curve |
 
@@ -85,7 +85,7 @@ whole-storm losses over gridded exposure, not on one building archetype. They ar
 The `emanuel` form is the [calibrated fallback](vulnerability.md#the-emanuel-damage-function), with
 \(v_{\text{thresh}}\) fixed at the literature 50 kt and \(v_{\text{half}}\) fitted to 163 kt.
 `v_half_slope` would let \(v_{\text{half}}\) rise with location value; it ships at zero, so the
-curve does not depend on value. Entry version `2.0` replaces the natcat 0.1 `value_logistic` curve,
+curve does not depend on value. Entry version `2.0` replaces the loss-tuned draft `value_logistic` curve,
 whose parameters were fitted against a wind field that is no longer the default.
 
 A `derived` curve is a power law on its parent's damage ratio, not on wind. The loader resolves
@@ -324,17 +324,12 @@ conditioned on the hardened attribute set a post-2002 code would deliver.
 !!! warning "Terrain exposure of the intensity measure is unresolved"
     NatCat's hazard returns an unadjusted best-track 1-minute wind, effectively a marine exposure.
     The Hazus-derived curves are fitted against open-terrain winds, converted with
-    \(v_{1\text{min,kt}} = v_{\text{gust3s,mph}} / (1.15078 \times 1.23)\). The land-surface chain
-    turns a marine 1-minute wind into an open-terrain 3-second gust of 1.068 times it, so on the
+    \(v_{1\text{min,kt}} = v_{\text{gust3s,mph}} / (1.15078 \times 1.23)\). Published boundary-layer
+    relations (Simiu & Scanlan 1996; Harper et al. 2010) turn a marine 1-minute wind into an open-terrain 3-second gust of 1.068 times it, so on the
     marine wind every \(v_{50}\) above should rise by about 15 % (1.23 / 1.068 = 1.15; 1.12–1.21
     over the published 1.20–1.29 gust factors). No adjustment has been made. The `intensity`
     block of `wtc_v1.yaml` records the question; see
     [Vulnerability parameter research](data-centre-assumptions.md#intensity-measure-and-gust-conversion).
-
-    The opt-in [land surface](land-surface.md) produces the over-land 3-second gust these curves
-    want, but the library has not been re-expressed on it and carries no wind basis of its own:
-    `wtc.fallback.UNK` is the marine parameter set, and a library run is not checked for a basis
-    mismatch the way `EmanuelVulnerability` is.
 
 ## Related pages
 

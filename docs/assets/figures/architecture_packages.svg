@@ -26,8 +26,8 @@
   <rect x="27" y="270" width="199" height="80" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#D0D7DE" stroke-width="1"/>
     <rect x="39" y="284" width="3" height="52" rx="1.5" fill="#0072B2"/>
     <text x="51" y="297.5" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="14" font-weight="600" fill="#1F2328">natcat.hazards</text>
-    <text x="51" y="316.5" font-size="13.5" fill="#59636E">wind field,</text>
-    <text x="51" y="334.5" font-size="13.5" fill="#59636E">land surface</text>
+    <text x="51" y="316.5" font-size="13.5" fill="#59636E">parametric wind field,</text>
+    <text x="51" y="334.5" font-size="13.5" fill="#59636E">motion asymmetry</text>
   <rect x="236" y="270" width="199" height="80" rx="6" fill="#F6F8FA" fill-opacity="1" stroke="#D0D7DE" stroke-width="1"/>
     <rect x="248" y="284" width="3" height="52" rx="1.5" fill="#0072B2"/>
     <text x="260" y="297.5" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="14" font-weight="600" fill="#1F2328">natcat.vulnerability</text>
@@ -55,7 +55,7 @@
     <rect x="248" y="442" width="3" height="52" rx="1.5" fill="#0072B2"/>
     <text x="260" y="455.5" font-family="'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="14" font-weight="600" fill="#1F2328">natcat.calibration</text>
     <text x="260" y="474.5" font-size="13.5" fill="#59636E">wind radii, storm</text>
-    <text x="260" y="492.5" font-size="13.5" fill="#59636E">losses, stations</text>
+    <text x="260" y="492.5" font-size="13.5" fill="#59636E">losses, validation</text>
   <line x1="440.0" y1="521" x2="440.0" y2="548" stroke="#0072B2" stroke-width="1.5" marker-end="url(#al-blue)"/>
   <rect x="15" y="552" width="850" height="124" rx="8" fill="none" stroke="#AFB8C1" stroke-width="1" stroke-dasharray="3 3"/>
   <text x="29" y="576" font-size="12" font-weight="600" fill="#59636E" letter-spacing="1">ANALYTICS AND OUTPUT</text>

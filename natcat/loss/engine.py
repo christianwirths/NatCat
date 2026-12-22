@@ -58,7 +58,7 @@ from ..vulnerability.curve_library import LibraryVulnerability
 from ..vulnerability.datacentre import DataCentreModel
 from ..vulnerability.uncertainty import UncertaintyConfig, draw_uniform
 
-__all__ = ["COVERAGES", "LossEngine", "LossResult", "warn_on_intensity_basis_mismatch"]
+__all__ = ["COVERAGES", "LossEngine", "LossResult"]
 
 logger = logging.getLogger(__name__)
 
@@ -75,36 +75,6 @@ _WTC_ALIASES: frozenset[str] = frozenset({"WTC", "TC"})
 
 #: Column holding the modelled downtime, present whenever a data-centre model is configured.
 BI_DAYS_COLUMN: str = "bi_days"
-
-
-def warn_on_intensity_basis_mismatch(vulnerability: object, hazard: object) -> None:
-    """Warn if a vulnerability model's wind basis is not the hazard's.
-
-    A damage curve is a function of *a* wind speed. Feeding a curve fitted on
-    the over-water 1-minute sustained wind with an over-land wind (or the
-    reverse) is silently wrong by a large factor -- Hurricane Michael comes
-    out at $0.90 B instead of $5.33 B -- because both are just knots and
-    nothing in the arithmetic objects.
-
-    Duck-typed on purpose, in both directions: only a vulnerability model that
-    exposes ``check_intensity_basis`` is asked (today
-    :class:`~natcat.vulnerability.EmanuelVulnerability`; the curve library has
-    no basis of its own yet), and what it is asked about is any object with
-    the optional ``land_surface`` / ``intensity_measure`` attributes. The
-    default marine path -- a hazard with no land surface and a curve on the
-    marine basis -- says nothing at all.
-
-    Parameters
-    ----------
-    vulnerability : object
-        The damage model. Anything without ``check_intensity_basis`` is
-        skipped, including ``None``.
-    hazard : object
-        The hazard the intensities come from.
-    """
-    check = getattr(vulnerability, "check_intensity_basis", None)
-    if callable(check):
-        check(hazard)
 
 
 def _ground_up_column(coverage: int) -> str:
@@ -797,13 +767,6 @@ class LossEngine:
             If a single hazard model models a different peril, or a mapping
             keys two hazard models to the same peril.
 
-        Warns
-        -----
-        UserWarning
-            If the vulnerability model (or the data-centre model) knows which
-            wind basis it was calibrated on and the hazard produces another
-            one; see :func:`warn_on_intensity_basis_mismatch`.
-
         Notes
         -----
         Locations whose ``LocPerilsCovered`` excludes the peril still get a
@@ -837,8 +800,6 @@ class LossEngine:
         for peril in self.perils:
             # Only WTC gets here: _check_perils() rejected everything else.
             hazard = self._resolve_hazard(hazards, peril)
-            warn_on_intensity_basis_mismatch(self.vulnerability, hazard)
-            warn_on_intensity_basis_mismatch(self.datacentre, hazard)
             intensity = np.asarray(
                 hazard.compute_intensity(portfolio.coords), dtype=np.float64
             ).ravel()

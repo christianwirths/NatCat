@@ -173,7 +173,7 @@ def main() -> None:
     )
     print(f"Shipped defaults: factor error {shipped['factor_error']:.3f}x, bias by category "
           f"{ {k: round(v, 2) for k, v in shipped['by_category'].items()} }")  # fmt: skip
-    print(f"natcat 0.1      : factor error {legacy['factor_error']:.3f}x, bias by category "
+    print(f"loss-tuned draft: factor error {legacy['factor_error']:.3f}x, bias by category "
           f"{ {k: round(v, 2) for k, v in legacy['by_category'].items()} }")  # fmt: skip
 
     render_figure(

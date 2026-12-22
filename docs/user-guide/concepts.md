@@ -10,7 +10,7 @@ it; no units.*
 
 | Component | Question | NatCat class/function |
 |---|---|---|
-| Hazard | How intense is the peril at this location? | `natcat.hazards.TropicalCycloneHazard`, optionally with a [land surface](../methodology/land-surface.md) (`SiteCoefficients`) |
+| Hazard | How intense is the peril at this location? | `natcat.hazards.TropicalCycloneHazard` |
 | Vulnerability | What fraction of value is damaged at that intensity? | `natcat.vulnerability.EmanuelVulnerability` ([calibrated aggregate curve](../methodology/vulnerability.md)), `LibraryVulnerability` ([curve library](../methodology/curve-library.md)), `DataCentreModel`, `ValueDependentVulnerability`, `WindVulnerability` |
 | Exposure | What value is at risk, and where? | `natcat.exposure.Portfolio` (OED), `synthetic_portfolio`, `load_litpop_exposure` |
 | Loss | Combine the three into ground-up loss | `natcat.loss.LossEngine` (per coverage), `LossCalculator` |

@@ -7,8 +7,7 @@ pages describe what the model does; this one explains why.
 
 The shipped values live in `natcat/vulnerability/library/wtc_v1.yaml` (curves and modifiers) and
 `wtc_datacentre_v1.yaml` (everything else). Research date: 17 September 2026; all URLs accessed
-on that date. Section numbers (§) refer to the Hazus 7.0 Technical Manual; the
-[land-surface page](land-surface.md) cites Hazus 5.1, whose numbering may differ.
+on that date. Section numbers (§) refer to the Hazus 7.0 Technical Manual.
 
 !!! warning "Research values, not calibrated parameters"
     No OED-native data-centre calibration cases exist. Treat data-centre losses from this parameter
@@ -78,8 +77,8 @@ ESDU gust model, validated for hurricanes by
 [Vickery & Skerlj (2005), J. Struct. Eng. 131(5):825–832](https://ascelibrary.org/doi/10.1061/%28ASCE%290733-9445%282005%29131%3A5%28825%29):
 the hourly-to-3-second factor is 1.57 at 4 m (§5.1) and ≈1.52 at 10 m, the 1-minute/hourly ratio
 ≈1.24, so 1.52 / 1.24 = 1.23. The published TC range is 1.20–1.29; ±4 % moves every \(v_{50}\) by
-±4–5 kt. NatCat's [land surface](land-surface.md), built on Harper, Kepert & Ginger (2010), gives
-1.273 at \(z_0\) = 0.03 m; the curves keep the 1.23 they were extracted with.
+±4–5 kt. Harper, Kepert & Ginger (2010) give about 1.27 at
+\(z_0\) = 0.03 m; the curves keep the 1.23 they were extracted with.
 
 Hazus carries roughness as a building attribute (TERRAINID 1–5 = z0 0.03 / 0.15 / 0.35 / 0.70 /
 1.00 m). NatCat's default hazard has no roughness correction, so it is built into each curve: z0 = 0.35 m
@@ -90,12 +89,11 @@ wind, because rougher terrain raises the gust factor and debris count; this is H
 an extraction artefact.
 
 **Exposure mismatch (unresolved).** NatCat's default hazard returns an unadjusted best-track wind,
-effectively a marine exposure, while the curves assume open terrain. The land-surface chain turns a
-marine 1-minute wind into an open-terrain 3-second gust of 1.068 times it (sustained coefficient
+effectively a marine exposure, while the curves assume open terrain. Published boundary-layer relations
+(Simiu & Scanlan 1996; Harper et al. 2010) turn a marine 1-minute wind into an open-terrain 3-second gust of 1.068 times it (sustained coefficient
 0.839, gust factor 1.273), so on the marine wind every \(v_{50}\) should rise by about 15 %
 (1.23 / 1.068 = 1.15; 1.12–1.21 over the published gust factors). No adjustment has been made. The factor is high confidence; its applicability is
-medium. The opt-in [land surface](land-surface.md) produces an over-land 3-second gust, the basis
-Hazus uses, but these curves have not been re-expressed on it.
+medium.
 
 ## Source data and extraction
 

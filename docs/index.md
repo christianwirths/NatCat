@@ -21,15 +21,6 @@ radii, gives maximum sustained wind at any set of coordinates.
 
 <div markdown>
 
-**Land surface**
-
-An opt-in conversion of the over-water wind to an over-land sustained wind or 3-second gust,
-from ESA WorldCover land cover and wind direction.
-
-</div>
-
-<div markdown>
-
 **Vulnerability**
 
 The calibrated Emanuel (2011) damage function, and a versioned YAML curve library that carries
@@ -96,12 +87,11 @@ plotting.plot_footprint(result, extent=(-87.5, -83.5, 28.0, 31.5), portfolio=por
 ## Validation at a glance
 
 *Table: What each model component is checked against, and the headline error; factor errors
-are dimensionless (modelled / observed), wind errors in m/s or kt as stated.*
+are dimensionless (modelled / observed), wind errors in kt.*
 
 | Component | Observations | Metric | Result |
 |---|---|---|---|
 | Wind field | 5,254 NHC wind radii, 131 Atlantic hurricanes (2004–2020) | Typical factor error on radii | 1.54× (1.54× cross-validated) |
-| Land surface | 3,570 station–storm peak winds (ASOS/AWOS) | RMSE of the 1-min sustained peak | 4.07 m/s (8.33 m/s without it) |
 | Storm loss | 7 wind-driven US landfalls | Typical factor error on loss | 2.43× (2.83× leave-one-out) |
 | Inland decay | 6,762 over-land fixes after landfall (1900–2020) | RMSE of the maximum wind | 8.7 kt |
 | Stochastic event set | – | – | Not validated |

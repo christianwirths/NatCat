@@ -28,7 +28,7 @@ from .exposure import (
     synthetic_portfolio,
 )
 from .financial import EPCurve, ExceedanceProbability
-from .hazards import SiteCoefficients, TropicalCycloneHazard
+from .hazards import TropicalCycloneHazard
 from .loss import LossCalculator, LossEngine, LossResult, LossSimulator, SimulationResults
 from .stochastic import SyntheticTCCatalog
 from .tracks import load_best_track
@@ -59,7 +59,6 @@ __all__ = [
     "LossResult",
     "LossSimulator",
     "SimulationResults",
-    "SiteCoefficients",
     "SyntheticTCCatalog",
     "TropicalCycloneHazard",
     "WindVulnerability",

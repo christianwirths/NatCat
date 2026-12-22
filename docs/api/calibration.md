@@ -32,10 +32,6 @@ vulnerability model, and the calibration figures. The calibrated damage function
 
 ::: natcat.calibration.hazard
 
-## natcat.calibration.station_winds
-
-::: natcat.calibration.station_winds
-
 ## natcat.vulnerability.value
 
 ::: natcat.vulnerability.value

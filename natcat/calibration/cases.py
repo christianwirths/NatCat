@@ -352,10 +352,8 @@ def cached_cases(
         caller's own description of the hazard configuration, including the
         *contents* of anything it reads off disk. A cache whose sidecar
         fingerprint differs from this one, or that has no sidecar at all, is
-        rebuilt rather than reused. Rebuilding a land-surface coefficient grid
-        with a different roughness table, fetch or aggregation leaves the file
-        name unchanged, so keying on the path alone silently reused stale
-        footprints; use :func:`file_fingerprint` on the grid plus whatever
+        rebuilt rather than reused. For inputs read from
+        disk, use :func:`file_fingerprint` on the file plus whatever
         settings the factory carries. ``None`` skips the check and restores the
         pre-0.2 behaviour, where the caller is wholly responsible for using one
         path per configuration.

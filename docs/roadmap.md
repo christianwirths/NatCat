@@ -8,11 +8,8 @@ Planned work, roughly in priority order.
   makes the loss tail too heavy.
 - A storm-size predictor. Intensity and RMW alone leave a factor of 1.54 scatter on observed wind
   radii.
-- Validate the [land surface](methodology/land-surface.md)'s spatial and directional pattern
-  (non-airport mesonets, the WeatherFlow coastal network, FCMP towers, post-storm damage
-  footprints). Only its level is validated today.
-- Make the land surface the default once its pattern is validated. The seven calibration storm
-  totals cannot tell the marine and land bases apart.
+- Terrain: an over-land wind reduction and gusts from land cover. In development; its spatial pattern is
+  not validated yet.
 - Validate the stochastic event set against the historical record: landfall rates by coast
   segment, landfall intensity and the RMW distribution (see the
   [validation summary](validation.md)).
@@ -20,9 +17,8 @@ Planned work, roughly in priority order.
 
 ## Vulnerability
 
-- A damage curve with more shape. The one-parameter cubic sits a factor 1.6 below the Hazus
-  residential curve at 100 mph gusts and 2.5–3 below at 120–150 mph, and Michael stays
-  under-modelled.
+- A damage curve with more shape. The one-parameter cubic is too flat at high wind, and Michael
+  stays under-modelled.
 - OED-native calibration cases: the curve library's per-occupancy curves are transferred Hazus
   analogues, not fitted to claims.
 - Data centres: a cooling/make-up-water term, generator and transfer-switch reliability, and a

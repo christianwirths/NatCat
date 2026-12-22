@@ -107,7 +107,6 @@ nav:
   - Methodology:
       - Stochastic track generator: methodology/stochastic-track-generator.md
       - Wind field: methodology/wind-field.md
-      - Land surface: methodology/land-surface.md
       - Vulnerability: methodology/vulnerability.md
       - Curve library: methodology/curve-library.md
       - Data-centre model: methodology/data-centre.md

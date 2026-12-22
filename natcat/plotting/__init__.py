@@ -10,8 +10,6 @@ Public surface
 - Curves (no cartopy dependency): ``plot_wind_profile``, ``plot_vulnerability``,
   ``plot_curve_library``, ``plot_rmw_heuristic``, ``plot_annual_loss_distribution``,
   ``plot_ep_curve``.
-- Land surface (no cartopy dependency): ``plot_wind_field_panels``, ``plot_damage_comparison``,
-  ``plot_site_coefficient_map``, ``plot_station_validation``, ``plot_site_wind_reduction``.
 - Data centres (no cartopy dependency): ``plot_datacentre_components``,
   ``plot_datacentre_timeline``, ``plot_datacentre_wind_response``, ``plot_datacentre_tiers``,
   ``plot_datacentre_event``.
@@ -49,13 +47,6 @@ from natcat.plotting.datacentre import (
     plot_datacentre_tiers,
     plot_datacentre_timeline,
     plot_datacentre_wind_response,
-)
-from natcat.plotting.land_surface import (
-    plot_damage_comparison,
-    plot_site_coefficient_map,
-    plot_site_wind_reduction,
-    plot_station_validation,
-    plot_wind_field_panels,
 )
 from natcat.plotting.maps import (
     base_map,
@@ -107,7 +98,6 @@ __all__ = [
     "plot_catalog",
     "plot_catalog_comparison",
     "plot_curve_library",
-    "plot_damage_comparison",
     "plot_datacentre_components",
     "plot_datacentre_event",
     "plot_datacentre_tiers",
@@ -118,12 +108,8 @@ __all__ = [
     "plot_genesis",
     "plot_land_decay",
     "plot_rmw_heuristic",
-    "plot_site_coefficient_map",
-    "plot_site_wind_reduction",
-    "plot_station_validation",
     "plot_track",
     "plot_vulnerability",
-    "plot_wind_field_panels",
     "plot_wind_profile",
     "save",
     "style_context",

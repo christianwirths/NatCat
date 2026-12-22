@@ -1,6 +1,6 @@
 # Plotting
 
-`natcat.plotting` draws tracks, footprints, curves, calibration and land-surface diagnostics and
+`natcat.plotting` draws tracks, footprints, curves, calibration diagnostics and
 animations in one house style, with a light and a dark theme.
 
 ## House style
@@ -113,29 +113,6 @@ plotting.plot_hazard_grid(grid)                                # diagnostic: err
 ```
 
 See [Calibration](calibration.md) for the inputs and what each figure shows.
-
-## Land surface
-
-```python
-plotting.plot_wind_field_panels(fields, lat=lat, lon=lon, track=track)   # footprints on one colour scale
-plotting.plot_damage_comparison(reference, land, extent=extent)          # damage on two wind bases and their ratio
-plotting.plot_site_coefficient_map(coefficients, sector=0)               # one sector of a SiteCoefficients grid
-plotting.plot_station_validation(frame)                                  # modelled vs observed station winds
-```
-
-*Table: Land-surface plotting functions and their input; winds in kt unless the input says
-otherwise.*
-
-| Function | Input |
-|---|---|
-| `plot_wind_field_panels` | Mapping of panel title to an `(nlat, nlon)` field, e.g. the marine, over-land sustained and over-land gust footprints of one storm |
-| `plot_damage_comparison` | Two `LossCalculator.compute` results for the same portfolio; the third panel is their tile ratio on a diverging log scale |
-| `plot_site_coefficient_map` | A `SiteCoefficients` grid and a sector index (omitted: mean over sectors); `measure="gust_3s"` maps the gust table |
-| `plot_station_validation` | The frame `scripts/validate_land_wind.py` builds |
-
-A figure that shows land cover must carry the ESA WorldCover CC-BY attribution, and one that shows
-station winds must name the Iowa Environmental Mesonet ASOS archive; pass both through
-`add_source_note`. See [Land surface](../methodology/land-surface.md).
 
 ## Data centres and the curve library
 

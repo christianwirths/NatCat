@@ -42,8 +42,6 @@ no units.*
 | Dataset | Used for | Licence / attribution |
 |---|---|---|
 | NHC ATCF best tracks | Tracks, wind radii, the stochastic model | US public domain; credit NOAA National Hurricane Center |
-| ESA WorldCover 10 m v200 (2021) | Opt-in land surface | CC-BY 4.0: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium |
-| Iowa Environmental Mesonet ASOS/AWOS archive | Land-surface validation | Open; credit the IEM ASOS archive, Iowa State University |
 | CLIMADA LitPop | Exposure for calibration and examples | See the CLIMADA documentation; cite Eberenz et al. (2020) |
 | OpenStreetMap | Data-centre site locations | © OpenStreetMap contributors, ODbL |
 

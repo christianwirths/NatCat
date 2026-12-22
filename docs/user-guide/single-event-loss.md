@@ -80,77 +80,6 @@ wind. `result` adds `intensity`, `damage_ratio` and `loss` to the portfolio colu
 ([loss result](data-model.md#loss-result)). `total_loss` raises `RuntimeError` before `compute`
 is called.
 
-## Opt in: the land surface
-
-By default the hazard applies the over-water wind to land unchanged. The optional
-[land surface](../methodology/land-surface.md) converts it to an over-land 1-minute sustained wind
-or 3-second gust, from the land cover upwind of each site, per wind-direction sector. It is off by
-default and changes no existing result.
-
-**1. Build a coefficient grid once.** This reads ESA WorldCover 10 m over HTTPS and needs the
-`land` extra (`pip install -e ".[land]"`, which adds `rasterio`). The first run downloads a few
-hundred megabytes; everything is cached.
-
-```bash
-python scripts/build_site_coefficients.py --storms all                    # the calibration region
-python scripts/build_site_coefficients.py --bounds 28.0 33.5 -88.0 -82.0  # or your own box (lat, lat, lon, lon)
-```
-
-```python
-from natcat.config import get_data_dir
-from natcat.hazards import SiteCoefficients
-
-land = SiteCoefficients.load(
-    get_data_dir() / "processed" / "site_coefficients"
-    / "all_esa_worldcover_s8_f3_built_up_r0.002_t150.npz"
-)
-```
-
-**2. Pass it to the hazard.** Open-water cells and locations outside the grid keep the marine wind.
-
-```python
-hazard = TropicalCycloneHazard(track, land_surface=land)                      # over-land sustained
-gust_hazard = TropicalCycloneHazard(track, land_surface=land, intensity_measure="gust_3s")
-```
-
-**3. Use the damage curve for that wind.** `for_hazard` reads the wind basis off the hazard and
-returns the curve calibrated on it.
-
-```python
-vulnerability = EmanuelVulnerability.for_hazard(hazard)
-result = LossCalculator(hazard, vulnerability).compute(portfolio)
-```
-
-*Table: Calibrated damage curve per wind basis; \(v_{\text{thresh}}\) and \(v_{\text{half}}\) in
-kt on that basis's own wind.*
-
-| Basis | Hazard | \(v_{\text{thresh}}\) / \(v_{\text{half}}\) (kt) |
-|---|---|---|
-| `marine_1min` | `TropicalCycloneHazard(track)` | 50 / 163 |
-| `land_sustained_1min` | `land_surface=land` | 34 / 118 |
-| `land_gust_3s` | `land_surface=land, intensity_measure="gust_3s"` | 43.5 / 168 |
-
-`LossCalculator` and `LossEngine` warn once when the curve and the hazard are on different bases
-(`vulnerability.check_intensity_basis(hazard, strict=True)` raises instead). An over-water curve
-fed an over-land wind under-states Michael's loss to $0.90 B. `SiteCoefficients.at` warns when more
-than 5 % of locations fall outside the grid; the usual cause is longitudes on the 0–360 convention.
-For a stochastic run, pass `hazard_params={"land_surface": land}` to `LossSimulator`.
-
-!!! warning "Land-basis numbers are not comparable with marine ones"
-    \(v_{\text{half}} = 118\) kt on the land sustained basis is not "below the published
-    145–173 kt": those values are on the over-water basis. Michael comes out at $5.3 B on the land
-    sustained basis against $6.5 B on the marine basis, with the loss shifted towards the coast. At
-    seven calibration storms the land curve does not fit measurably better than the marine one; the
-    case for it is the station-wind validation. The land surface multiplies run time by about 1.17
-    on a footprint and 1.9 on a history.
-
-![Damage evolution of Hurricane Michael on the over-land wind](../assets/animations/michael_damage_evolution_land.gif#only-light){ width="100%" }
-![Damage evolution of Hurricane Michael on the over-land wind](../assets/animations/michael_damage_evolution_land_dark.gif#only-dark){ width="100%" }
-*Figure: damage ratio of Hurricane Michael as it builds up on the over-land 1-min sustained wind,
-with the curve calibrated on that wind; the marine-wind version is under
-[Time-evolving loss](#time-evolving-loss). The wind overlay stops at the coastline and thins
-inland. Land cover: ESA WorldCover 2021, CC-BY 4.0.*
-
 ## Time-evolving loss
 
 `compute_history` returns the loss at each requested timestamp:
@@ -186,13 +115,11 @@ currency (USD for the legacy frame).*
 
 | Signature | Returns |
 |---|---|
-| `TropicalCycloneHazard(track, *, vortex="rankine", asymmetry_factor=0.35, decay_exponent=None, vmax_includes_motion=True, land_surface=None, intensity_measure="sustained_1min", inflow_angle_deg=22.6, chunk_size=200_000)` | hazard; `chunk_size` caps the (track point × location) elements evaluated per chunk, to bound memory |
+| `TropicalCycloneHazard(track, *, vortex="rankine", asymmetry_factor=0.35, decay_exponent=None, vmax_includes_motion=True, chunk_size=200_000)` | hazard; `chunk_size` caps the (track point × location) elements evaluated per chunk, to bound memory |
 | `hazard.compute_intensity(coords)` | `(N,)` max wind speed (kt) |
 | `hazard.compute_intensity_history(coords, times)` | `(T, N)` running maximum at each time |
 | `hazard.compute_intensity_snapshots(coords, times)` | `(T, N)` instantaneous wind at each time |
-| `SiteCoefficients.load(path)` | land-surface coefficient grid (opt-in) |
-| `EmanuelVulnerability.calibrated(basis="marine_1min")` | calibrated curve for a basis |
-| `EmanuelVulnerability.for_hazard(hazard)` | calibrated curve for the hazard's wind basis |
+| `EmanuelVulnerability.calibrated()` | calibrated curve |
 | `LossCalculator(hazard, vulnerability)` | calculator |
 | `calculator.compute(portfolio)` | loss DataFrame (legacy frame) or `LossResult` (`Portfolio`); sets `.results` |
 | `calculator.compute_history(portfolio, times)` | long-format loss DataFrame with `time` |

@@ -52,7 +52,7 @@ the script prints.*
 ## Next steps
 
 - [Single-event loss](../user-guide/single-event-loss.md): track options, time-evolving loss
-  (`compute_history`), animations, the opt-in land surface.
+  (`compute_history`), animations.
 - [Stochastic event set](../user-guide/stochastic-event-set.md): synthetic catalog and
   multi-year simulation with `LossSimulator`.
 - [Financial metrics](../user-guide/financial-metrics.md): AEP, OEP, return periods and AAL.

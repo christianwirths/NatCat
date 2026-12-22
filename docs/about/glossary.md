@@ -16,7 +16,6 @@ term.*
 | Factor error | Typical modelled / observed ratio, \(10^{\text{RMSE}}\) of the \(\log_{10}\) ratios; 1.0 is perfect | – |
 | GPD | Generalised Pareto distribution, fitted to the losses above `tail_quantile` to extrapolate the EP tail | – |
 | Ground-up / gross loss | Loss before / after location deductibles and limits | USD |
-| Intensity basis | Which wind a number is: `marine_1min` (over-water 1-min sustained, the default), `land_sustained_1min` or `land_gust_3s`; a damage curve is only valid on the basis it was calibrated on | – |
 | kt | Knot, 1 nautical mile per hour (0.514 m/s); all wind speeds are 1-min sustained at 10 m unless a gust is stated | kt |
 | LitPop | CLIMADA's gridded asset-value dataset (nightlights × population) | USD per tile |
 | MDR | Mean damage ratio: expected loss as a fraction of the exposed value | – (0–1) |

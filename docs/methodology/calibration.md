@@ -115,7 +115,7 @@ the CLIMADA default that Eberenz et al. (2021) take from Sealy & Strobl (2017); 
 ![Calibrated damage function against the published range](../assets/figures/calibration_curves_dark.png#only-dark){ width="100%" }
 *Figure: mean damage ratio (dimensionless) against 1-min sustained over-water wind (kt): the
 calibrated Emanuel curve, the published values (145–173 kt: CLIMADA default after Sealy & Strobl
-2017; Eberenz et al. 2021 NA2), the bootstrap 90 % interval (139–188 kt) and the legacy natcat 0.1
+2017; Eberenz et al. 2021 NA2), the bootstrap 90 % interval (139–188 kt) and the legacy loss-tuned
 logistic (dashed); grey rules mark C1–C5.*
 
 ### Per storm
@@ -173,16 +173,33 @@ losses several billion more. Isaias (0.24) shows the same effect across the Nort
 | `v_half` on all 19 storms | 138.7 kt | 2.46x | 2.60x |
 | `v_half` + `v_thresh` on 7 storms | 40.6 kt / 194 kt | 2.01x | 2.41x |
 | `v_half` + value slope on 7 storms | 100 kt (on its bound) + 27 kt/decade | 2.08x | 2.31x |
-| natcat 0.1 logistic, not refitted, on the new wind field | - | 1.90x | - |
+| Loss-tuned draft logistic, not refitted, on the new wind field | - | 1.90x | - |
 
 - All 19 storms: \(v_{\text{half}}\) drops 24 kt as the wind model absorbs surge and flood.
 - Free \(v_{\text{thresh}}\): a flatter, wider curve. The threshold stays at the literature value.
 - Value slope: \(v_{\text{half}}\) hits its lower bound, a sign of overfitting, so the slope stays
   at zero.
 
+### Against the released version 0.1.0
+
+*Table: typical factor error on storm loss (dimensionless, 1 is perfect) of natcat 0.1.0 with its
+defaults and of this version, same 19 landfalls, LitPop exposure, losses GDP-normalised to 2018 USD.*
+
+| Storms | natcat 0.1.0 | This version |
+|---|---|---|
+| 7 wind-driven (fitted) | 5.09x | 2.43x (2.83x leave-one-out) |
+| 12 mixed-driver (not fitted) | 6.04x | 3.41x |
+| All 19 | 5.68x | 3.05x |
+
+Most of the gain comes from the wind field and track handling: the 0.1.0 damage curve on the new wind
+scores 2.10x on the seven storms and 3.34x on all 19. Not every storm improves. Michael's
+modelled/observed ratio falls from 0.64 to 0.26.
+
 ### The trade-off
 
-natcat 0.1 fitted the wind field and a five-parameter logistic curve to the same 19 loss totals.
+An unreleased earlier calibration, called the loss-tuned draft in these docs, took another route.
+
+The loss-tuned draft fitted the wind field and a five-parameter logistic curve to the same 19 loss totals.
 The totals matched, but a wind field about twice too wide was offset by a flattened curve capped at
 53 % damage.
 
@@ -234,10 +251,10 @@ v_{50}(\text{tiv}) = v_{50,\text{ref}} + v_{50,\text{slope}} \Big(\log_{10}(\tex
 \]
 
 with five calibratable scalars (`threshold_kt`, `v50_ref`, `v50_slope`, `k`, `scale`).
-`CALIBRATED_PARAMS` are the natcat 0.1 values, fitted against the natcat 0.1 wind field, and are
+`CALIBRATED_PARAMS` are the loss-tuned draft values, fitted against the loss-tuned draft wind field, and are
 inconsistent with the current hazard. `ValueDependentVulnerability.calibrated()` therefore emits a
 `DeprecationWarning`; use `ValueDependentVulnerability(**CALIBRATED_PARAMS)` to reproduce a
-natcat 0.1 result. The class remains a fittable model if your loss data can identify five
+loss-tuned draft result. The class remains a fittable model if your loss data can identify five
 parameters.
 
 ## Limitations
@@ -254,9 +271,8 @@ parameters.
   not transfer cleanly to a portfolio valued on another basis (e.g. insured TIV). Michael's 0.26
   ratio is this effect.
 - **Wind basis.** The shipped \(v_{\text{half}}\) belongs to the default over-water wind, with no
-  land-roughness reduction; it absorbs that reduction rather than modelling it. With a
-  [land surface](land-surface.md) the curve must be refitted on the new wind basis
-  (`EmanuelVulnerability.calibrated(basis)`).
+  land-roughness reduction; it absorbs that reduction rather than modelling it. Winds
+  on another basis (gusts, over-land winds) need a curve refitted on them.
 - **Unaudited data.** The bundled losses were transcribed from TCR summaries and not independently
   audited. Check them against the reports, or supply your own via `load_observed_losses(path=...)`.
 

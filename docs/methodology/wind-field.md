@@ -4,8 +4,7 @@ The hazard model is a parametric Rankine vortex with a first-order storm-motion 
 evaluated at every track point and reduced to the maximum wind per location. Its two free
 components, an intensity-dependent decay exponent and the asymmetry factor, are fitted to observed
 NHC wind radii, never to losses. Defaults: \(n = 0.55 + 0.27\,(v - 100)/100\), asymmetry factor
-0.35, radius of maximum wind from Willoughby et al. (2006), track sampled every 5 minutes. An
-opt-in [land surface](land-surface.md) adds terrain roughness and gusts.
+0.35, radius of maximum wind from Willoughby et al. (2006), track sampled every 5 minutes.
 
 ## Rankine vortex
 
@@ -49,7 +48,7 @@ float forces one exponent for every storm.
 | Exponent | Interpretation |
 |---|---|
 | `None` (default) | The relation above: 0.47 at 70 kt, 0.55 at 100 kt, 0.69 at 150 kt |
-| `0.5` | natcat 0.1's single value; unbiased at Category 1, 1.9x too wide at Category 5 |
+| `0.5` | The loss-tuned draft's single value; unbiased at Category 1, 1.9x too wide at Category 5 |
 | `1.0` | Classical Rankine vortex |
 | `2.0` | Steeper than observed; the original pre-calibration default |
 
@@ -96,7 +95,7 @@ v_{\text{sym,max}} = \max\big(v_{\max} - f \cdot v_t,\; 0.5\,v_{\max}\big)
 \]
 
 (`symmetric_vmax`), so the peak of the total field equals the best-track \(v_{\max}\).
-`vmax_includes_motion=False` adds the motion term on top instead, as natcat 0.1 did.
+`vmax_includes_motion=False` adds the motion term on top instead, as 0.1.0 did.
 
 ```python
 from natcat.hazards.wind_field import motion_asymmetry, symmetric_vmax
@@ -143,7 +142,7 @@ J = \operatorname{mean}\Big[\big(\log_{10}(R_{\text{model}} / R_{\text{obs}})\bi
 | Fitted | 0.556 | 0.273 | 0.348 | 1.542x |
 | Shipped (rounded) | 0.55 | 0.27 | 0.35 | 1.542x |
 | 4-fold cross-validation, whole storms held out | 0.554–0.560 | 0.270–0.279 | 0.337–0.352 | 1.545x |
-| natcat 0.1 (`exponent=0.5`, `f=0.3`) | - | - | - | 1.624x |
+| Loss-tuned draft (`exponent=0.5`, `f=0.3`) | - | - | - | 1.624x |
 
 Cross-validated and in-sample error agree and the fold parameters are stable. The main gain over
 a single exponent of 0.5 is the bias by intensity:
@@ -152,18 +151,18 @@ a single exponent of 0.5 is the bias by intensity:
 
 | Median modelled/observed radius | C1 | C2 | C3 | C4 | C5 |
 |---|---|---|---|---|---|
-| natcat 0.1 | 1.00 | 1.24 | 1.35 | 1.53 | 1.92 |
+| Loss-tuned draft | 1.00 | 1.24 | 1.35 | 1.53 | 1.92 |
 | Shipped (0.55 / 0.27 / 0.35) | 1.00 | 1.11 | 1.10 | 1.05 | 1.04 |
 
 All numbers on this page are for the shipped, rounded parameters; the unrounded fit gives
 1.00/1.10/1.08/1.04/1.00. By threshold the shipped set gives 1.07 at 34 kt, 0.97 at 50 kt and 1.07
 at 64 kt. For Hurricane Michael at landfall (10 Oct 2018, 17:30 UTC, 140 kt, RMW 10 nm), observed
-mean 34/50/64 kt radii were about 102/60/30 nm; natcat 0.1 modelled 236/109/67 nm.
+mean 34/50/64 kt radii were about 102/60/30 nm; the loss-tuned draft modelled 236/109/67 nm.
 
 ![Decay exponent and wind-radius bias, before and after the fit](../assets/figures/wind_field_fit.png#only-light){ width="100%" }
 ![Decay exponent and wind-radius bias, before and after the fit](../assets/figures/wind_field_fit_dark.png#only-dark){ width="100%" }
 *Figure: a, the decay exponent implied by observed radii (dimensionless) against maximum sustained
-wind (kt), with the shipped relation and the constant 0.5 of natcat 0.1; b, median
+wind (kt), with the shipped relation and the constant 0.5 of the loss-tuned draft; b, median
 modelled/observed radius (dimensionless) per Saffir–Simpson category for both wind fields.*
 
 The remaining 1.54x is storm-size variability that intensity and RMW cannot predict. NHC quadrant
@@ -205,7 +204,7 @@ at 15/25/35°N against the step table (dashed).*
 
 ## Footprint computation
 
-`max_wind_footprint(track, coords, *, vortex="rankine", asymmetry_factor=DEFAULT_ASYMMETRY_FACTOR, exponent=DEFAULT_DECAY_EXPONENT, vmax_includes_motion=True, land_surface=None, intensity_measure="sustained_1min", chunk_size=200_000)`
+`max_wind_footprint(track, coords, *, vortex="rankine", asymmetry_factor=DEFAULT_ASYMMETRY_FACTOR, exponent=DEFAULT_DECAY_EXPONENT, vmax_includes_motion=True, chunk_size=200_000)`
 evaluates the wind at every (track point, location) pair and keeps the maximum per location:
 
 \[
@@ -245,18 +244,13 @@ for backward compatibility; it can overshoot rapidly changing intensities.
 
 ## What is not modelled
 
-The default hazard is an over-water parametric wind field. It does not model:
+The hazard is an over-water parametric wind field. It does not model:
 
-- **Land roughness.** Over open terrain (\(z_0\) = 0.03 m) the land-surface chain gives a
-  sustained wind 16 % below the over-water value (site coefficient 0.839); at the validation
-  airports the realised coefficient averages 0.71. The damage functions NatCat uses (Emanuel 2011, Eberenz et al. 2021) were calibrated on
-  winds without this reduction, so \(v_{\text{half}}\) absorbs it. The opt-in
-  [land surface](land-surface.md) models it.
-- **Gusts.** The default hazard returns a 1-minute sustained wind at 10 m. Curves on a 3-second
-  gust basis (Hazus among them) need a conversion; see
-  [Limitations](limitations.md#vulnerability). With a land surface,
-  `intensity_measure="gust_3s"` returns an over-land 3-second gust, the less validated half of that
-  model.
+- **Land roughness.** The over-water wind is applied to land unchanged. Open terrain alone lowers the
+  sustained wind by 15–20 % (Hazus 5.1). The damage functions NatCat uses (Emanuel 2011, Eberenz et
+  al. 2021) were calibrated on winds without this reduction, so \(v_{\text{half}}\) absorbs it.
+- **Gusts.** The hazard returns a 1-minute sustained wind at 10 m. Curves on a 3-second gust basis
+  (Hazus among them) need a conversion; see [Limitations](limitations.md#vulnerability).
 - **Storm size.** Intensity and RMW do not determine how far the outer winds reach. Michael at
   landfall is still about 1.33x too wide: modelled NE/SE/SW/NW 34 kt radii of 150/155/130/110 nm
   against observed 90/140/100/80 nm.

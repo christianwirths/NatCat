@@ -12,8 +12,6 @@ from .base import Coordinates, HazardModel, IntensityValues
 from .wind_field import (
     DEFAULT_ASYMMETRY_FACTOR,
     DEFAULT_DECAY_EXPONENT,
-    DEFAULT_INFLOW_ANGLE_DEG,
-    SiteCoefficientLookup,
     max_wind_footprint,
     max_wind_history,
     wind_snapshots,
@@ -49,20 +47,6 @@ class TropicalCycloneHazard(HazardModel):
         Treat the track's maximum wind as including the motion contribution,
         so the peak of the modelled field equals it. ``False`` restores the
         natcat 0.1 behaviour of adding the motion term on top.
-    land_surface : SiteCoefficientLookup or None, default None
-        Land-surface site coefficients, e.g. a
-        :class:`natcat.hazards.land_surface.SiteCoefficients`. ``None`` (the
-        default) keeps the pure over-water wind field. With a land surface every
-        track fix is multiplied by the coefficient of the wind-direction sector
-        the site sees at that fix, and the footprint is the maximum over those
-        products.
-    intensity_measure : {'sustained_1min', 'gust_3s'}, default 'sustained_1min'
-        Reported measure: over-land 1-minute sustained wind or 3-second gust.
-        ``'gust_3s'`` requires a land surface to supply the gust factor.
-    inflow_angle_deg : float, default DEFAULT_INFLOW_ANGLE_DEG (22.6)
-        Inflow angle used to derive the wind direction
-        (:func:`~natcat.hazards.wind_field.wind_direction`); only used when
-        ``land_surface`` is given.
     chunk_size : int, default 200_000
         Maximum number of (track point x location) elements per chunk.
 
@@ -87,9 +71,6 @@ class TropicalCycloneHazard(HazardModel):
         asymmetry_factor: float = DEFAULT_ASYMMETRY_FACTOR,
         decay_exponent: float | None = DEFAULT_DECAY_EXPONENT,
         vmax_includes_motion: bool = True,
-        land_surface: SiteCoefficientLookup | None = None,
-        intensity_measure: str = "sustained_1min",
-        inflow_angle_deg: float = DEFAULT_INFLOW_ANGLE_DEG,
         chunk_size: int = 200_000,
     ) -> None:
         self.track = track
@@ -97,9 +78,6 @@ class TropicalCycloneHazard(HazardModel):
         self.asymmetry_factor = asymmetry_factor
         self.decay_exponent = decay_exponent
         self.vmax_includes_motion = vmax_includes_motion
-        self.land_surface = land_surface
-        self.intensity_measure = intensity_measure
-        self.inflow_angle_deg = inflow_angle_deg
         self.chunk_size = chunk_size
 
     @property
@@ -123,9 +101,8 @@ class TropicalCycloneHazard(HazardModel):
         Returns
         -------
         numpy.ndarray
-            Shape ``(N,)`` array of wind speeds in knots: over-water 1-minute
-            sustained wind, or the over-land measure selected by
-            ``intensity_measure`` when a land surface is set.
+            Shape ``(N,)`` array of wind speeds in knots (over-water
+            1-minute sustained wind).
         """
         return max_wind_footprint(
             self.track,
@@ -134,9 +111,6 @@ class TropicalCycloneHazard(HazardModel):
             asymmetry_factor=self.asymmetry_factor,
             exponent=self.decay_exponent,
             vmax_includes_motion=self.vmax_includes_motion,
-            land_surface=self.land_surface,
-            intensity_measure=self.intensity_measure,
-            inflow_angle_deg=self.inflow_angle_deg,
             chunk_size=self.chunk_size,
         )
 
@@ -168,9 +142,6 @@ class TropicalCycloneHazard(HazardModel):
             asymmetry_factor=self.asymmetry_factor,
             exponent=self.decay_exponent,
             vmax_includes_motion=self.vmax_includes_motion,
-            land_surface=self.land_surface,
-            intensity_measure=self.intensity_measure,
-            inflow_angle_deg=self.inflow_angle_deg,
             chunk_size=self.chunk_size,
         )
 
@@ -205,9 +176,6 @@ class TropicalCycloneHazard(HazardModel):
             asymmetry_factor=self.asymmetry_factor,
             exponent=self.decay_exponent,
             vmax_includes_motion=self.vmax_includes_motion,
-            land_surface=self.land_surface,
-            intensity_measure=self.intensity_measure,
-            inflow_angle_deg=self.inflow_angle_deg,
             chunk_size=self.chunk_size,
         )
 
@@ -218,11 +186,4 @@ class TropicalCycloneHazard(HazardModel):
             f"asymmetry_factor={self.asymmetry_factor}",
             f"decay_exponent={self.decay_exponent}",
         ]
-        if self.land_surface is not None:
-            parts.append(f"land_surface={type(self.land_surface).__name__}")
-        # Always shown: with no land surface the measure is what the hazard
-        # would produce if one were attached, and hiding it made a hazard
-        # configured for gusts look identical to one configured for sustained
-        # wind.
-        parts.append(f"intensity_measure={self.intensity_measure!r}")
         return f"TropicalCycloneHazard({', '.join(parts)})"

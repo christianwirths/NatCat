@@ -29,7 +29,6 @@ synthetic portfolio.
 | Extra | Installs | Needed for |
 |---|---|---|
 | `geo` | `cartopy`, `climada` | LitPop exposure (`natcat.exposure.litpop`), basemaps (`natcat.plotting.maps`) |
-| `land` | `rasterio` | Reading ESA WorldCover for the opt-in [land surface](../methodology/land-surface.md) (`natcat.hazards.roughness`) |
 | `elt` | `pyarrow` | Parquet event loss tables (`ParquetELTSink`, `read_elt`) |
 | `docs` | `mkdocs-material`, `mkdocstrings[python]`, `mkdocs-jupyter` | Building this site |
 | `dev` | `pytest`, `ruff` | Tests and linting |
@@ -37,16 +36,14 @@ synthetic portfolio.
 
 ```bash
 pip install -e ".[geo]"
-pip install -e ".[land]"
 pip install -e ".[dev,docs]"
 ```
 
 !!! note "Heavy dependencies are imported lazily"
-    `import natcat` never imports `climada`, `cartopy` or `rasterio`. They, and `global_land_mask`
+    `import natcat` never imports `climada` or `cartopy`. They, and `global_land_mask`
     and `scikit-learn`, are imported inside the functions that use them:
-    `load_litpop_exposure`, `natcat.plotting.maps`, `load_roughness` and the land-mask and KNN
-    steps in `natcat.stochastic.genesis`. A site-coefficient grid that is already built loads and
-    runs without the `land` extra.
+    `load_litpop_exposure`, `natcat.plotting.maps` and the land-mask and KNN steps in
+    `natcat.stochastic.genesis`.
 
 ## Verify the install
 
