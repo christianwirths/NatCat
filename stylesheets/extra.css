@@ -1,0 +1,100 @@
+/* NatCat documentation theme -------------------------------------------- */
+
+/* Custom "indigo-ish" primary colour (#1E3A8A) registered as the `custom`
+   Material for MkDocs palette. See:
+   https://squidfunk.github.io/mkdocs-material/setup/changing-the-colors/#custom-colors */
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: #1e3a8a;
+  --md-primary-fg-color--light: #3652a3;
+  --md-primary-fg-color--dark: #152a63;
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: #ffffff;
+  --md-typeset-a-color: #1e3a8a;
+}
+
+[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
+  --md-primary-fg-color: #1e3a8a;
+  --md-primary-fg-color--light: #3652a3;
+  --md-primary-fg-color--dark: #101d3f;
+  --md-typeset-a-color: #7c9eff;
+}
+
+/* Slightly smaller, tighter code blocks */
+.md-typeset code,
+.md-typeset pre {
+  font-size: 0.78rem;
+}
+
+/* Captions ---------------------------------------------------------------
+   Figure: `*Figure: ...*` on the line right after the image(s), so the caption
+   is the last <em> of the paragraph that holds the <img>.
+   Table: `*Table: ...*` as its own paragraph directly above the table. Material
+   wraps tables in div.md-typeset__scrollwrap at load time, so match both the
+   bare and the wrapped table as the next sibling. */
+.md-typeset p:has(> img) > em:last-child,
+.md-typeset p:has(> em:only-child):has(+ table),
+.md-typeset p:has(> em:only-child):has(+ .md-typeset__scrollwrap),
+.md-typeset .caption {
+  display: block;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-typeset p:has(> img) > em:last-child {
+  margin-top: 0.4rem;
+}
+
+.md-typeset p:has(> em:only-child):has(+ table),
+.md-typeset p:has(> em:only-child):has(+ .md-typeset__scrollwrap) {
+  margin-bottom: 0.3rem;
+}
+
+.md-typeset p:has(> em:only-child):has(+ table) + table,
+.md-typeset p:has(> em:only-child):has(+ .md-typeset__scrollwrap) + .md-typeset__scrollwrap {
+  margin-top: 0;
+}
+
+/* Feature card grid on the landing page */
+.md-typeset .grid.cards {
+  display: grid;
+  grid-gap: 0.8rem;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  margin: 1.2rem 0;
+}
+
+.md-typeset .grid.cards > div {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.4rem;
+  padding: 1rem 1.2rem;
+  background-color: var(--md-default-bg-color);
+  transition: border-color 0.15s;
+}
+
+.md-typeset .grid.cards > div:hover {
+  border-color: var(--md-primary-fg-color);
+}
+
+.md-typeset .grid.cards > div p:first-child {
+  margin-top: 0;
+  font-weight: 600;
+}
+
+/* Parameter / reference tables */
+.md-typeset table:not([class]) th {
+  background-color: var(--md-default-fg-color--lightest);
+}
+
+/* Source note under figures */
+.md-typeset .fig-source {
+  font-size: 0.7rem;
+  color: var(--md-default-fg-color--light);
+}
+
+/* Published figures are dark cards: round their corners and give them a hairline
+   edge so they sit on a light page and do not dissolve into the dark one. */
+.md-typeset img[src*="assets/figures/"],
+.md-typeset img[src*="assets/animations/"] {
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.22), 0 6px 24px rgba(10, 16, 28, 0.18);
+}

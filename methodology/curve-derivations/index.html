@@ -1,0 +1,2942 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A tropical-cyclone catastrophe-modelling framework in Python">
+      
+      
+      
+      
+        <link rel="prev" href="../curve-library/">
+      
+      
+        <link rel="next" href="../calibration/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Curve derivations - NatCat</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#curve-derivations" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+        <aside class="md-banner">
+          <div class="md-banner__inner md-grid md-typeset">
+            
+            
+  This documentation was automatically generated with an AI assistant and may contain errors.
+  Check the code and the cited sources before relying on it.
+
+          </div>
+          
+        </aside>
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="NatCat" class="md-header__button md-logo" aria-label="NatCat" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            NatCat
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Curve derivations
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/christianwirths/NatCat" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    christianwirths/NatCat
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../user-guide/concepts/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  User guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../stochastic-track-generator/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Methodology
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../notebooks/01_single_event_loss/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Examples
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../api/data/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../contributing/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Project
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="NatCat" class="md-nav__button md-logo" aria-label="NatCat" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    NatCat
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/christianwirths/NatCat" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    christianwirths/NatCat
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts & workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/data-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/single-event-loss/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Single-event loss
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/stochastic-event-set/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stochastic event set
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/financial-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Financial metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/financial-terms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Policy terms
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/calibration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Calibration (experimental)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/plotting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plotting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methodology
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Methodology
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stochastic-track-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stochastic track generator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wind-field/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wind field
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../vulnerability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Vulnerability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../curve-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Curve library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Curve derivations
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Curve derivations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#intensity-measure-and-gust-conversion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intensity measure and gust conversion
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#source-data-and-extraction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source data and extraction
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#building-curves" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building curves
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Building curves">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#res-light-frame-residential" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RES: light-frame residential
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#com-engineered-commercial-low-rise" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        COM: engineered commercial, low-rise
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ind-pre-engineered-metal-building" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IND: pre-engineered metal building
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#secondary-uncertainty-cv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Secondary uncertainty (cv)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#contents-from-building-damage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contents from building damage
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#year-built-modifier" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Year-built modifier
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Year-built modifier">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#res" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RES
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#com" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        COM
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IND
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limitations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#related-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related pages
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../calibration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Calibration (experimental)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../exceedance-probability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exceedance probability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations & validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation summary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Examples
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../notebooks/01_single_event_loss/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Single-event loss: Hurricane Michael (2018)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../notebooks/02_stochastic_event_set/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Building a stochastic event set
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../notebooks/03_portfolio_risk_metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Portfolio risk metrics: AAL, AEP/OEP, return periods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../notebooks/04_calibration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Calibration: a wind field fitted to winds, a damage function fitted to losses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/tracks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tracks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/hazards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hazards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/vulnerability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Vulnerability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/exposure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exposure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/loss/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loss
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/stochastic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stochastic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/financial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Financial
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/calibration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Calibration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/plotting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plotting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/utils/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Utils
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Project
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration from src/
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../about/glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../about/citing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to cite
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#intensity-measure-and-gust-conversion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intensity measure and gust conversion
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#source-data-and-extraction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source data and extraction
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#building-curves" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building curves
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Building curves">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#res-light-frame-residential" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RES: light-frame residential
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#com-engineered-commercial-low-rise" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        COM: engineered commercial, low-rise
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ind-pre-engineered-metal-building" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IND: pre-engineered metal building
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#secondary-uncertainty-cv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Secondary uncertainty (cv)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#contents-from-building-damage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contents from building damage
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#year-built-modifier" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Year-built modifier
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Year-built modifier">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#res" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RES
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#com" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        COM
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IND
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limitations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#related-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related pages
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="curve-derivations">Curve derivations<a class="headerlink" href="#curve-derivations" title="Permanent link">&para;</a></h1>
+<p>Where the residential, commercial and industrial curves in the <a href="../curve-library/">curve library</a>
+come from: the source of each number, how it was derived and how far to trust it. The values live
+in <code>natcat/vulnerability/library/wtc_v1.yaml</code>. Research date: 17 September 2026; all URLs accessed
+on that date. Section numbers (§) refer to the Hazus 7.0 Technical Manual.</p>
+<div class="admonition warning">
+<p class="admonition-title">Transferred, not calibrated</p>
+<p>These curves are fits to FEMA Hazus damage functions. They have not been checked against claims.</p>
+</div>
+<h2 id="intensity-measure-and-gust-conversion">Intensity measure and gust conversion<a class="headerlink" href="#intensity-measure-and-gust-conversion" title="Permanent link">&para;</a></h2>
+<p>The model intensity is the 1-minute sustained wind at 10 m in knots. Hazus tabulates damage against
+the peak 3-second gust at 10 m in open terrain, z0 = 0.03 m (Technical Manual §4.1.2.2, §4.1.3). The
+conversion is</p>
+<div class="highlight"><pre><span></span><code>v_1min_kt = v_gust3s_mph / (1.15078 × 1.23) = v_gust3s_mph / 1.4155
+</code></pre></div>
+<p>1.15078 is mph per knot; 1.23 is the open-terrain 3-second / 1-minute ratio at 10 m. Hazus uses the
+ESDU gust model, validated for hurricanes by
+<a href="https://ascelibrary.org/doi/10.1061/%28ASCE%290733-9445%282005%29131%3A5%28825%29">Vickery &amp; Skerlj (2005), J. Struct. Eng. 131(5):825–832</a>:
+the hourly-to-3-second factor is 1.57 at 4 m (§5.1) and ≈1.52 at 10 m, the 1-minute/hourly ratio
+≈1.24, so 1.52 / 1.24 = 1.23. The published TC range is 1.20–1.29; ±4 % moves every <span class="arithmatex">\(v_{50}\)</span> by
+±4–5 kt. Harper, Kepert &amp; Ginger (2010) give about 1.27 at
+<span class="arithmatex">\(z_0\)</span> = 0.03 m; the curves keep the 1.23 they were extracted with.</p>
+<p>Hazus carries roughness as a building attribute (TERRAINID 1–5 = z0 0.03 / 0.15 / 0.35 / 0.70 /
+1.00 m). NatCat's default hazard has no roughness correction, so it is built into each curve: z0 = 0.35 m
+(Hazus "typical suburban") for RES and COM, 0.15 m (open industrial park) for IND. Going from 0.03 to 0.35 m cuts the 10 m gust by ~18 % and the 1-minute wind by ~25 %
+(§4.1.3). Hazus gives higher damage at 0.15 than at 0.03 m for commercial archetypes at high
+wind, because rougher terrain raises the gust factor and debris count; this is Hazus behaviour, not
+an extraction artefact.</p>
+<p><strong>Exposure mismatch (unresolved).</strong> NatCat's default hazard returns an unadjusted best-track wind,
+effectively a marine exposure, while the curves assume open terrain. Published boundary-layer relations
+(Simiu &amp; Scanlan 1996; Harper et al. 2010) turn a marine 1-minute wind into an open-terrain 3-second gust of 1.068 times it (sustained coefficient
+0.839, gust factor 1.273), so on the marine wind every <span class="arithmatex">\(v_{50}\)</span> should rise by about 15 %
+(1.23 / 1.068 = 1.15; 1.12–1.21 over the published gust factors). No adjustment has been made. The factor is high confidence; its applicability is
+medium.</p>
+<h2 id="source-data-and-extraction">Source data and extraction<a class="headerlink" href="#source-data-and-extraction" title="Permanent link">&para;</a></h2>
+<p>Two primary sources:</p>
+<ol>
+<li><strong><a href="https://www.fema.gov/sites/default/files/documents/fema_rsl_hazus-7-hutm_06272025_0.pdf">FEMA Hazus 7.0 Hurricane Model Technical Manual (June 2025)</a></strong>:
+   wind-speed definition (§4.1.2.2), gust factors (§4.1, §5.1), contents loss (§8.1.7.3) and building-code history (§9.4, Table 9-21).</li>
+<li><strong>Hazus table <code>huDamLossFun</code></strong>, via
+   <a href="https://github.com/NHERI-SimCenter/DamageAndLossModelLibrary/tree/main/data_sources/hurricane/building/portfolio/Hazus%20v5.1%20coupled/input_files">NHERI-SimCenter's Damage and Loss Model Library</a>:
+   228,420 rows × 41 wind speeds, giving every function for every wind building type (<code>wbID</code>),
+   terrain (<code>TERRAINID</code>) and function index (<code>DamLossDescID</code>) at 3-second gusts of 50–250 mph in
+   5 mph steps. <code>DamLossDescID</code> 1–4 are damage-state probabilities, 5 the building loss ratio, 6 the
+   contents loss ratio, 7 loss of use in days, 8–9 debris.</li>
+</ol>
+<p>ID 5 was verified digit-for-digit against the independently published
+<a href="https://github.com/NHERI-SimCenter/DamageAndLossModelLibrary/tree/main/src/dlml/data/hurricane/building/portfolio/Hazus%20v5.1%20original"><code>Hazus v5.1 original/loss_repair.csv</code></a>.
+ID 7 is confirmed as days by §8.1.4.3, which builds loss of use from the Hazus Earthquake Model
+recovery times (0, 5, 120, 360, 720 days) mapped onto building loss ratios of 0, 2, 10, 50 and
+100 %. The extract is Hazus v5.1; releases 6.1 (added US Caribbean territories) and 7.0 (reissued
+manual) did not revise the CONUS wind damage functions.</p>
+<p><strong>Method.</strong> For each class, the mean building loss ratio across the relevant Hazus configurations
+at the chosen terrain was converted to 1-minute knots and fitted with
+<code>scale / (1 + exp(-k(v − v50)))</code> by least squares over 35–150 kt. The threshold is the wind where
+the Hazus loss ratio first exceeds 0.1 %, rounded down.</p>
+<h2 id="building-curves">Building curves<a class="headerlink" href="#building-curves" title="Permanent link">&para;</a></h2>
+<p><em>Table: fitted logistic building curves; threshold and <span class="arithmatex">\(v_{50}\)</span> in kt, <span class="arithmatex">\(k\)</span> in 1/kt, scale and cv dimensionless.</em></p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>threshold</th>
+<th><span class="arithmatex">\(v_{50}\)</span></th>
+<th><span class="arithmatex">\(k\)</span></th>
+<th>scale</th>
+<th>cv</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RES</td>
+<td>45 kt</td>
+<td>106.0</td>
+<td>0.097</td>
+<td>0.967</td>
+<td>0.70</td>
+<td>high</td>
+</tr>
+<tr>
+<td>COM</td>
+<td>55 kt</td>
+<td>114.6</td>
+<td>0.078</td>
+<td>0.767</td>
+<td>0.80</td>
+<td>high</td>
+</tr>
+<tr>
+<td>IND</td>
+<td>50 kt</td>
+<td>102.1</td>
+<td>0.088</td>
+<td>0.863</td>
+<td>0.85</td>
+<td>high</td>
+</tr>
+</tbody>
+</table>
+<p>Fit against the Hazus mean damage ratio:</p>
+<p><em>Table: Hazus against fitted mean damage ratio (dimensionless) by wind in kt (1-min sustained, 10 m).</em></p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>60 kt</th>
+<th>80 kt</th>
+<th>100 kt</th>
+<th>120 kt</th>
+<th>140 kt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RES Hazus / fitted</td>
+<td>0.005 / 0.011</td>
+<td>0.057 / 0.072</td>
+<td>0.360 / 0.347</td>
+<td>0.750 / 0.770</td>
+<td>0.939 / 0.933</td>
+</tr>
+<tr>
+<td>COM Hazus / fitted</td>
+<td>0.000 / 0.011</td>
+<td>0.026 / 0.048</td>
+<td>0.204 / 0.186</td>
+<td>0.436 / 0.463</td>
+<td>0.684 / 0.674</td>
+</tr>
+<tr>
+<td>IND Hazus / fitted</td>
+<td>0.002 / 0.021</td>
+<td>0.087 / 0.108</td>
+<td>0.422 / 0.393</td>
+<td>0.676 / 0.716</td>
+<td>0.856 / 0.834</td>
+</tr>
+</tbody>
+</table>
+<p>RMSE is 0.009–0.022 over 35–150 kt. The logistic overstates the low tail (Hazus is flatter below
+~70 kt), which the threshold corrects.</p>
+<h3 id="res-light-frame-residential">RES: light-frame residential<a class="headerlink" href="#res-light-frame-residential" title="Permanent link">&para;</a></h3>
+<p>Hazus WSF1 + WSF2 (wood single-family, one and two-plus storeys), mean over all 560
+configurations, z0 = 0.35 m, all vintages. WSF is Hazus's best-validated class (claims from Erin,
+Opal, Bertha and Fran; mean prediction error ratio 0.83, §8.1.5). Hazus 6/7 regional configuration
+weights would change it; vintage is handled by the year-built modifier.</p>
+<h3 id="com-engineered-commercial-low-rise">COM: engineered commercial, low-rise<a class="headerlink" href="#com-engineered-commercial-low-rise" title="Permanent link">&para;</a></h3>
+<p>Hazus MECBL + CECBL + SECBL (masonry, concrete and steel engineered commercial, 1–2 storeys), mean
+over all 240 configurations, z0 = 0.35 m. Only low-rise is included. Hazus's mid- and high-rise
+curves differ materially; a building in a tower should not use this
+curve.</p>
+<h3 id="ind-pre-engineered-metal-building">IND: pre-engineered metal building<a class="headerlink" href="#ind-pre-engineered-metal-building" title="Permanent link">&para;</a></h3>
+<p>Hazus SPMB S+M+L, all 24 configurations, z0 = 0.15 m. The alternative, Hazus MLRI (masonry low-rise
+industrial), is more vulnerable at the same terrain (<span class="arithmatex">\(v_{50}\)</span> ≈ 95 kt, scale 0.91). For a
+masonry-warehouse portfolio, shift <span class="arithmatex">\(v_{50}\)</span> down about 7 kt.</p>
+<h3 id="secondary-uncertainty-cv">Secondary uncertainty (cv)<a class="headerlink" href="#secondary-uncertainty-cv" title="Permanent link">&para;</a></h3>
+<p><code>cv</code> is the across-configuration coefficient of variation of the Hazus loss ratio within each
+class, the right quantity when building attributes are unknown, as in an OED portfolio without
+secondary modifiers.</p>
+<p><em>Table: across-configuration coefficient of variation (dimensionless) of the Hazus loss ratio by wind in kt, and the adopted value.</em></p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>80 kt</th>
+<th>100 kt</th>
+<th>120 kt</th>
+<th>140 kt</th>
+<th>adopted</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RES</td>
+<td>1.04</td>
+<td>0.64</td>
+<td>0.31</td>
+<td>0.12</td>
+<td>0.70</td>
+</tr>
+<tr>
+<td>COM</td>
+<td>1.08</td>
+<td>0.86</td>
+<td>0.53</td>
+<td>0.35</td>
+<td>0.80</td>
+</tr>
+<tr>
+<td>IND</td>
+<td>1.29</td>
+<td>0.77</td>
+<td>0.52</td>
+<td>0.24</td>
+<td>0.85</td>
+</tr>
+</tbody>
+</table>
+<p>The cv falls steeply with wind for every class. A single scalar loses that; these are the values to use if the beta draw becomes
+wind-dependent.</p>
+<h2 id="contents-from-building-damage">Contents from building damage<a class="headerlink" href="#contents-from-building-damage" title="Permanent link">&para;</a></h2>
+<p><code>DR_contents = min(cap, a · DR_building^b)</code>, fitted by log-log least squares of Hazus
+<code>DamLossDescID</code> 6 on 5 over building damage ratios 0.01–0.60.</p>
+<p><em>Table: contents-from-building relations; <span class="arithmatex">\(a\)</span>, <span class="arithmatex">\(b\)</span>, cap and fit error dimensionless.</em></p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th><span class="arithmatex">\(a\)</span></th>
+<th><span class="arithmatex">\(b\)</span></th>
+<th>cap</th>
+<th>Max fit error</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RES</td>
+<td>1.080</td>
+<td>1.254</td>
+<td>0.99</td>
+<td>0.039</td>
+<td>high</td>
+</tr>
+<tr>
+<td>COM</td>
+<td>0.845</td>
+<td>1.163</td>
+<td>0.88</td>
+<td>0.029</td>
+<td>high</td>
+</tr>
+<tr>
+<td>IND</td>
+<td>0.817</td>
+<td>1.038</td>
+<td>0.94</td>
+<td>0.004</td>
+<td>high</td>
+</tr>
+</tbody>
+</table>
+<p>The relations are convex (<span class="arithmatex">\(b &gt; 1\)</span>) because Hazus drives contents loss from water
+ingress (§8.1.7.3), accrues roof-cover contents losses "at one half the rate associated with losses
+to the interior building", and admits none until "a threshold of 20 % of roof cover damage".</p>
+<h2 id="year-built-modifier">Year-built modifier<a class="headerlink" href="#year-built-modifier" title="Permanent link">&para;</a></h2>
+<p>Multiplicative factors on the base (all-vintage mean) damage ratio, from Hazus <code>huDamLossFun</code>:
+the mean building loss ratio over the configurations matching each code era, divided by the
+all-configuration mean. Code eras follow Technical Manual §9.4 and Table 9-21: Florida is SBC before
+1995 (SFBC in Miami-Dade and Broward), FBC 2001 from 2002, and FBC(R) 2004 onward maps to ASCE 7-02
+and IBC/IRC 2003. <code>YearBuilt</code> 0 or missing gets 1.0.</p>
+<h3 id="res">RES<a class="headerlink" href="#res" title="Permanent link">&para;</a></h3>
+<p><em>Table: RES year-built factors (dimensionless) by code era.</em></p>
+<table>
+<thead>
+<tr>
+<th>Era</th>
+<th>Factor (vs base)</th>
+<th>vs post-2002</th>
+<th>Raw Hazus, vs post-2002</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pre-1995</td>
+<td>1.45</td>
+<td>4.1</td>
+<td>6.4</td>
+</tr>
+<tr>
+<td>1995–2001</td>
+<td>1.00</td>
+<td>2.9</td>
+<td>4.3</td>
+</tr>
+<tr>
+<td>post-2002</td>
+<td>0.35</td>
+<td>1.0</td>
+<td>1.0</td>
+</tr>
+</tbody>
+</table>
+<p>Bundles: pre-1995 = 6d deck nails, toe-nailed roof-to-wall, no secondary water resistance, no
+opening protection; 1995–2001 = 8d nails, straps, no SWR, no shutters; post-2002 = 8d nails,
+straps, SWR, shutters. Ratios at 80, 90, 100 and 110 kt, combined as a geometric mean.</p>
+<p>The raw Hazus era effect is 6.4, peaking at 8.5× near 100 kt, because opening protection dominates
+Hazus and the bundles switch it cleanly. The shipped values damp it by about a third: real cohorts
+are mixtures; the base curve is already the all-configuration mean; and claims-based Florida
+Building Code studies report factors of 2–4 rather than 6–8. The last reason is uncited: the
+intended sources (Simmons, Czajkowski &amp; Done (2018), <em>Economic effectiveness of implementing a
+statewide building code: the case of Florida</em>; Czajkowski &amp; Simmons (2014)) were not retrieved, so
+the damping is editorial judgement.</p>
+<p>A scalar cannot carry the wind dependence: the pre-1995 factor is 1.37 at 80 kt, 1.58 at 90, 1.57 at
+100 and 1.40 at 110.</p>
+<h3 id="com">COM<a class="headerlink" href="#com" title="Permanent link">&para;</a></h3>
+<p><em>Table: COM year-built factors (dimensionless) by code era.</em></p>
+<table>
+<thead>
+<tr>
+<th>Era</th>
+<th>Factor (vs base)</th>
+<th>vs post-2002</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pre-2002</td>
+<td>1.40</td>
+<td>2.5</td>
+</tr>
+<tr>
+<td>post-2002</td>
+<td>0.55</td>
+<td>1.0</td>
+</tr>
+</tbody>
+</table>
+<p>Split on the Hazus shutters attribute (raw 1.56 / 0.44, damped as for RES). The pre-2000 legacy
+codes (SBC, BOCA, UBC, CABO) have no wind-borne-debris region and so no opening-protection
+requirement; the I-Codes require shutters throughout it (§9.4). A check on the roof-deck
+attribute alone gives a pre/post ratio of 3.8 at 80 kt falling to 2.1 at 120 kt, bracketing 2.5.</p>
+<h3 id="ind">IND<a class="headerlink" href="#ind" title="Permanent link">&para;</a></h3>
+<p><em>Table: IND year-built factors (dimensionless) by deck-quality proxy.</em></p>
+<table>
+<thead>
+<tr>
+<th>Era (NatCat proxy)</th>
+<th>Hazus attribute</th>
+<th>Factor (vs base)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1–2001</td>
+<td>poor metal roof deck quality</td>
+<td>1.24</td>
+</tr>
+<tr>
+<td>2002 onward</td>
+<td>good metal roof deck quality</td>
+<td>0.91</td>
+</tr>
+</tbody>
+</table>
+<p>Raw Hazus, undamped. Deck design pressure (rd100 vs rd110) makes almost no difference for SPMB
+(0.91 vs 0.92); deck quality dominates. Metal buildings follow a manufacturer's standard rather
+than the local code era, so there is no real year-built signal; mapping deck quality onto 2002 is
+a NatCat proxy (version <code>0.5-low-confidence</code>). Key it on an inspected deck-quality field once one
+exists.</p>
+<h2 id="limitations">Limitations<a class="headerlink" href="#limitations" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Exposure convention:</strong> Hazus curves assume open terrain; NatCat's wind is effectively marine.
+  <span class="arithmatex">\(v_{50}\)</span> may be about 15 % low.</li>
+<li><strong>Uncited:</strong> the damping of the RES and COM year-built factors.</li>
+<li><strong>Single-scalar cv</strong> ignores its strong wind dependence.</li>
+</ul>
+<h2 id="related-pages">Related pages<a class="headerlink" href="#related-pages" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../curve-library/">Curve library</a>: YAML schema, curve forms, fallback chain, secondary uncertainty</li>
+<li><a href="../calibration/">Calibration</a>: how the <code>UNK</code> fallback curve was fitted</li>
+<li><a href="../limitations/">Limitations &amp; validation</a></li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "content.code.copy", "content.tabs.link", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.min.js"></script>
+      
+    
+  </body>
+</html>
