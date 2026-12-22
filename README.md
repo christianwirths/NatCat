@@ -66,7 +66,9 @@ The track is downloaded on first use. Figure 2 runs the same model on LitPop ass
 ## Calibration (experimental)
 
 The wind field is fitted to 5,254 observed wind radii (typical error: a factor of 1.5). The damage
-curve has one parameter, fitted to the losses of seven US landfalls. Modelled storm losses are
+curve is taken from the literature (Emanuel 2011), including its 50 kt damage threshold. Only the
+wind speed at which half the value is lost is fitted here, to the losses of seven US landfalls:
+163 kt, within the published 145–173 kt (Sealy & Strobl 2017; Eberenz et al. 2021). Modelled storm losses are
 typically off by a factor of 2.4 for those seven (2.8 when each is left out of the fit) and 3.4 for
 twelve other storms, whose reported losses include surge and flood. Some storms are much worse:
 Hurricane Michael (2018) is modelled at a quarter of its reported loss.
@@ -89,6 +91,8 @@ Synthetic storm tracks have known biases, so return-period losses are indicative
 ## Sources
 
 - **Damage curve:** Emanuel (2011), [doi:10.1175/WCAS-D-11-00007.1](https://doi.org/10.1175/WCAS-D-11-00007.1).
+  Published values for comparison: Sealy & Strobl (2017), [doi:10.1016/j.ocecoaman.2017.09.013](https://doi.org/10.1016/j.ocecoaman.2017.09.013);
+  Eberenz et al. (2021), [doi:10.5194/nhess-21-393-2021](https://doi.org/10.5194/nhess-21-393-2021).
   Optional curves by building type are fitted to FEMA Hazus 5.1
   ([curve library](docs/methodology/curve-library.md)).
 - **Tracks and reported losses:** NOAA National Hurricane Center.
