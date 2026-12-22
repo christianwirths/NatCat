@@ -340,6 +340,34 @@ def fig_charley_footprint(ctx: FigureCache) -> None:
     _save(fig, FIGURES_DIR / "charley_footprint.png")
 
 
+@figure("charley_animation")
+def fig_charley_animation(ctx: FigureCache) -> None:
+    from natcat.plotting import animate_footprint
+
+    calculator, track = _charley(ctx)
+    history = getattr(ctx, "_charley_history", None)
+    if history is None:
+        history = ctx._charley_history = calculator.compute_history(
+            ctx.portfolio, _animation_times(track, CHARLEY_EXTENT)
+        )
+    animate_footprint(
+        history,
+        track=track,
+        portfolio=ctx.portfolio,
+        hazard=calculator.hazard,
+        extent=CHARLEY_EXTENT,
+        value="damage_ratio",
+        step="1h",
+        fps=4,
+        path=_animation_path(ANIMATIONS_DIR / "charley_damage_evolution.gif"),
+        title="Hurricane Charley (AL032004): modelled damage ratio, hourly",
+        subtitle=(
+            "Marine 1-min sustained wind, calibrated Emanuel (2011) curve, LitPop exposure "
+            "(CLIMADA) · NHC best track"
+        ),
+    )
+
+
 def _charley(ctx: FigureCache):
     """Charley's loss calculation on the reference portfolio, computed once per run."""
     cached = getattr(ctx, "_charley_cache", None)
