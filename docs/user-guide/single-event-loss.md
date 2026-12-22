@@ -1,9 +1,9 @@
 # Single-event loss
 
-Compute the ground-up loss a single historical or forecast track causes on a portfolio, including
-its full spatial and temporal evolution.
+Compute the ground-up loss one historical or forecast track causes on a portfolio, as a final
+footprint or as a time series.
 
-## Load and prepare a track
+## Load a track
 
 ```python
 from natcat.tracks import load_best_track
@@ -11,110 +11,118 @@ from natcat.tracks import load_best_track
 track = load_best_track(2018, "al", "14")
 ```
 
-`load_best_track` downloads (if needed), reads, and runs the full `prepare_track` pipeline:
-de-duplicate &rarr; `truncate_after_hurricane` &rarr; `fill_missing_rmw` &rarr; `interpolate_track`
-&rarr; `add_translation_velocity`
-&rarr; `add_heading`. The result matches the [processed track](data-model.md#processed-track)
-schema. `freq` controls the interpolation step (default `"5min"`). Keep it fine: the footprint is
-a maximum over the *discrete* track positions, so a step coarser than the time the storm needs to
-travel one radius of maximum wind leaves gaps between successive centres, produces a
-"string of pearls" footprint and under-estimates loss. For Hurricane Michael (RMW about 10 nm at
-landfall, 13 kt translation) a 1-hour step halves the modelled portfolio loss; see
-[Wind field: temporal sampling](../methodology/wind-field.md#temporal-sampling).
+`load_best_track` downloads the file if needed, reads it and runs `prepare_track`: de-duplicate →
+optional `truncate_after_hurricane` → `fill_missing_rmw` → `interpolate_track` →
+`add_translation_velocity` → `add_heading`. The result follows the
+[processed track](data-model.md#processed-track) schema.
 
-`truncate_after_hurricane` (default `True`) cuts the track after its last fix classified as a
-hurricane (ATCF `storm_type == "HU"`, or `max_wind_speed_kt >= 64` when no type is available).
-After landfall a decaying storm is recorded with a very large radius of maximum wind (Michael:
-120&#8211;180 nm as a tropical/extratropical storm over the Carolinas), which a Rankine vortex turns
-into a broad ring of near-threshold winds and trace damage far from the track. Pass
-`truncate_after_hurricane=False` to keep the full track, e.g. for tropical-storm-only events.
+*Table: Track-preparation options of `load_best_track`; `freq` is a pandas time step, winds in kt.*
 
-![Hurricane Michael (2018) best track approaching the Florida Panhandle](../assets/figures/michael_track.png){ width="100%" }
-*Figure: OFCL best track for Hurricane Michael (2018), colored by Saffir&#8211;Simpson category.*
+| Option | Default | Effect |
+|---|---|---|
+| `freq` | `"5min"` | Interpolation step. The footprint is a maximum over discrete positions, so a coarse step leaves gaps and under-estimates loss: a 1-hour step halves Michael's portfolio loss. See [temporal sampling](../methodology/wind-field.md#temporal-sampling). |
+| `method` | `"linear"` | Interpolation between six-hourly fixes. `"spline"` gives a smooth path (natural cubic spline on position, shape-preserving PCHIP on wind, RMW and pressure, so no overshoot). For Michael it cuts the largest heading change per step from 61° to 1.4° and changes the loss by under 0.5 %. All calibration uses `"linear"`; the Michael figures use `"spline"`. Avoid `"cubic"`, which overshoots intensity. |
+| `truncate_after_hurricane` | `False` | Cuts the track after its last hurricane fix (`storm_type == "HU"`, or `max_wind_speed_kt >= 64` without a type). Off by default because tropical-storm winds cause real loss: on the shipped marine curve, Isaias (2020) goes from a modelled/observed loss ratio of 0.18 truncated to 0.24 on the full track. |
+| `rmw_method` (on `prepare_track`) | `"willoughby"` | Fills missing or non-positive RMW, the norm before 2005, with the Willoughby, Darling & Rahn (2006) relation; `"step"` uses the older intensity-class table. See [radius of maximum wind](../methodology/wind-field.md#radius-of-maximum-wind-rmw). |
+
+```python
+track = load_best_track(2018, "al", "14", method="spline")
+```
+
+![Hurricane Michael (2018) best track approaching the Florida Panhandle](../assets/figures/michael_track.png#only-light){ width="100%" }
+![Hurricane Michael (2018) best track approaching the Florida Panhandle](../assets/figures/michael_track_dark.png#only-dark){ width="100%" }
+*Figure: best track of Hurricane Michael (2018), coloured by Saffir–Simpson category.*
 
 ## Build the hazard
 
 ```python
+import numpy as np
 from natcat.hazards import TropicalCycloneHazard
 
-hazard = TropicalCycloneHazard(track, vortex="rankine", asymmetry_factor=0.5)
-```
-
-`compute_intensity(coords)` returns the maximum wind speed (kt) experienced at each coordinate
-over the entire track &#8212; the standard footprint used for a single ground-up loss estimate.
-
-```python
-import numpy as np
-
+hazard = TropicalCycloneHazard(track)          # intensity-dependent decay, asymmetry_factor=0.35
 coords = np.column_stack([portfolio["latitude"], portfolio["longitude"]])
-footprint = hazard.compute_intensity(coords)   # shape (N,)
+footprint = hazard.compute_intensity(coords)   # (N,) max wind over the track, kt
 ```
 
-![Maximum sustained wind footprint over the exposed area](../assets/figures/michael_footprint.png){ width="100%" }
-*Figure: gridded maximum wind footprint (kt) from the Rankine vortex wind field.*
+*Table: Wind-field options of `TropicalCycloneHazard`; winds and translation speed in kt, the
+decay exponent and asymmetry factor dimensionless.*
 
-!!! tip "Decay exponent"
-    `TropicalCycloneHazard(..., decay_exponent=2.0)` controls how fast wind speed decays outside
-    the radius of maximum wind (RMW). See [Wind field](../methodology/wind-field.md) for the
-    physical interpretation of this parameter and why 2.0 is kept as the package default.
+| Option | Default | Effect |
+|---|---|---|
+| `decay_exponent` | `None` | How fast wind decays outside the RMW. `None` uses \(n = 0.55 + 0.27 (v - 100)/100\), with \(v\) the symmetric maximum wind in kt, clipped to 0.3–1.0; a float forces one exponent for every storm. |
+| `asymmetry_factor` | `0.35` | Share of the translation speed added on the right of the track and removed on the left. |
+| `vmax_includes_motion` | `True` | Builds the symmetric vortex on `vmax - asymmetry_factor * translation_speed`, so the peak of the total field equals the best-track maximum wind. |
 
-## Apply vulnerability and compute loss
+The decay relation and asymmetry factor are fitted to 5,254 observed NHC 34/50/64 kt wind radii
+from 131 Atlantic hurricanes, not to losses. See
+[Wind field](../methodology/wind-field.md#fitting-the-wind-field-to-observed-wind-radii).
+
+![Modelled damage ratio of Hurricane Michael on LitPop tiles](../assets/figures/michael_footprint.png#only-light){ width="100%" }
+![Modelled damage ratio of Hurricane Michael on LitPop tiles](../assets/figures/michael_footprint_dark.png#only-dark){ width="100%" }
+*Figure: modelled damage ratio (loss / TIV) of Hurricane Michael on LitPop tiles, calibrated marine
+curve. The map uses the spline track, which gives $6.39 B; the loss figures in the text use the
+linear track of the calibration, $6.46 B. Gaps at the St Andrew Bay shore are grid cells without a
+LitPop tile (open water the 50 m coastline does not resolve).*
+
+## Compute loss
 
 ```python
-from natcat.vulnerability import WindVulnerability
 from natcat.loss import LossCalculator
+from natcat.vulnerability import EmanuelVulnerability
 
-vulnerability = WindVulnerability("Frame")   # or pass construction_types per-asset to compute()
-calculator = LossCalculator(hazard, vulnerability)
-
+calculator = LossCalculator(hazard, EmanuelVulnerability.calibrated())
 result = calculator.compute(portfolio)
 print(calculator.total_loss)
 ```
 
-`result` adds `intensity`, `damage_ratio` and `loss` to the portfolio columns (see
-[Data model](data-model.md#loss-result)). `calculator.total_loss` sums `loss` across the
-portfolio; it raises `RuntimeError` if `compute` has not been called yet.
+`EmanuelVulnerability.calibrated()` is the calibrated aggregate damage curve on the over-water
+wind. `result` adds `intensity`, `damage_ratio` and `loss` to the portfolio columns
+([loss result](data-model.md#loss-result)). `total_loss` raises `RuntimeError` before `compute`
+is called.
 
 ## Time-evolving loss
 
-To animate or inspect how damage accumulates as the storm passes &#8212; e.g. the Hurricane Michael
-example on the [project README](https://github.com/christianwirths/NatCat) &#8212; use
-`compute_history` with a series of timestamps:
+`compute_history` returns the loss at each requested timestamp:
 
 ```python
 import pandas as pd
+from natcat import plotting
 
 times = pd.date_range(track["time"].min(), track["time"].max(), freq="30min")
 history = calculator.compute_history(portfolio, times)
-```
-
-`history` is long-format: portfolio columns + `intensity`, `damage_ratio`, `loss`, `time`, with one
-block of rows per timestamp. Internally this uses
-`TropicalCycloneHazard.compute_intensity_history`, which computes the wind field **once** as a
-cumulative running maximum over time (`numpy.maximum.accumulate`) rather than recomputing the
-whole footprint at every timestamp &#8212; an important performance fix over the original
-implementation, which was quadratic in the number of track points.
-
-```python
-from natcat import plotting
 
 extent = (-87.5, -83.5, 28.0, 31.5)  # (lon_min, lon_max, lat_min, lat_max)
-plotting.animate_footprint(history, track=track, portfolio=portfolio, extent=extent)
+plotting.animate_footprint(history, track=track, portfolio=portfolio, hazard=hazard, extent=extent)
 ```
 
-![Damage evolution during Hurricane Michael's landfall](../assets/animations/michael_damage_evolution.gif){ width="100%" }
-*Figure: spatial damage-ratio evolution as the best-track wind field sweeps across the portfolio.*
+`history` is long format: portfolio columns plus `intensity`, `damage_ratio`, `loss` and `time`,
+one block per timestamp. It uses `TropicalCycloneHazard.compute_intensity_history`, which
+computes the wind field once and takes a running maximum over time.
+
+Passing `hazard=` overlays the instantaneous wind field (`compute_intensity_snapshots`). The damage
+layer only grows, following the running maximum; the overlay shows the wind blowing at that moment.
+
+![Damage evolution during Hurricane Michael's landfall](../assets/animations/michael_damage_evolution.gif#only-light){ width="100%" }
+![Damage evolution during Hurricane Michael's landfall](../assets/animations/michael_damage_evolution_dark.gif#only-dark){ width="100%" }
+*Figure: damage ratio (loss / TIV) of Hurricane Michael on the over-water wind as the wind field
+sweeps across the portfolio. The teal bands are the 1-min sustained wind (kt) at the frame time;
+the strip under the map is the time line (UTC) with landfall marked.*
 
 ## Reference
 
-| Signature | Returns |
-|-----------|---------|
-| `TropicalCycloneHazard(track, *, vortex="rankine", asymmetry_factor=0.5)` | hazard instance |
-| `hazard.compute_intensity(coords)` | `(N,)` max wind speed (kt) |
-| `hazard.compute_intensity_history(coords, times)` | `(T, N)` cumulative running max at each time |
-| `LossCalculator(hazard, vulnerability)` | calculator instance |
-| `calculator.compute(portfolio)` | loss DataFrame; sets `.results` |
-| `calculator.compute_history(portfolio, times)` | long-format loss DataFrame with `time` |
-| `calculator.total_loss` | `float`; raises `RuntimeError` before `compute()` |
+*Table: Single-event signatures and what they return; winds in kt, losses in the portfolio
+currency (USD for the legacy frame).*
 
-See the full [API reference](../api/hazards.md) for parameter and type details.
+| Signature | Returns |
+|---|---|
+| `TropicalCycloneHazard(track, *, vortex="rankine", asymmetry_factor=0.35, decay_exponent=None, vmax_includes_motion=True, chunk_size=200_000)` | hazard; `chunk_size` caps the (track point × location) elements evaluated per chunk, to bound memory |
+| `hazard.compute_intensity(coords)` | `(N,)` max wind speed (kt) |
+| `hazard.compute_intensity_history(coords, times)` | `(T, N)` running maximum at each time |
+| `hazard.compute_intensity_snapshots(coords, times)` | `(T, N)` instantaneous wind at each time |
+| `EmanuelVulnerability.calibrated()` | calibrated curve |
+| `LossCalculator(hazard, vulnerability)` | calculator |
+| `calculator.compute(portfolio)` | loss DataFrame (legacy frame) or `LossResult` (`Portfolio`); sets `.results` |
+| `calculator.compute_history(portfolio, times)` | long-format loss DataFrame with `time` |
+| `calculator.total_loss` | `float`; `RuntimeError` before `compute()` |
+
+Full signatures: [API reference](../api/hazards.md).

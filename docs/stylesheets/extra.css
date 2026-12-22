@@ -25,14 +25,34 @@
   font-size: 0.78rem;
 }
 
-/* Figure captions: an italic line directly beneath an image */
-.md-typeset .caption,
-.md-typeset em.caption {
+/* Captions ---------------------------------------------------------------
+   Figure: `*Figure: ...*` on the line right after the image(s), so the caption
+   is the last <em> of the paragraph that holds the <img>.
+   Table: `*Table: ...*` as its own paragraph directly above the table. Material
+   wraps tables in div.md-typeset__scrollwrap at load time, so match both the
+   bare and the wrapped table as the next sibling. */
+.md-typeset p:has(> img) > em:last-child,
+.md-typeset p:has(> em:only-child):has(+ table),
+.md-typeset p:has(> em:only-child):has(+ .md-typeset__scrollwrap),
+.md-typeset .caption {
   display: block;
-  margin-top: -0.6rem;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
+  line-height: 1.5;
   color: var(--md-default-fg-color--light);
-  text-align: center;
+}
+
+.md-typeset p:has(> img) > em:last-child {
+  margin-top: 0.4rem;
+}
+
+.md-typeset p:has(> em:only-child):has(+ table),
+.md-typeset p:has(> em:only-child):has(+ .md-typeset__scrollwrap) {
+  margin-bottom: 0.3rem;
+}
+
+.md-typeset p:has(> em:only-child):has(+ table) + table,
+.md-typeset p:has(> em:only-child):has(+ .md-typeset__scrollwrap) + .md-typeset__scrollwrap {
+  margin-top: 0;
 }
 
 /* Feature card grid on the landing page */
@@ -69,4 +89,12 @@
 .md-typeset .fig-source {
   font-size: 0.7rem;
   color: var(--md-default-fg-color--light);
+}
+
+/* Published figures are dark cards: round their corners and give them a hairline
+   edge so they sit on a light page and do not dissolve into the dark one. */
+.md-typeset img[src*="assets/figures/"],
+.md-typeset img[src*="assets/animations/"] {
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.22), 0 6px 24px rgba(10, 16, 28, 0.18);
 }

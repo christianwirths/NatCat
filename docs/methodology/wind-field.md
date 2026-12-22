@@ -1,130 +1,274 @@
 # Wind field
 
-NatCat's hazard model is a parametric Rankine vortex with a storm-motion asymmetry correction,
-evaluated over the full track to produce a maximum-wind footprint.
+The hazard model is a parametric Rankine vortex with a first-order storm-motion asymmetry,
+evaluated at every track point and reduced to the maximum wind per location. Its two free
+components, an intensity-dependent decay exponent and the asymmetry factor, are fitted to observed
+NHC wind radii, never to losses. Defaults: \(n = 0.55 + 0.27\,(v - 100)/100\), asymmetry factor
+0.35, radius of maximum wind from Willoughby et al. (2006), track sampled every 5 minutes.
 
 ## Rankine vortex
 
-The classical Rankine vortex (Rankine, in the fluid-dynamics literature; applied to tropical
-cyclones since at least the mid-20th century) models the tangential wind speed \(v\) at radius
-\(r\) from the storm center as solid-body rotation inside the radius of maximum wind (RMW,
-\(R\)) and a power-law decay outside it:
+Tangential wind \(v\) at radius \(r\) grows linearly inside the radius of maximum wind (RMW,
+\(R\)) and decays as a power law outside it:
 
 \[
 v(r) =
 \begin{cases}
-v_{\max} \cdot \dfrac{r}{R}, & r < R \\[4pt]
-v_{\max} \cdot \left(\dfrac{R}{r}\right)^{n}, & r \ge R
+v_{\text{sym}} \cdot \dfrac{r}{R}, & r < R \\[4pt]
+v_{\text{sym}} \cdot \left(\dfrac{R}{r}\right)^{n}, & r \ge R
 \end{cases}
 \]
 
-where \(v_{\max}\) is the maximum sustained wind speed (kt) and \(n\) is the **decay exponent**.
+\(v_{\text{sym}}\) is the maximum wind of the symmetric vortex (kt, see
+[Motion asymmetry](#motion-asymmetry)) and \(n\) the decay exponent.
 
-| Exponent \(n\) | Interpretation |
-|----------------|-----------------|
-| \(n = 1\) | Classical Rankine vortex |
-| \(n \approx 0.4\text{&#8211;}0.6\) | "Modified Rankine" &#8212; commonly fitted to observed TC wind profiles (e.g. Holland 1980 and subsequent parametric-profile literature) |
-| \(n = 2\) (**NatCat default**) | Steeper-than-physical decay; kept as the package default for reproducibility with prior results |
+### Intensity-dependent decay exponent
+
+Intense hurricanes have compact cores and weak ones are broad (Mallen, Montgomery & Wang 2005;
+Willoughby, Darling & Rahn 2006). Median exponent implied by observed wind radii:
+
+*Table: median decay exponent \(n\) implied by observed NHC wind radii, by Saffir–Simpson category; \(n\) dimensionless.*
+
+| Category | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Implied \(n\) | 0.45 | 0.56 | 0.59 | 0.62 | 0.68 |
+
+The default is a linear relation in the symmetric maximum wind (kt):
+
+\[
+n(v) = \operatorname{clip}\Big(0.55 + 0.27 \cdot \frac{v - 100}{100},\; 0.3,\; 1.0\Big)
+\]
+
+(`intensity_decay_exponent`; `DECAY_EXPONENT_INTERCEPT = 0.55`, `DECAY_EXPONENT_SLOPE = 0.27`,
+`DECAY_EXPONENT_BOUNDS = (0.3, 1.0)`). `DEFAULT_DECAY_EXPONENT = None` selects the relation; a
+float forces one exponent for every storm.
+
+*Table: choices of `DEFAULT_DECAY_EXPONENT`; exponent dimensionless, wind in kt (1-min sustained, 10 m).*
+
+| Exponent | Interpretation |
+|---|---|
+| `None` (default) | The relation above: 0.47 at 70 kt, 0.55 at 100 kt, 0.69 at 150 kt |
+| `0.5` | The loss-tuned draft's single value; unbiased at Category 1, 1.9x too wide at Category 5 |
+| `1.0` | Classical Rankine vortex |
+| `2.0` | Steeper than observed; the original pre-calibration default |
 
 ```python
-from natcat.hazards.wind_field import rankine_vortex
+from natcat.hazards.wind_field import intensity_decay_exponent, rankine_vortex
 
-v = rankine_vortex(r, vmax=100.0, rmw=25.0, exponent=2.0)
+n = intensity_decay_exponent(135.0)                          # 0.64
+v = rankine_vortex(r, vmax=100.0, rmw=25.0, exponent=None)   # None = use the relation
 ```
 
-!!! warning "Exponent 2 is not the physically standard Rankine profile"
-    `exponent=2.0` decays much faster with distance than a real TC wind field (see Holland 1980 for
-    a more physically grounded profile). It is kept as NatCat's default purely for continuity with
-    earlier results in this project; pass `exponent=1.0` for the classical Rankine profile or
-    `exponent=0.5` for a typical "modified Rankine" fit. `exponent` is exposed on
-    `rankine_vortex`, `max_wind_footprint`, and as `TropicalCycloneHazard(..., decay_exponent=...)`.
+`TropicalCycloneHazard(..., decay_exponent=...)` and `max_wind_footprint(..., exponent=...)`
+expose the same choice.
 
-![Radial wind profile for varying decay exponents](../assets/figures/wind_profile.png){ width="100%" }
-*Figure: tangential wind speed vs. radius for `exponent` &isin; {0.5, 1.0, 2.0}, same \(v_{\max}\), \(R\).*
+![Radial wind profile for varying decay exponents](../assets/figures/wind_profile.png#only-light){ width="100%" }
+![Radial wind profile for varying decay exponents](../assets/figures/wind_profile_dark.png#only-dark){ width="100%" }
+*Figure: a, 1-min sustained wind (kt) against radius from the storm centre (nm) for the default
+intensity-dependent exponent and the fixed values 0.5, 1.0 and 2.0, at \(v_{\max}\) 120 kt and
+RMW 20 nm; b, the wind at the RMW (kt) against bearing relative to the storm heading (°) at a
+translation speed of 15 kt.*
 
 ## Motion asymmetry
 
-A moving storm is not azimuthally symmetric: the side of the storm where the vortex rotation and
-the storm's translation add constructively ("right of track" in the Northern Hemisphere, for a
-cyclonic/counterclockwise vortex) is stronger than the side where they oppose. NatCat adds a
-first-order correction:
+On the right of track (Northern Hemisphere) rotation and translation add; on the left they
+oppose. NatCat adds a first-order correction:
 
 \[
-v_{\text{total}} = v_{\text{sym}} + f \cdot v_{t} \cdot \sin(\Delta\theta)
+v_{\text{total}} = v_{\text{sym}}(r) + f \cdot v_{t} \cdot \sin(\Delta\theta)
 \]
 
 \[
 \Delta\theta = \big[(\theta_{\text{point}} - \theta_{\text{heading}} + 180) \bmod 360\big] - 180
 \]
 
-where \(v_{\text{sym}}\) is the symmetric Rankine wind speed, \(v_t\) is the translation speed,
-\(\theta_{\text{point}}\) is the bearing from the storm center to the location of interest,
-\(\theta_{\text{heading}}\) is the storm's heading, and \(f\) is the **asymmetry factor**
-(default 0.5). \(\Delta\theta\) is wrapped to \((-180^\circ, 180^\circ]\) so that positive values
-are to the right of the track (positive contribution) and negative values to the left.
+\(v_t\) is the translation speed, \(\theta_{\text{point}}\) the bearing from the storm centre to
+the location, \(\theta_{\text{heading}}\) the storm heading and \(f\) the asymmetry factor
+(`DEFAULT_ASYMMETRY_FACTOR = 0.35`). \(\Delta\theta\) is wrapped to \((-180^\circ, 180^\circ]\),
+positive to the right of track.
+
+A best-track maximum wind already contains the motion term, so the symmetric vortex is built on a
+reduced maximum wind,
+
+\[
+v_{\text{sym,max}} = \max\big(v_{\max} - f \cdot v_t,\; 0.5\,v_{\max}\big)
+\]
+
+(`symmetric_vmax`), so the peak of the total field equals the best-track \(v_{\max}\).
+`vmax_includes_motion=False` adds the motion term on top instead, as 0.1.0 did.
 
 ```python
-from natcat.hazards.wind_field import motion_asymmetry
+from natcat.hazards.wind_field import motion_asymmetry, symmetric_vmax
 
-v_total = v_sym + motion_asymmetry(bearing_to_point, heading, translation_speed, factor=0.5)
+v_sym_max = symmetric_vmax(vmax, translation_speed, asymmetry_factor=0.35)
+v_total = v_sym + motion_asymmetry(bearing_to_point, heading, translation_speed, factor=0.35)
 ```
 
-## Radius of maximum wind (RMW) heuristic
+## Fitting the wind field to observed wind radii
 
-When RMW is missing or non-positive in the raw ATCF record, `fill_missing_rmw` substitutes a
-heuristic value based on the intensity class, with a widening factor for extratropical storms:
+`scripts/calibrate_wind_field.py` (module `natcat.calibration.wind_radii`) fits the exponent
+relation and the asymmetry factor to the wind radii the NHC reports in the best track.
 
-| \(v_{\max}\) (kt) | RMW (nm) |
-|----|----|
-| < 35 | 80 |
-| < 64 | 60 |
-| < 96 | 40 |
-| < 137 | 25 |
-| &ge; 137 | 15 |
+### Data
 
-If `storm_type == "EX"` (extratropical), the resulting RMW is multiplied by 1.5 &#8212;
-extratropical transition broadens the wind field even as peak winds weaken.
+ATCF best tracks give, per fix, the radius of 34, 50 and 64 kt winds in each quadrant (NE, SE, SW,
+NW). The fit uses seasons 2004–2020 (NHC post-analysed radii), hurricane fixes only
+(`storm_type == "HU"`, \(v_{\max} \ge 64\) kt) equatorward of 45° with an observed RMW: 5,254
+fix-threshold rows from 131 Atlantic storms.
 
-![RMW heuristic by intensity class](../assets/figures/rmw_heuristic.png){ width="100%" }
-*Figure: heuristic RMW (nm) as a step function of maximum sustained wind speed (kt).*
+`model_wind_radii` follows the NHC definition: the largest radius in each quadrant at which the
+total wind still reaches the threshold. A quadrant the model does not reach is scored at the RMW,
+not dropped.
+
+### Objective
+
+The same log-ratio objective as the [loss calibration](calibration.md#objective-function), on
+radii:
+
+\[
+J = \operatorname{mean}\Big[\big(\log_{10}(R_{\text{model}} / R_{\text{obs}})\big)^2\Big]
+\]
+
+\(10^{\sqrt{J}}\) is the typical factor error of a quadrant radius.
+
+### Result
+
+`fit_wind_field(radii, folds=4)` returns a `WindFieldFit`:
+
+*Table: fitted and shipped wind-field parameters on 5,254 NHC quadrant radii (2004–2020); intercept, slope and \(f\) dimensionless, factor error on quadrant radius.*
+
+| | Intercept | Slope | Asymmetry \(f\) | Typical factor error |
+|---|---|---|---|---|
+| Fitted | 0.556 | 0.273 | 0.348 | 1.542x |
+| Shipped (rounded) | 0.55 | 0.27 | 0.35 | 1.542x |
+| 4-fold cross-validation, whole storms held out | 0.554–0.560 | 0.270–0.279 | 0.337–0.352 | 1.545x |
+| Loss-tuned draft (`exponent=0.5`, `f=0.3`) | - | - | - | 1.624x |
+
+Cross-validated and in-sample error agree and the fold parameters are stable. The main gain over
+a single exponent of 0.5 is the bias by intensity:
+
+*Table: median modelled/observed quadrant wind radius by Saffir–Simpson category; ratio dimensionless.*
+
+| Median modelled/observed radius | C1 | C2 | C3 | C4 | C5 |
+|---|---|---|---|---|---|
+| Loss-tuned draft | 1.00 | 1.24 | 1.35 | 1.53 | 1.92 |
+| Shipped (0.55 / 0.27 / 0.35) | 1.00 | 1.11 | 1.10 | 1.05 | 1.04 |
+
+All numbers on this page are for the shipped, rounded parameters; the unrounded fit gives
+1.00/1.10/1.08/1.04/1.00. By threshold the shipped set gives 1.07 at 34 kt, 0.97 at 50 kt and 1.07
+at 64 kt. For Hurricane Michael at landfall (10 Oct 2018, 17:30 UTC, 140 kt, RMW 10 nm), observed
+mean 34/50/64 kt radii were about 102/60/30 nm; the loss-tuned draft modelled 236/109/67 nm.
+
+![Decay exponent and wind-radius bias, before and after the fit](../assets/figures/wind_field_fit.png#only-light){ width="100%" }
+![Decay exponent and wind-radius bias, before and after the fit](../assets/figures/wind_field_fit_dark.png#only-dark){ width="100%" }
+*Figure: a, the decay exponent implied by observed radii (dimensionless) against maximum sustained
+wind (kt), with the shipped relation and the constant 0.5 of the loss-tuned draft; b, median
+modelled/observed radius (dimensionless) per Saffir–Simpson category for both wind fields.*
+
+The remaining 1.54x is storm-size variability that intensity and RMW cannot predict. NHC quadrant
+radii are maximum extents, so a model unbiased against them errs slightly wide.
+
+### Tried and rejected
+
+*Table: alternative wind-field forms scored on the same radii; errors as factor on quadrant radius.*
+
+| Alternative | Result on the 2004–2020 radii |
+|---|---|
+| Latitude as an extra predictor of \(n\) | No measurable gain |
+| Radius-decaying (Phadke-type) asymmetry | 1.552x against 1.542x |
+| Willoughby, Darling & Rahn (2006) dual-exponential, unfitted | About 1.3x too wide at every intensity (fitted to flight-level winds) |
+| Holland (1980) with the Willoughby & Rahn (2004) \(B\), unfitted | Unbiased overall, but 0.77–0.80 at 34 kt and 1.20–1.27 at 64 kt |
+
+## Radius of maximum wind (RMW)
+
+Best tracks before about 2005 carry no observed RMW, and later tracks have gaps.
+`fill_missing_rmw(method="willoughby")` (default) fills them with Willoughby, Darling & Rahn
+(2006), eq. 7a:
+
+\[
+R_{\max}\ [\text{km}] = 46.4 \cdot \exp\big(-0.0155\, v_{\max}\ [\text{m/s}] + 0.0169\, |\phi|\big)
+\]
+
+with \(\phi\) the latitude in degrees. Stronger storms have tighter cores; higher-latitude storms
+are broader at the same intensity.
+
+`method="step"` keeps the older intensity-class table (80/60/40/25/15 nm at < 35/64/96/137 kt and
+above). It assigns 25 nm to Category 4 storms regardless of size; Michael (2018) had a best-track
+landfall RMW of 10 nm, so the step table overstated its core 2.5x. Extratropical fixes
+(`storm_type == "EX"`) have their RMW multiplied by 1.5, whether observed or filled.
+
+![RMW relations for missing values](../assets/figures/rmw_heuristic.png#only-light){ width="100%" }
+![RMW relations for missing values](../assets/figures/rmw_heuristic_dark.png#only-dark){ width="100%" }
+*Figure: radius of maximum wind (nm) against maximum sustained wind (kt): the Willoughby relation
+at 15/25/35°N against the step table (dashed).*
 
 ## Footprint computation
 
-`max_wind_footprint(track, coords, *, vortex="rankine", asymmetry_factor=0.5, chunk_size=200_000)`
-evaluates the wind field at every combination of track point and target coordinate and reduces to
-the running maximum per location:
+`max_wind_footprint(track, coords, *, vortex="rankine", asymmetry_factor=DEFAULT_ASYMMETRY_FACTOR, exponent=DEFAULT_DECAY_EXPONENT, vmax_includes_motion=True, chunk_size=200_000)`
+evaluates the wind at every (track point, location) pair and keeps the maximum per location:
 
 \[
 \text{footprint}_j = \max_{i \in \text{track}} v_{\text{total}}(i, j)
 \]
 
-This is computed as a single vectorised `(T, N)` broadcast in `chunk_size`-bounded blocks (never a
-Python loop over track points), and `max_wind_history` extends this to a full `(T, N)` array of
-cumulative running maxima via `numpy.maximum.accumulate` &#8212; one pass over the track regardless
-of how many timestamps are later sampled from it. `TropicalCycloneHazard.compute_intensity_history`
-uses exactly this to support time-evolving loss without recomputing the footprint at every step.
+The computation is a vectorised `(T, N)` broadcast in `chunk_size` blocks. `max_wind_history`
+returns the running maximum over time (`numpy.maximum.accumulate`), which
+`TropicalCycloneHazard.compute_intensity_history` uses for time-evolving loss.
+
+The whole track is evaluated, including the post-landfall decay; `truncate_after_hurricane` is off
+by default. With no damage below 50 kt the weak phase adds no spurious loss, and cutting it removes
+real loss: on the shipped curve Isaias (2020) goes from a modelled/observed ratio of 0.18 with the
+truncated track to 0.24 with the full track.
 
 ## Temporal sampling
 
-Because the footprint is a maximum over discrete track positions, the track has to be sampled
-finely enough that every location near the track is visited by the eyewall. Between two centres a
-distance \(d\) apart, a point on the track line is at best \(d/2\) from the nearest centre;
-with \(d > 2\,R_{\max}\) it never sees \(V_{\max}\) and the swath degenerates into a string of
-discs. The step must therefore satisfy
+The footprint is a maximum over discrete track positions, so the eyewall must pass over every
+location near the track. With centres \(d\) apart, a point on the track line is up to \(d/2\) from
+the nearest centre; for \(d > 2\,R_{\max}\) it never sees \(v_{\max}\) and the swath becomes a string
+of discs. The time step must satisfy
 
 \[
 \Delta t \ll \frac{R_{\max}}{c}
 \]
 
 with \(c\) the translation speed. For a compact hurricane (\(R_{\max} = 10\) nm, \(c = 15\) kt)
-that is well under 40 minutes; at a 1-hour step Hurricane Michael's modelled loss on the Florida
-LitPop portfolio drops by half. `prepare_track`/`load_best_track` therefore default to
-`DEFAULT_TRACK_FREQ = "5min"`. The stochastic `LossSimulator` interpolates synthetic tracks at its
-own `freq`; its default trades some of this accuracy for run time on thousands of storms.
+that is well under 40 minutes. At a 1-hour step, Michael's modelled loss on the Florida LitPop
+portfolio halves. `prepare_track`, `load_best_track` and `LossSimulator(freq=...)` therefore default
+to `DEFAULT_TRACK_FREQ = "5min"`.
+
+Between the six-hourly fixes, `prepare_track(method=...)` and `load_best_track(method=...)`
+interpolate linearly by default. `method="spline"` gives a smooth path (natural cubic spline in
+latitude and longitude, so the heading turns continuously) and a monotone PCHIP interpolant for
+intensity, RMW and pressure, which never overshoots the observed values. `method="cubic"` is kept
+for backward compatibility; it can overshoot rapidly changing intensities.
+
+## What is not modelled
+
+The hazard is an over-water parametric wind field. It does not model:
+
+- **Land roughness.** The over-water wind is applied to land unchanged. Open terrain alone lowers the
+  sustained wind by 15–20 % (Hazus 5.1). The damage functions NatCat uses (Emanuel 2011, Eberenz et
+  al. 2021) were calibrated on winds without this reduction, so \(v_{\text{half}}\) absorbs it.
+- **Gusts.** The hazard returns a 1-minute sustained wind at 10 m. Curves on a 3-second gust basis
+  (Hazus among them) need a conversion; see [Limitations](limitations.md#vulnerability).
+- **Storm size.** Intensity and RMW do not determine how far the outer winds reach. Michael at
+  landfall is still about 1.33x too wide: modelled NE/SE/SW/NW 34 kt radii of 150/155/130/110 nm
+  against observed 90/140/100/80 nm.
+- **Tropical-storm structure.** The radii fit uses hurricane fixes only; for 40–60 kt storms the
+  relation is extrapolated, bounded below at \(n = 0.3\).
 
 ## References
 
-- Rankine vortex &#8212; classical fluid-dynamics idealization, applied to tropical cyclone wind
-  fields throughout the parametric-model literature.
-- Holland, G. J. (1980). *An Analytic Model of the Wind and Pressure Profiles in Hurricanes.*
-  Monthly Weather Review, 108(8), 1212&#8211;1218.
+- Holland, G. J. (1980). An Analytic Model of the Wind and Pressure Profiles in Hurricanes.
+  *Monthly Weather Review*, 108(8), 1212–1218.
+- Willoughby, H. E., & Rahn, M. E. (2004). Parametric Representation of the Primary Hurricane
+  Vortex. Part I: Observations and Evaluation of the Holland (1980) Model. *Monthly Weather
+  Review*, 132(12), 3033–3048.
+- Willoughby, H. E., Darling, R. W. R., & Rahn, M. E. (2006). Parametric Representation of the
+  Primary Hurricane Vortex. Part II: A New Family of Sectionally Continuous Profiles. *Monthly
+  Weather Review*, 134(4), 1102–1120.
+- Mallen, K. J., Montgomery, M. T., & Wang, B. (2005). Reexamining the Near-Core Radial Structure
+  of the Tropical Cyclone Primary Circulation: Implications for Vortex Resiliency. *Journal of the
+  Atmospheric Sciences*, 62(2), 408–425.
+- National Hurricane Center. *Best-track (B-deck) wind radii, ATCF format.*
+  <https://www.nrlmry.navy.mil/atcf_web/docs/database/new/abdeck.txt>

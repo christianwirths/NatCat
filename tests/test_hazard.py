@@ -70,6 +70,20 @@ def test_compute_intensity_history_ends_at_footprint(michael_track, random_coord
     assert np.allclose(history[-1], hazard.compute_intensity(random_coords))
 
 
+def test_compute_intensity_snapshots_use_the_hazard_settings(tiny_processed, random_coords):
+    from natcat.hazards import wind_snapshots
+
+    hazard = TropicalCycloneHazard(tiny_processed, asymmetry_factor=0.2, decay_exponent=0.7)
+    times = tiny_processed["time"].to_numpy()[::3]
+    snapshots = hazard.compute_intensity_snapshots(random_coords, times)
+    expected = wind_snapshots(
+        tiny_processed, random_coords, times, asymmetry_factor=0.2, exponent=0.7
+    )
+    assert snapshots.shape == (len(times), len(random_coords))
+    assert np.array_equal(snapshots, expected)
+    assert np.all(snapshots <= hazard.compute_intensity_history(random_coords, times) + 1e-9)
+
+
 def test_hazard_does_not_mutate_track(tiny_processed, random_coords):
     before = tiny_processed.copy(deep=True)
     hazard = TropicalCycloneHazard(tiny_processed)

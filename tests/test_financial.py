@@ -221,6 +221,14 @@ def test_repr(ep):
 
 
 # -- result containers ------------------------------------------------------
+def test_legacy_result_containers_warn():
+    """EventResult/YearResult are a one-release shim; both warn on instantiation."""
+    with pytest.warns(DeprecationWarning, match="EventResult"):
+        EventResult(storm_id="SYN_1", year=0, gross_loss=1.0)
+    with pytest.warns(DeprecationWarning, match="YearResult"):
+        YearResult(year=0)
+
+
 def test_event_result_retained_loss():
     event = EventResult(storm_id="SYN_1", year=3, gross_loss=100.0, ceded_loss=40.0)
     assert event.retained_loss == pytest.approx(60.0)

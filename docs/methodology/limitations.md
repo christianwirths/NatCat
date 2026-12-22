@@ -1,119 +1,121 @@
 # Limitations & validation
 
-A candid list of what NatCat does not model, so results are interpreted with the right caveats.
-This is a personal/educational cat-modelling framework, not a vendor or regulatory model, and has
-not been calibrated or validated against observed claims data.
+What NatCat does not model, by component, and what each gap does to results. NatCat is an
+educational framework, not a vendor or regulatory model. Its wind field is fitted to observed wind
+radii and its aggregate damage curve to seven US landfall loss totals; neither has been validated
+against insured claims.
+
+!!! warning "Scope"
+    NatCat shows the structure of a catastrophe model and lets you experiment with each component.
+    It is not suitable for production pricing, regulatory capital or risk-transfer decisions.
 
 ## Hazard
 
-- **Wind only.** No storm surge, no rainfall/inland flooding, no tornado spawning &#8212; all of
-  which are major contributors to total tropical cyclone loss (surge in particular, for coastal
-  exposure).
-- **Simplistic asymmetry, not a full boundary-layer model.** The motion-asymmetry correction is a
-  first-order sinusoidal term, not a physically resolved boundary-layer or friction model; the
-  wind field is close to axisymmetric plus a single correction rather than the more complex,
-  often asymmetric structure of real storms (eyewall replacement cycles, convective bursts, wind
-  shear-induced tilt).
-- **Steep default decay exponent.** The default Rankine decay exponent of 2 is steeper than
-  observed TC wind profiles (see [Wind field](wind-field.md)); it is kept for continuity with
-  earlier results in this project rather than for physical fidelity. Pass `exponent=0.5` for a more
-  realistic profile if reproducibility with prior runs is not required.
-- **Footprints are sampled in time, not integrated.** The maximum wind at a location is the
-  maximum over the discrete, interpolated track positions. The default 5-minute step keeps the
-  sampling error small for any realistic storm, but a coarser `freq` (as used for quick runs)
-  under-samples compact, fast-moving storms and biases losses low &#8212; by about a quarter of the
-  AAL at 1 hour (see [Wind field](wind-field.md#temporal-sampling)).
-- **Post-hurricane decay is cut off.** Tracks are truncated after the last hurricane-strength fix
-  (`truncate_after_hurricane`), because the Rankine profile cannot represent the broad, weak
-  circulation of a decaying storm (radius of maximum wind of 100 nm and more) and would spread
-  trace damage far from the track. The price is that inland tropical-storm-force wind damage
-  after the downgrade is not modelled, while storms that never reach hurricane strength are
-  modelled in full &#8212; a deliberate asymmetry.
-- **No gust factors.** All wind speeds are 1-minute sustained wind; no conversion to 3-second gust
-  is applied, which some vulnerability curves in the literature expect as their input basis.
+- **Wind only.** Storm surge, rainfall flooding and tornadoes are not modelled; any peril other than
+  `WTC` raises `NotImplementedError`. Coastal losses are understated.
+- **First-order asymmetry.** The [wind field](wind-field.md) is an axisymmetric profile plus a
+  constant-factor sinusoidal motion term, with no boundary-layer model. Eyewall replacement,
+  convective bursts and shear-induced tilt are absent.
+- **Fitted to Atlantic hurricane radii only.** The decay-exponent relation and asymmetry factor come
+  from 5,254 NHC quadrant wind radii of 131 Atlantic storms (2004–2020), hurricane-strength fixes
+  only. Tropical-storm fixes and other basins are extrapolations.
+- **No storm-size predictor.** Intensity and RMW alone leave a typical factor error of 1.54x on the
+  quadrant radii. Compact storms stay too wide: Michael's landfall 34 kt radii are about 1.33x the
+  observed.
+- **Climatological RMW.** `willoughby_rmw` gives every storm of a given intensity and latitude the
+  same radius, so unusually compact or broad storms are misrepresented.
+- **No duration term.** A footprint keeps only the peak wind at each site, not how long it lasted.
+- **Marine wind over land.** Every wind is an over-water 1-minute sustained wind at 10 m, applied
+  unchanged over land, so winds inland are too high. The calibrated \(v_{\text{half}}\) absorbs the
+  average reduction implicitly, which holds only for terrain like the US coastal average.
+- **Footprints are sampled in time.** The default 5-minute step is accurate; a 1-hour `freq`
+  under-samples compact, fast storms and lowers AAL by about a quarter
+  ([Temporal sampling](wind-field.md#temporal-sampling)).
+- **Decaying storms fit the profile poorly.** Tracks run in full by default, but a post-hurricane
+  storm with an RMW of 100 nm or more and a flat circulation is poorly represented by a Rankine
+  profile. The 50 kt damage threshold keeps most of that error out of the loss.
 
 ## Vulnerability
 
-- **Two construction classes, uncalibrated.** `WindVulnerability` ships two illustrative
-  parameterizations (Frame, Masonry); real vulnerability curves used in industry models are
-  calibrated against claims data, engineering testing, or detailed structural modelling, none of
-  which underlies these curves.
-- **No building-code era, height, roof shape, or opening protection.** All of these materially
-  change real-world wind vulnerability and are not represented.
-- **No demand surge.** Repair costs typically increase after a major landfall due to labor/material
-  scarcity; NatCat's damage ratio is a fixed function of intensity regardless of event size or
-  concurrent regional demand.
-- **No secondary uncertainty.** The damage ratio is a deterministic function of intensity (a mean
-  damage ratio curve); no distribution around that mean is sampled per asset, which understates
-  loss variance for a given portfolio and event.
+- **Library curves are transferred, not calibrated.** The [curve library](curve-library.md) uses
+  FEMA Hazus functions for analogue archetypes. Only the `UNK` fallback is calibrated; no OED
+  portfolio has been validated.
+- **One parameter, seven storms.** The [aggregate curve](vulnerability.md#the-emanuel-damage-function)
+  fits only \(v_{\text{half}}\), on seven wind-driven landfalls (bootstrap 90 % interval
+  139–188 kt). It scores 2.43x, worse than the 1.90x of the loss-tuned draft logistic
+  ([Calibration](calibration.md)).
+- **No damage below the threshold.** MDR is exactly zero below 50 kt, although tropical-storm-force
+  wind fells trees and power lines. The 50 kt itself is asserted by Emanuel (2011), not derived; a
+  40 kt threshold fits the seven storms better (2.01x).
+- **Too flat at high wind.** Michael is modelled at about 6.5 B USD against 25 B reported. A
+  one-parameter cubic sigmoid cannot be steep in the middle and high at the top, the likely cause.
+- **One wind basis.** The curves hold for the over-water 1-minute wind only. Nothing checks this if
+  you supply your own hazard.
+- **No value dependence.** `v_half_slope` is zero, so a 100 k USD rural tile and a 1 bn USD urban
+  tile share one curve.
+- **Terrain-exposure convention unresolved.** Hazus curves assume open-terrain winds; NatCat's
+  default hazard is effectively marine, so on it the library \(v_{50}\) values are about 15 % too
+  low ([curve library](curve-library.md#shipped-modifiers)). Library losses are likely biased high.
+- **Coverage 2 uses the building curve.** Fences, yards and canopies are assumed as fragile as the
+  building.
+- **No business interruption.** Coverage 4 is always zero.
+- **Code era is one damped factor per class.** Height, roof shape, opening protection, deck quality
+  and jurisdiction have no exposure field; the `IND` year-built modifier has no year-built signal
+  behind it.
+- **No demand surge.** Damage ratios ignore post-event cost inflation.
+- **Secondary uncertainty is simple and off by default.** One cv per curve, independent of
+  intensity; coverages within a site are perfectly rank-correlated and sites independent. Without
+  an `UncertaintyConfig` a run says nothing about loss variance
+  ([details](curve-library.md#secondary-uncertainty)).
+- **`WindVulnerability` is uncalibrated** ([Vulnerability](vulnerability.md)).
 
 ## Stochastic event set
 
-- **Atlantic basin only**, calibrated on ATCF best-track data from 1900&#8211;2020. Genesis rates,
-  transition statistics and climatological structure are all specific to this record and this
-  basin; no basin transfer or climate-change adjustment is applied.
-- **No explicit seasonal or interannual structure.** Genesis and transition sampling do not
-  condition on day-of-year, ENSO phase, or any other climate driver &#8212; every synthetic year is
-  drawn from the same stationary empirical distribution.
-- **Markov, not physically dynamical.** Track propagation depends only on the storm's current grid
-  cell, not on its history, environment (SST, wind shear, steering flow) or the physical state of
-  the atmosphere &#8212; a deliberate simplification, in contrast to more physically forced
-  statistical-deterministic approaches (e.g. Emanuel et al. 2006).
-- **No storm-count or intensity trend.** The Poisson frequency model uses the full historical mean
-  rate; it does not represent any long-term trend in frequency or intensity (e.g. due to
-  sea-surface temperature warming).
-
-- **Radius of maximum wind is an unconstrained random walk.** Most historical fixes carry no
-  observed RMW, so the transition deltas are dominated by heuristic class-to-class jumps. Synthetic
-  storms therefore drift to large radii (the catalog median is about 60 nm against 15&#8211;40 nm
-  for real hurricanes) and combine them with high intensity far more often than observed. The
-  `max_wind_kt`/`max_rmw_nm` caps bound the worst cases but do not remove the bias, which makes the
-  extreme tail of the loss distribution too heavy. An intensity-conditioned RMW relation is the
-  first item on the roadmap.
+- **Atlantic only**, trained on ATCF best tracks 1900–2020 (\(\lambda\) = 12.36 storms/yr),
+  with no basin transfer or climate adjustment.
+- **Stationary.** No seasonality, ENSO conditioning or trend; the Poisson rate is the historical
+  mean.
+- **Markov tracks.** Propagation depends only on the current grid cell, not on history or
+  environment (Emanuel et al. 2006 for the alternative). See
+  [Stochastic track generator](stochastic-track-generator.md).
+- **One inland decay curve.** `LandDecayModel` (rate 0.069/h, background 25.3 kt, RMSE 8.7 kt) has
+  no dependence on terrain, size, speed or landfall angle.
+- **RMW is an unconstrained random walk.** At major-hurricane intensity the synthetic 90th-percentile
+  RMW is 75 nm against 20 nm historical, and 8.5 % of synthetic fixes exceed 100 nm (1.7 %
+  historical). The `max_wind_kt` and `max_rmw_nm` caps limit the worst cases, but the loss tail is
+  likely too heavy.
+- **Too few hurricanes, too far north.** A quarter fewer synthetic storms reach hurricane strength,
+  and 15 % of major-hurricane fixes lie at or north of 40°N (0.6 % historical). See
+  [Validation and known biases](stochastic-track-generator.md#validation-and-known-biases).
 
 ## Exposure
 
-- **LitPop is a proxy, not an actual insured-value dataset.** LitPop disaggregates asset value from
-  nightlight intensity and population, which correlates with but does not equal actual insured
-  property values, occupancy mix, or policy terms/limits.
-- **Synthetic portfolios are illustrative.** `synthetic_portfolio` scatters uniform-random TIV
-  across a bounding box; it is useful for demonstrating the pipeline, not for representing any
-  real book of business.
+- **LitPop is a proxy.** Values come from nightlights and population, not insured values, occupancy
+  or policy terms.
+- **Synthetic portfolios are illustrative.** `synthetic_portfolio` scatters uniform-random TIV in a
+  box.
+- **Four model classes.** Every OED occupancy pools into `RES`, `COM`, `IND` or `UNK`. No
+  shipped curve is construction-specific, so `ConstructionCode` has no effect.
+- **Location-level OED only.** Account and policy terms (`AccDed*`, `PolDed*`, layers, shares) are
+  ignored.
 
 ## Financial metrics
 
-- **No correlation across perils or lines.** The event set and loss simulation model tropical
-  cyclone in isolation; no correlation with other perils, other regions, or a broader
-  multi-peril/multi-line portfolio is represented.
-- **Tail extrapolation depends on GPD fit stability.** The generalized Pareto tail fit above the
-  95th percentile is sensitive to the number of simulated years and the threshold choice; very
-  extreme return periods (e.g. 1-in-10,000-year) extrapolate well beyond the empirical range and
-  should be treated as indicative, not precise.
-- **No parameter uncertainty propagation.** Point estimates (fitted GPD parameters, Poisson
-  \(\lambda\), KDE bandwidth) are used as given; no ensemble or Bayesian treatment of calibration
-  uncertainty feeds into the reported metrics.
-
-## What this means in practice
-
-NatCat is well suited to illustrating the *shape* of a catastrophe-modelling pipeline &#8212;
-hazard, vulnerability, exposure, event set, financial metrics &#8212; and to experimenting with each
-component's methodology. It is **not** suited to production pricing, regulatory capital, or
-real-world risk transfer decisions without substantially more validation, calibration against
-observed losses, and the additional perils/uncertainty sources listed above.
+- **Location terms only.** No policy layer or reinsurance; "gross" means gross of reinsurance, net
+  of location terms ([Policy terms](../user-guide/financial-terms.md)).
+- **Site terms are pro-rated to coverages** by share of net loss, a reporting convention rather
+  than an adjusting rule.
+- **No cross-peril or cross-line correlation.**
+- **Tail extrapolation depends on the GPD fit.** Very long return periods (1-in-10,000) are
+  indicative ([Exceedance probability](exceedance-probability.md)).
+- **No parameter uncertainty.** GPD parameters, Poisson \(\lambda\) and KDE bandwidth are point
+  estimates.
 
 ## References
 
-- Holland, G. J. (1980). *An Analytic Model of the Wind and Pressure Profiles in Hurricanes.*
-  Monthly Weather Review, 108(8), 1212&#8211;1218.
-- Emanuel, K., Ravela, S., Vivant, E., & Risi, C. (2006). *A Statistical Deterministic Approach to
-  Hurricane Risk Assessment.* Bulletin of the American Meteorological Society, 87(3), 299&#8211;314.
-- Vickery, P. J., Skerlj, P. F., & Twisdale, L. A. (2000). *Simulation of Hurricane Risk in the
-  U.S. Using Empirical Track Model.* Journal of Structural Engineering, 126(10), 1222&#8211;1237.
-- Coles, S. (2001). *An Introduction to Statistical Modeling of Extreme Values.* Springer Series in
-  Statistics.
-- Grossi, P., & Kunreuther, H. (Eds.). (2005). *Catastrophe Modeling: A New Approach to Managing
-  Risk.* Springer.
-- National Hurricane Center. *Automated Tropical Cyclone Forecasting (ATCF) System Documentation.*
-  <https://www.nrlmry.navy.mil/atcf_web/docs/database/new/abdeck.txt>
-- Eberenz, S., Stocker, D., Röösli, T., & Bresch, D. N. (2020). *Asset exposure data for global
-  physical risk assessment.* Earth System Science Data, 12(2), 817&#8211;833 (LitPop).
+- Emanuel, K. (2011). Global warming effects on U.S. hurricane damage. *Weather, Climate, and
+  Society*, 3(4), 261–268.
+- Emanuel, K., Ravela, S., Vivant, E., & Risi, C. (2006). A statistical deterministic approach to
+  hurricane risk assessment. *Bulletin of the American Meteorological Society*, 87(3), 299–314.
+
+Other references are on the methodology page of each component.

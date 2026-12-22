@@ -2,26 +2,36 @@
 
 from __future__ import annotations
 
-import logging
 import warnings
 
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 
+from ..exposure.portfolio import Portfolio
 from ..hazards.base import HazardModel
 from ..vulnerability.base import VulnerabilityModel
+from .engine import LossEngine, LossResult
 
 __all__ = ["LossCalculator"]
 
-logger = logging.getLogger(__name__)
-
-#: Portfolio columns the calculator needs.
+#: Columns a *legacy* portfolio frame needs. An OED
+#: :class:`~natcat.exposure.Portfolio` carries its own schema and skips this check.
 _REQUIRED_PORTFOLIO_COLUMNS: tuple[str, ...] = ("latitude", "longitude", "tiv")
 
 
 class LossCalculator:
     """Combine a hazard footprint with a vulnerability curve to get losses.
+
+    The calculator takes either kind of exposure. A legacy natcat DataFrame
+    (``latitude``, ``longitude``, ``tiv``) is evaluated as it always was, with a
+    single curve on a single value column, and :meth:`compute` returns the
+    annotated frame. An OED :class:`~natcat.exposure.Portfolio` is delegated to
+    :class:`~natcat.loss.engine.LossEngine`, which gives per-coverage ground-up
+    and gross loss and returns a :class:`~natcat.loss.engine.LossResult`; the
+    legacy view of it is still stored on :attr:`results`. :attr:`total_loss`
+    always sums that legacy view (Building only); the all-coverage totals are
+    :attr:`total_ground_up` and :attr:`total_gross`.
 
     Parameters
     ----------
@@ -29,11 +39,15 @@ class LossCalculator:
         Any hazard model, e.g. :class:`natcat.hazards.TropicalCycloneHazard`.
     vulnerability : natcat.vulnerability.VulnerabilityModel
         Any vulnerability model, e.g. :class:`natcat.vulnerability.WindVulnerability`.
+        Only a :class:`~natcat.vulnerability.curve_library.LibraryVulnerability`
+        exercises the per-coverage paths of the engine.
 
     Attributes
     ----------
     results : pandas.DataFrame or None
-        Output of the most recent :meth:`compute` call.
+        Output of the most recent :meth:`compute` call, always in the legacy
+        shape -- for a Portfolio it is
+        :meth:`LossResult.to_legacy_frame <natcat.loss.engine.LossResult.to_legacy_frame>`.
 
     Examples
     --------
@@ -46,11 +60,19 @@ class LossCalculator:
         self.hazard = hazard
         self.vulnerability = vulnerability
         self.results: pd.DataFrame | None = None
+        self._last_result: LossResult | None = None
+        self._engine_cache: LossEngine | None = None
 
     # -- internals ---------------------------------------------------------
+    def _engine(self) -> LossEngine:
+        """Build (once) the engine used for OED portfolios."""
+        if self._engine_cache is None:
+            self._engine_cache = LossEngine(self.vulnerability)
+        return self._engine_cache
+
     @staticmethod
     def _check_portfolio(portfolio: pd.DataFrame) -> None:
-        """Raise if the portfolio lacks a required column."""
+        """Raise if a legacy portfolio frame lacks a required column."""
         missing = [c for c in _REQUIRED_PORTFOLIO_COLUMNS if c not in portfolio.columns]
         if missing:
             raise KeyError(f"Portfolio is missing column(s) {missing}")
@@ -63,36 +85,56 @@ class LossCalculator:
         return None
 
     # -- public API --------------------------------------------------------
-    def compute(self, portfolio: pd.DataFrame) -> pd.DataFrame:
+    def compute(self, portfolio: pd.DataFrame | Portfolio) -> pd.DataFrame | LossResult:
         """Compute the ground-up loss for every location in the portfolio.
 
         Parameters
         ----------
-        portfolio : pandas.DataFrame
-            Exposure with ``latitude``, ``longitude`` and ``tiv`` columns, plus
-            an optional ``construction`` column. Never mutated.
+        portfolio : pandas.DataFrame or natcat.exposure.Portfolio
+            Exposure. A legacy frame needs ``latitude``, ``longitude`` and
+            ``tiv`` columns plus an optional ``construction`` column; an OED
+            :class:`~natcat.exposure.Portfolio` needs nothing extra. Never
+            mutated.
 
         Returns
         -------
-        pandas.DataFrame
-            Copy of ``portfolio`` with added ``intensity``, ``damage_ratio``
-            and ``loss`` columns. Also stored on :attr:`results`.
+        pandas.DataFrame or natcat.loss.engine.LossResult
+            For a legacy frame, a copy of ``portfolio`` with added
+            ``intensity``, ``damage_ratio`` and ``loss`` columns. For a
+            :class:`~natcat.exposure.Portfolio`, the per-coverage
+            :class:`~natcat.loss.engine.LossResult`. Either way :attr:`results`
+            holds the legacy-shaped frame.
 
         Raises
         ------
         KeyError
             If a required portfolio column is missing.
+
+        Examples
+        --------
+        >>> calculator.compute(legacy_frame)["loss"].sum()      # doctest: +SKIP
+        >>> calculator.compute(oed_portfolio).by_coverage()     # doctest: +SKIP
         """
+        if isinstance(portfolio, Portfolio):
+            result = self._engine().compute(self.hazard, portfolio)
+            self._last_result = result
+            self.results = result.to_legacy_frame()
+            return result
+
+        self._last_result = None
         self._check_portfolio(portfolio)
 
         coordinates = portfolio[["latitude", "longitude"]].to_numpy(dtype=np.float64)
         intensity = self.hazard.compute_intensity(coordinates)
-        damage_ratio = self.vulnerability.damage_ratio(intensity, self._construction(portfolio))
+        tiv = portfolio["tiv"].to_numpy(dtype=np.float64)
+        damage_ratio = self.vulnerability.damage_ratio(
+            intensity, self._construction(portfolio), tiv=tiv
+        )
 
         out = portfolio.copy()
         out["intensity"] = intensity
         out["damage_ratio"] = damage_ratio
-        out["loss"] = damage_ratio * portfolio["tiv"].to_numpy(dtype=np.float64)
+        out["loss"] = damage_ratio * tiv
 
         self.results = out
         return out
@@ -108,7 +150,7 @@ class LossCalculator:
         ----------
         portfolio : pandas.DataFrame
             Exposure with ``latitude``, ``longitude`` and ``tiv`` columns.
-            Never mutated.
+            Never mutated. Legacy frames only.
         times : array_like
             Timestamps to report. Sorted ascending internally.
 
@@ -118,13 +160,28 @@ class LossCalculator:
             Long-format frame: the portfolio columns repeated per timestamp,
             plus ``time``, ``intensity``, ``damage_ratio`` and ``loss``.
 
+        Warns
+        -----
+        UserWarning
+            On a hazard/vulnerability wind-basis mismatch, as :meth:`compute`.
+
         Raises
         ------
         KeyError
             If a required portfolio column is missing.
+        TypeError
+            If an OED :class:`~natcat.exposure.Portfolio` is passed: the time
+            evolution is a legacy single-coverage view and is not implemented on
+            the per-coverage engine.
         ValueError
             If ``times`` is empty.
         """
+        if isinstance(portfolio, Portfolio):
+            raise TypeError(
+                "compute_history() works on a legacy natcat frame only; it has no "
+                "per-coverage equivalent yet. Pass portfolio.to_legacy_frame(), or use "
+                "compute() for the full OED result."
+            )
         self._check_portfolio(portfolio)
 
         stamps = pd.to_datetime(pd.Series(np.asarray(times).ravel())).sort_values()
@@ -141,7 +198,7 @@ class LossCalculator:
         frames = []
         for i, stamp in enumerate(stamps):
             intensity = history[i]
-            damage_ratio = self.vulnerability.damage_ratio(intensity, construction)
+            damage_ratio = self.vulnerability.damage_ratio(intensity, construction, tiv=tiv)
             frame = portfolio.copy()
             frame["time"] = stamp
             frame["intensity"] = intensity
@@ -153,7 +210,13 @@ class LossCalculator:
 
     @property
     def total_loss(self) -> float:
-        """Total ground-up loss over the portfolio.
+        """Total loss in the legacy single-coverage view.
+
+        Always the sum of the ``loss`` column of :attr:`results`, whichever kind
+        of exposure was passed. After a :class:`~natcat.exposure.Portfolio` call
+        that is the *Building* ground-up loss, matching what the legacy frame
+        shows; :attr:`total_ground_up` and :attr:`total_gross` give the
+        all-coverage totals.
 
         Returns
         -------
@@ -169,17 +232,65 @@ class LossCalculator:
             raise RuntimeError("No results yet. Call compute(portfolio) first.")
         return float(self.results["loss"].sum())
 
-    def calculate_portfolio_loss(self, portfolio: pd.DataFrame) -> pd.DataFrame:
+    def _require_result(self) -> LossResult:
+        """The per-coverage result of the last call, or a helpful error."""
+        if self._last_result is None:
+            raise RuntimeError(
+                "No per-coverage result: the last compute() call was on a legacy frame "
+                "(or has not happened yet). Pass a natcat Portfolio, or use total_loss."
+            )
+        return self._last_result
+
+    @property
+    def total_ground_up(self) -> float:
+        """Ground-up loss over every coverage of the last Portfolio call.
+
+        Returns
+        -------
+        float
+            :attr:`LossResult.ground_up <natcat.loss.engine.LossResult.ground_up>`
+            of the last :meth:`compute` call.
+
+        Raises
+        ------
+        RuntimeError
+            If the last :meth:`compute` call was not on a
+            :class:`~natcat.exposure.Portfolio`.
+        """
+        return self._require_result().ground_up
+
+    @property
+    def total_gross(self) -> float:
+        """Gross loss over every coverage of the last Portfolio call.
+
+        Returns
+        -------
+        float
+            :attr:`LossResult.gross <natcat.loss.engine.LossResult.gross>` of
+            the last :meth:`compute` call, i.e. after location deductibles and
+            limits.
+
+        Raises
+        ------
+        RuntimeError
+            If the last :meth:`compute` call was not on a
+            :class:`~natcat.exposure.Portfolio`.
+        """
+        return self._require_result().gross
+
+    def calculate_portfolio_loss(
+        self, portfolio: pd.DataFrame | Portfolio
+    ) -> pd.DataFrame | LossResult:
         """Deprecated alias of :meth:`compute`.
 
         Parameters
         ----------
-        portfolio : pandas.DataFrame
+        portfolio : pandas.DataFrame or natcat.exposure.Portfolio
             Exposure portfolio.
 
         Returns
         -------
-        pandas.DataFrame
+        pandas.DataFrame or natcat.loss.engine.LossResult
             Same as :meth:`compute`.
 
         Warns

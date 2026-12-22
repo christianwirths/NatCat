@@ -8,7 +8,8 @@ Public surface
   ``plot_track``, ``plot_footprint``, ``plot_genesis``, ``plot_catalog``,
   ``plot_catalog_comparison``.
 - Curves (no cartopy dependency): ``plot_wind_profile``, ``plot_vulnerability``,
-  ``plot_rmw_heuristic``, ``plot_annual_loss_distribution``, ``plot_ep_curve``.
+  ``plot_curve_library``, ``plot_rmw_heuristic``, ``plot_annual_loss_distribution``,
+  ``plot_ep_curve``.
 - Animation (cartopy + Pillow required, imported lazily): ``animate_footprint``.
 
 Every function accepts ``ax=None`` and returns ``(fig, ax)``, never calls
@@ -21,9 +22,18 @@ never imported at module import time, so ``import natcat`` and
 from __future__ import annotations
 
 from natcat.plotting.animation import animate_footprint
+from natcat.plotting.calibration import (
+    plot_calibration,
+    plot_damage_functions,
+    plot_hazard_grid,
+    plot_value_dependent_curves,
+    plot_wind_field_fit,
+)
 from natcat.plotting.curves import (
     plot_annual_loss_distribution,
+    plot_curve_library,
     plot_ep_curve,
+    plot_land_decay,
     plot_rmw_heuristic,
     plot_vulnerability,
     plot_wind_profile,
@@ -40,15 +50,30 @@ from natcat.plotting.maps import (
 from natcat.plotting.style import (
     PALETTE,
     SAFFIR_SIMPSON,
+    THEMES,
+    add_header,
+    add_panel_label,
     add_source_note,
     apply_style,
     category_colormap,
+    damage_colormap,
+    default_theme,
     format_currency_axis,
+    mark_saffir_simpson,
     save,
+    save_themes,
+    set_theme,
     style_context,
+    themed_path,
+    wind_colormap,
 )
 
 __all__ = [
+    "plot_calibration",
+    "plot_damage_functions",
+    "plot_hazard_grid",
+    "plot_value_dependent_curves",
+    "plot_wind_field_fit",
     "PALETTE",
     "SAFFIR_SIMPSON",
     "add_source_note",
@@ -58,16 +83,28 @@ __all__ = [
     "map_figsize",
     "category_colormap",
     "format_currency_axis",
+    "mark_saffir_simpson",
     "plot_annual_loss_distribution",
     "plot_catalog",
     "plot_catalog_comparison",
+    "plot_curve_library",
     "plot_ep_curve",
     "plot_footprint",
     "plot_genesis",
+    "plot_land_decay",
     "plot_rmw_heuristic",
     "plot_track",
     "plot_vulnerability",
     "plot_wind_profile",
     "save",
     "style_context",
+    "THEMES",
+    "add_header",
+    "damage_colormap",
+    "default_theme",
+    "set_theme",
+    "wind_colormap",
+    "add_panel_label",
+    "save_themes",
+    "themed_path",
 ]

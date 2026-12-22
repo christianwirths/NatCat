@@ -4,7 +4,13 @@
 Usage
 -----
     conda run -n NatCat python scripts/make_figures.py [--years N] [--quick]
-        [--skip-litpop] [--only NAME[,NAME...]]
+        [--skip-litpop] [--only NAME[,NAME...]] [--cache PKL]
+        [--theme both|dark|light|default]
+
+Every figure is written twice by default (``--theme both``): ``<name>.png`` in
+the light theme and ``<name>_dark.png`` in the dark theme, with a transparent
+ground so each sits on GitHub light/dark and MkDocs default/slate without a box
+(GIFs: ``<name>.gif`` / ``<name>_dark.gif``).
 
 Each figure is produced by its own function registered in ``FIGURES``.
 Expensive objects (the fitted stochastic catalog, the loss simulation, the
@@ -48,6 +54,10 @@ MICHAEL_BASIN = "al"
 MICHAEL_STORM_NUMBER = "14"
 MICHAEL_TRACK_EXTENT = (-92, -72, 16, 38)
 MICHAEL_FOOTPRINT_EXTENT = (-89, -79, 24.3, 33.2)
+
+# Hurricane Charley (2004), AL032004: the README example.
+CHARLEY = (2004, "al", "03")
+CHARLEY_EXTENT = (-86.5, -78.5, 24.3, 31.5)
 
 # LitPop USA bounds: (lat_min, lat_max, lon_min, lon_max).
 LITPOP_USA_BOUNDS = (24.5, 32.0, -87.6, -80.0)
@@ -93,7 +103,13 @@ class FigureCache:
         if self._michael_track is None:
             from natcat.tracks import load_best_track
 
-            self._michael_track = load_best_track(MICHAEL_YEAR, MICHAEL_BASIN, MICHAEL_STORM_NUMBER)
+            # Spline interpolation between the six-hourly fixes: a smooth path with a
+            # continuously turning heading instead of a kink at every fix. The package
+            # default (and everything calibrated) is linear; for Michael the modelled
+            # loss differs by less than half a percent.
+            self._michael_track = load_best_track(
+                MICHAEL_YEAR, MICHAEL_BASIN, MICHAEL_STORM_NUMBER, method="spline"
+            )
         return self._michael_track
 
     @property
@@ -141,7 +157,7 @@ class FigureCache:
             import pickle
 
             from natcat.loss import LossSimulator
-            from natcat.vulnerability import WindVulnerability
+            from natcat.vulnerability import EmanuelVulnerability
 
             cache = Path(self.args.cache) if self.args.cache else None
             if cache is not None and cache.exists():
@@ -151,13 +167,17 @@ class FigureCache:
                     logger.info("Loaded cached simulation results from %s", cache)
                     self._simulation_results = cached
                     return cached
-                logger.info("Cache at %s has %d years, expected %d; re-running.",
-                            cache, cached.n_years, self.args.years)
+                logger.info(
+                    "Cache at %s has %d years, expected %d; re-running.",
+                    cache,
+                    cached.n_years,
+                    self.args.years,
+                )
 
             simulator = LossSimulator(
                 self.catalog_model,
                 self.portfolio,
-                WindVulnerability(),
+                EmanuelVulnerability.calibrated(),
                 seed=42,
             )
             self._simulation_results = simulator.run(self.args.years, progress=True)
@@ -178,41 +198,87 @@ class FigureCache:
         return self._ep
 
 
+def _save(fig, path: Path) -> None:
+    """Save a figure as ``name.png`` (light) or ``name_dark.png`` (dark), transparent."""
+    from natcat.plotting.style import figure_theme, save, themed_path
+
+    save(fig, themed_path(path, figure_theme(fig)))
+
+
+def _animation_path(path: Path) -> Path:
+    """GIF path in the current map theme: ``name.gif`` light, ``name_dark.gif`` dark."""
+    from natcat.plotting.style import default_theme, themed_path
+
+    return themed_path(path, default_theme("map"))
+
+
 @figure("michael_track")
 def fig_michael_track(ctx: FigureCache) -> None:
-    from natcat.plotting import add_source_note, plot_track, save
+    from natcat.plotting import add_source_note, plot_track
 
     fig, _ = plot_track(
         ctx.michael_track,
         extent=MICHAEL_TRACK_EXTENT,
-        title="Hurricane Michael (2018) — best track",
+        title="Hurricane Michael (AL142018): best track and intensity",
+        subtitle=(
+            "NHC best track, 7–12 Oct 2018 · colour: Saffir–Simpson category of the "
+            "1-min sustained wind at each fix"
+        ),
     )
     add_source_note(fig, "Source: NHC ATCF best track (AL142018)")
-    save(fig, FIGURES_DIR / "michael_track.png")
+    _save(fig, FIGURES_DIR / "michael_track.png")
 
 
 @figure("michael_footprint")
 def fig_michael_footprint(ctx: FigureCache) -> None:
     from natcat.hazards import TropicalCycloneHazard
     from natcat.loss import LossCalculator
-    from natcat.plotting import add_source_note, plot_footprint, save
-    from natcat.vulnerability import WindVulnerability
+    from natcat.plotting import add_source_note, plot_footprint
+    from natcat.vulnerability import EmanuelVulnerability
 
-    hazard = TropicalCycloneHazard(ctx.michael_track)
-    calculator = LossCalculator(hazard, WindVulnerability())
-    results = calculator.compute(ctx.portfolio)
+    # Computed once and reused by the second theme of a --theme both run.
+    results = getattr(ctx, "_michael_results", None)
+    if results is None:
+        hazard = TropicalCycloneHazard(ctx.michael_track)
+        calculator = LossCalculator(hazard, EmanuelVulnerability.calibrated())
+        results = calculator.compute(ctx.portfolio)
+        ctx._michael_results = results
 
+    exposure = "synthetic exposure" if ctx.args.skip_litpop else "LitPop exposure"
     fig, _ = plot_footprint(
         results,
         extent=MICHAEL_FOOTPRINT_EXTENT,
         value="damage_ratio",
         portfolio=ctx.portfolio,
         track=ctx.michael_track,
-        title="Hurricane Michael (2018) — modelled damage ratio",
+        title="Hurricane Michael (AL142018): modelled damage ratio",
+        subtitle=(
+            "Peak 1-min sustained wind and calibrated Emanuel (2011) damage function on "
+            f"{exposure} tiles · landfall 10 Oct 2018"
+        ),
     )
-    exposure_source = "Synthetic exposure" if ctx.args.skip_litpop else "LitPop exposure (CLIMADA)"
-    add_source_note(fig, f"Source: NHC ATCF best track; {exposure_source}")
-    save(fig, FIGURES_DIR / "michael_footprint.png")
+    exposure_source = "synthetic exposure" if ctx.args.skip_litpop else "LitPop exposure (CLIMADA)"
+    add_source_note(fig, f"Source: NHC ATCF best track (AL142018); {exposure_source}")
+    _save(fig, FIGURES_DIR / "michael_footprint.png")
+
+
+def _animation_times(
+    track: pd.DataFrame, extent: tuple[float, float, float, float]
+) -> pd.DatetimeIndex:
+    """Frame times of the animations: hourly while the storm is on the map."""
+    # The full track spends days outside the map before and after landfall. Show the
+    # storm from six hours before its centre enters the plotted extent (its wind field
+    # arrives first) until six hours after the centre leaves it.
+    lon_min, lon_max, lat_min, lat_max = extent
+    on_map = track["longitude"].between(lon_min, lon_max) & track["latitude"].between(
+        lat_min, lat_max
+    )
+    on_map_times = pd.to_datetime(track.loc[on_map, "time"])
+    start = (on_map_times.min() - pd.Timedelta("6h")).floor("h")
+    end = (on_map_times.max() + pd.Timedelta("6h")).ceil("h")
+    # Hourly frames at four per second: the storm and its wind overlay move smoothly
+    # and slowly enough to follow.
+    return pd.date_range(start, end, freq="1h")
 
 
 @figure("michael_animation")
@@ -220,52 +286,104 @@ def fig_michael_animation(ctx: FigureCache) -> None:
     from natcat.hazards import TropicalCycloneHazard
     from natcat.loss import LossCalculator
     from natcat.plotting import animate_footprint
-    from natcat.vulnerability import WindVulnerability
+    from natcat.vulnerability import EmanuelVulnerability
 
     track = ctx.michael_track
-    start = pd.Timestamp("2018-10-07")
-    end = pd.to_datetime(track["time"]).max()
-    times = pd.date_range(start, end, freq="6h")
+    # Computed once and reused by the second theme of a --theme both run.
+    cached = getattr(ctx, "_michael_history", None)
+    if cached is None:
+        hazard = TropicalCycloneHazard(track)
+        calculator = LossCalculator(hazard, EmanuelVulnerability.calibrated())
+        history = calculator.compute_history(
+            ctx.portfolio, _animation_times(track, MICHAEL_FOOTPRINT_EXTENT)
+        )
+        ctx._michael_history = cached = (hazard, history)
+    hazard, history = cached
 
-    hazard = TropicalCycloneHazard(track)
-    calculator = LossCalculator(hazard, WindVulnerability())
-    history = calculator.compute_history(ctx.portfolio, times)
-
+    exposure = "synthetic exposure" if ctx.args.skip_litpop else "LitPop exposure (CLIMADA)"
     animate_footprint(
         history,
         track=track,
         portfolio=ctx.portfolio,
+        hazard=hazard,
         extent=MICHAEL_FOOTPRINT_EXTENT,
         value="damage_ratio",
-        step="6h",
-        fps=2,
-        path=ANIMATIONS_DIR / "michael_damage_evolution.gif",
-        title="Hurricane Michael (2018) — damage evolution",
+        step="1h",
+        fps=4,
+        path=_animation_path(ANIMATIONS_DIR / "michael_damage_evolution.gif"),
+        title="Hurricane Michael (AL142018): modelled damage ratio, hourly",
+        subtitle=(
+            f"Marine 1-min sustained wind, calibrated Emanuel (2011) curve, {exposure} · "
+            "NHC best track"
+        ),
     )
+
+
+@figure("charley_footprint")
+def fig_charley_footprint(ctx: FigureCache) -> None:
+    from natcat.plotting import add_source_note, plot_footprint
+
+    calculator, track = _charley(ctx)
+    fig, _ = plot_footprint(
+        calculator.results,
+        extent=CHARLEY_EXTENT,
+        value="damage_ratio",
+        portfolio=ctx.portfolio,
+        track=track,
+        title="Hurricane Charley (AL032004): modelled damage ratio",
+        subtitle=(
+            "Peak 1-min sustained wind and calibrated Emanuel (2011) damage function on "
+            "LitPop exposure tiles · landfall 13 Aug 2004"
+        ),
+    )
+    add_source_note(fig, "Source: NHC ATCF best track (AL032004); LitPop exposure (CLIMADA)")
+    _save(fig, FIGURES_DIR / "charley_footprint.png")
+
+
+def _charley(ctx: FigureCache):
+    """Charley's loss calculation on the reference portfolio, computed once per run."""
+    cached = getattr(ctx, "_charley_cache", None)
+    if cached is None:
+        from natcat.hazards import TropicalCycloneHazard
+        from natcat.loss import LossCalculator
+        from natcat.tracks import load_best_track
+        from natcat.vulnerability import EmanuelVulnerability
+
+        track = load_best_track(*CHARLEY, method="spline")
+        calculator = LossCalculator(TropicalCycloneHazard(track), EmanuelVulnerability.calibrated())
+        calculator.compute(ctx.portfolio)
+        logger.info("Charley ground-up loss: %.2f B USD", calculator.total_loss / 1e9)
+        cached = ctx._charley_cache = (calculator, track)
+    return cached
 
 
 @figure("wind_profile")
 def fig_wind_profile(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_wind_profile, save
+    from natcat.plotting import add_source_note, plot_wind_profile
 
     fig, _ = plot_wind_profile()
-    save(fig, FIGURES_DIR / "wind_profile.png")
+    add_source_note(fig, "Source: natcat parametric wind field (modified Rankine vortex)")
+    _save(fig, FIGURES_DIR / "wind_profile.png")
 
 
 @figure("vulnerability_curves")
 def fig_vulnerability_curves(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_vulnerability, save
+    from natcat.plotting import add_source_note, plot_vulnerability
 
     fig, _ = plot_vulnerability()
-    save(fig, FIGURES_DIR / "vulnerability_curves.png")
+    add_source_note(fig, "Source: natcat logistic wind vulnerability curves")
+    _save(fig, FIGURES_DIR / "vulnerability_curves.png")
 
 
 @figure("rmw_heuristic")
 def fig_rmw_heuristic(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_rmw_heuristic, save
+    from natcat.plotting import add_source_note, plot_rmw_heuristic
 
     fig, _ = plot_rmw_heuristic()
-    save(fig, FIGURES_DIR / "rmw_heuristic.png")
+    add_source_note(
+        fig, "Source: Willoughby, Darling & Rahn (2006), eq. 7a; natcat legacy step table"
+    )
+    _save(fig, FIGURES_DIR / "rmw_heuristic.png")
 
 
 @figure("genesis_points")
@@ -274,7 +392,7 @@ def fig_genesis_points(ctx: FigureCache) -> None:
     # `.sample(n, rng=None) -> pd.DataFrame` method returning latitude/longitude
     # columns, and a `.kde` attribute holding the fitted scipy.stats.gaussian_kde
     # (fit on stacked [latitude, longitude], matching plot_genesis's expectation).
-    from natcat.plotting import plot_genesis, save
+    from natcat.plotting import add_source_note, plot_genesis
     from natcat.stochastic.genesis import extract_genesis_points
 
     model = ctx.catalog_model
@@ -285,14 +403,45 @@ def fig_genesis_points(ctx: FigureCache) -> None:
         historical,
         synthetic,
         kde=getattr(model.genesis, "kde", None),
-        title="Storm genesis — historical record vs. KDE samples",
+        title="Tropical cyclone genesis: observed and sampled from the fitted density",
+        subtitle="North Atlantic · first best-track fix of each storm, and "
+        f"{len(synthetic):,} points drawn from the Gaussian kernel density fitted to them",
     )
-    save(fig, FIGURES_DIR / "genesis_points.png")
+    add_source_note(fig, "Source: NHC ATCF best tracks 1900\u20132020; natcat genesis model")
+    _save(fig, FIGURES_DIR / "genesis_points.png")
+
+
+@figure("land_decay")
+def fig_land_decay(ctx: FigureCache) -> None:
+    from natcat.plotting import add_source_note, plot_land_decay
+    from natcat.stochastic import extract_landfall_segments
+
+    model = ctx.catalog_model
+    segments = extract_landfall_segments(model.tracks)
+    # The fitted sample: landfalls at tropical-storm strength or more, the first
+    # 48 h over land. A landfall segment is one over-land run after a landfall,
+    # so a storm with several landfalls contributes several.
+    shown = segments[(segments["wind_at_landfall_kt"] >= 34.0) & (segments["hours"] <= 48.0)]
+    starts = (
+        (shown["storm"].diff() != 0)
+        | (shown["hours"].diff() <= 0)
+        | (shown["wind_at_landfall_kt"].diff() != 0)
+    )
+    fig, _ = plot_land_decay(
+        model.land_decay,
+        segments,
+        title="Maximum sustained wind after landfall, observed and modelled",
+        subtitle=f"NHC best tracks, North Atlantic · {int(starts.sum()):,} landfall segments "
+        f"(landfall \u2265 34 kt) of {shown['storm'].nunique():,} storms, {len(shown):,} "
+        "over-land fixes · median and IQR per 3-h bin",
+    )
+    add_source_note(fig, "Source: NHC ATCF best tracks, landfalling North Atlantic storms")
+    _save(fig, FIGURES_DIR / "land_decay.png")
 
 
 @figure("synthetic_tracks")
 def fig_synthetic_tracks(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_catalog_comparison, save
+    from natcat.plotting import add_source_note, plot_catalog_comparison
 
     historical = ctx.catalog_model.tracks
     rng = np.random.default_rng(42)
@@ -305,25 +454,65 @@ def fig_synthetic_tracks(ctx: FigureCache) -> None:
         ctx.catalog,
         extent=CATALOG_EXTENT,
         max_storms=150,
-        title="Tropical cyclone tracks — historical sample vs. synthetic event set",
+        title="North Atlantic tropical cyclone tracks: historical and synthetic",
+        subtitle=f"Random samples of {sample_size} storms each · synthetic event set of "
+        f"{ctx.args.years:,} simulated years · colour: Saffir–Simpson category along the track",
     )
-    save(fig, FIGURES_DIR / "synthetic_tracks.png")
+    add_source_note(
+        fig, "Source: NHC ATCF best tracks 1900\u20132020; natcat stochastic track generator"
+    )
+    _save(fig, FIGURES_DIR / "synthetic_tracks.png")
+
+
+@figure("curve_library")
+def fig_curve_library(ctx: FigureCache) -> None:
+    from natcat.plotting import add_source_note, plot_curve_library
+
+    fig, _ = plot_curve_library()
+    add_source_note(
+        fig,
+        "Source: natcat curve library (Hazus 5.1 analogues); fallback fitted to 7 US landfall "
+        "losses",
+    )
+    _save(fig, FIGURES_DIR / "curve_library.png")
+
+
+def _simulation_source(ctx: FigureCache) -> str:
+    """Source line shared by the figures drawn from the loss simulation."""
+    exposure = "synthetic exposure" if ctx.args.skip_litpop else "LitPop exposure (CLIMADA)"
+    years = ctx.simulation_results.n_years
+    return (
+        f"Source: natcat stochastic event set fitted to NHC ATCF best tracks, "
+        f"{years:,} simulated years on {exposure}"
+    )
 
 
 @figure("annual_loss_distribution")
 def fig_annual_loss_distribution(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_annual_loss_distribution, save
+    from natcat.plotting import add_source_note, plot_annual_loss_distribution
 
     fig, _ = plot_annual_loss_distribution(ctx.simulation_results.annual_losses)
-    save(fig, FIGURES_DIR / "annual_loss_distribution.png")
+    add_source_note(fig, _simulation_source(ctx))
+    _save(fig, FIGURES_DIR / "annual_loss_distribution.png")
 
 
 @figure("ep_curves")
 def fig_ep_curves(ctx: FigureCache) -> None:
-    from natcat.plotting import plot_ep_curve, save
+    from natcat.plotting import add_source_note, plot_ep_curve
 
-    fig, _ = plot_ep_curve(ctx.ep, highlight_rps=RETURN_PERIODS)
-    save(fig, FIGURES_DIR / "ep_curves.png")
+    exposure = "synthetic exposure" if ctx.args.skip_litpop else "LitPop exposure"
+    fig, _ = plot_ep_curve(
+        ctx.ep,
+        highlight_rps=RETURN_PERIODS,
+        title="Annual loss exceedance probability",
+        subtitle=(
+            f"Ground-up loss (USD) on {exposure}, 24.5\u201332\u00b0 N, "
+            f"80\u201387.6\u00b0 W \u00b7 {ctx.ep.n_years:,} simulated years of the natcat "
+            "stochastic event set"
+        ),
+    )
+    add_source_note(fig, _simulation_source(ctx))
+    _save(fig, FIGURES_DIR / "ep_curves.png")
 
 
 def write_simulation_summary(ctx: FigureCache) -> None:
@@ -375,6 +564,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help=f"Comma-separated figure names to generate. Known: {', '.join(sorted(FIGURES))}",
     )
+    parser.add_argument(
+        "--theme",
+        choices=("both", "dark", "light", "default"),
+        default="both",
+        help="Theme of every figure: 'both' (published: <name>.png light and <name>_dark.png "
+        "dark, transparent), 'dark', 'light', or 'default' (the package defaults: light "
+        "charts, dark maps)",
+    )
     args = parser.parse_args(argv)
     if args.quick:
         args.years = min(args.years, 200)
@@ -399,19 +596,29 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("Unknown figure name(s): %s. Known: %s", unknown, sorted(FIGURES))
         return 1
 
+    import matplotlib.pyplot as plt
+
+    from natcat.plotting.style import set_theme
+
+    themes = ("light", "dark") if args.theme == "both" else (args.theme,)
     ctx = FigureCache(args)
     failures: list[str] = []
 
-    for name in names:
-        logger.info("Generating %s ...", name)
-        start = time.perf_counter()
-        try:
-            FIGURES[name](ctx)
-        except Exception:  # noqa: BLE001 - isolate failures so other figures still run
-            logger.error("Figure %r failed:\n%s", name, traceback.format_exc())
-            failures.append(name)
-        else:
-            logger.info("  %s done in %.1fs", name, time.perf_counter() - start)
+    for theme in themes:
+        set_theme(None if theme == "default" else theme)
+        for name in names:
+            logger.info("Generating %s (%s theme) ...", name, theme)
+            start = time.perf_counter()
+            try:
+                FIGURES[name](ctx)
+            except Exception:  # noqa: BLE001 - isolate failures so other figures still run
+                logger.error("Figure %r failed:\n%s", name, traceback.format_exc())
+                failures.append(f"{name} ({theme})")
+            else:
+                logger.info("  %s done in %.1fs", name, time.perf_counter() - start)
+            finally:
+                plt.close("all")
+    set_theme(None)
 
     if {"ep_curves", "annual_loss_distribution"} & set(names):
         logger.info("Writing simulation_summary.json ...")

@@ -13,6 +13,7 @@ from natcat.tracks import (
     interpolate_track,
     prepare_track,
     truncate_after_hurricane,
+    willoughby_rmw,
 )
 
 PROCESSED_COLUMNS = {
@@ -79,6 +80,88 @@ def test_interpolate_track_cubic_runs(tiny_track):
     assert not out["latitude"].isna().any()
 
 
+def test_interpolate_track_spline_passes_through_fixes_and_stays_regular(tiny_track):
+    out = interpolate_track(tiny_track, freq="1h", method="spline")
+    merged = out.merge(tiny_track, on="time", suffixes=("", "_orig"))
+    assert len(merged) == len(tiny_track)
+    for column in ("latitude", "longitude", "max_wind_speed_kt"):
+        assert np.allclose(merged[column], merged[f"{column}_orig"], atol=1e-9)
+    assert out["time"].diff().dropna().nunique() == 1
+    assert not out.select_dtypes("number").isna().any().any()
+
+
+def test_interpolate_track_spline_never_overshoots_intensity():
+    # A sharp intensity spike: a cubic spline overshoots it, the spline method must not.
+    track = pd.DataFrame(
+        {
+            "time": pd.date_range("2020-01-01", periods=7, freq="6h"),
+            "latitude": [20.0, 21.0, 22.5, 24.0, 25.0, 25.5, 25.7],
+            "longitude": [-80.0, -81.0, -82.5, -83.0, -82.5, -81.0, -79.0],
+            "max_wind_speed_kt": [40.0, 45.0, 60.0, 140.0, 70.0, 45.0, 40.0],
+            "radius_max_wind_nm": [40.0, 35.0, 25.0, 8.0, 20.0, 35.0, 40.0],
+        }
+    )
+    spline = interpolate_track(track, freq="10min", method="spline")
+    cubic = interpolate_track(track, freq="10min", method="cubic")
+    assert spline["max_wind_speed_kt"].max() == pytest.approx(140.0)
+    assert spline["max_wind_speed_kt"].min() >= 40.0 - 1e-9
+    assert spline["radius_max_wind_nm"].min() >= 8.0 - 1e-9
+    assert cubic["max_wind_speed_kt"].max() > 140.0  # what the spline method protects against
+
+
+def test_interpolate_track_spline_path_is_smoother_than_linear():
+    track = pd.DataFrame(
+        {
+            "time": pd.date_range("2020-01-01", periods=6, freq="6h"),
+            "latitude": [20.0, 21.0, 22.5, 24.5, 26.0, 26.5],
+            "longitude": [-85.0, -86.0, -86.3, -85.5, -83.5, -81.0],
+            "max_wind_speed_kt": [60.0, 70.0, 90.0, 110.0, 90.0, 60.0],
+        }
+    )
+
+    def max_turn(method):
+        out = add_heading(interpolate_track(track, freq="10min", method=method))
+        turn = (np.diff(out["heading_deg"].to_numpy()[1:]) + 180.0) % 360.0 - 180.0
+        return np.abs(turn).max()
+
+    assert max_turn("linear") > 10.0  # a kink at every fix
+    assert max_turn("spline") < 2.0  # a continuously turning heading
+
+
+def test_interpolate_track_spline_crosses_the_antimeridian():
+    track = pd.DataFrame(
+        {
+            "time": pd.date_range("2020-01-01", periods=5, freq="6h"),
+            "latitude": [15.0, 15.5, 16.0, 16.5, 17.0],
+            "longitude": [177.0, 178.5, -180.0, -178.5, -177.0],
+            "max_wind_speed_kt": [80.0, 85.0, 90.0, 85.0, 80.0],
+        }
+    )
+    out = interpolate_track(track, freq="1h", method="spline")
+    assert out["longitude"].between(-180.0, 180.0).all()
+    # Never swings through the prime meridian on the way across the date line.
+    assert (out["longitude"].abs() >= 176.9).all()
+
+
+def test_interpolate_track_spline_falls_back_for_short_tracks(tiny_track):
+    short = tiny_track.iloc[:3]
+    out = interpolate_track(short, freq="1h", method="spline")
+    assert out.equals(interpolate_track(short, freq="1h", method="linear"))
+
+
+def test_prepare_track_spline_gives_smooth_kinematics(michael_raw):
+    linear = prepare_track(michael_raw, freq="30min")
+    spline = prepare_track(michael_raw, freq="30min", method="spline")
+    assert len(linear) == len(spline)
+    assert spline["max_wind_speed_kt"].max() <= linear["max_wind_speed_kt"].max() + 1e-9
+
+    def max_turn(track):
+        turn = (np.diff(track["heading_deg"].to_numpy()[1:]) + 180.0) % 360.0 - 180.0
+        return np.abs(turn).max()
+
+    assert max_turn(spline) < max_turn(linear)
+
+
 def test_interpolate_track_single_point_returns_copy(tiny_track):
     out = interpolate_track(tiny_track.head(1), freq="1h")
     assert len(out) == 1
@@ -122,19 +205,42 @@ def test_interpolate_track_requires_time_column(tiny_track):
         (180.0, 15.0),
     ],
 )
-def test_fill_missing_rmw_thresholds(wind, expected):
+def test_fill_missing_rmw_step_thresholds(wind, expected):
     df = pd.DataFrame({"max_wind_speed_kt": [wind], "radius_max_wind_nm": [np.nan]})
-    assert fill_missing_rmw(df)["radius_max_wind_nm"].iloc[0] == pytest.approx(expected)
+    out = fill_missing_rmw(df, method="step")
+    assert out["radius_max_wind_nm"].iloc[0] == pytest.approx(expected)
+
+
+def test_willoughby_rmw_values_and_trends():
+    # Willoughby et al. (2006): 100 kt at 25N -> 31.9 km = 17.2 nm
+    assert willoughby_rmw(100.0, 25.0) == pytest.approx(17.2, abs=0.1)
+    assert willoughby_rmw(140.0, 25.0) < willoughby_rmw(100.0, 25.0)  # stronger -> tighter
+    assert willoughby_rmw(100.0, 35.0) > willoughby_rmw(100.0, 25.0)  # poleward -> broader
+    assert willoughby_rmw(100.0, -25.0) == pytest.approx(willoughby_rmw(100.0, 25.0))
+
+
+def test_fill_missing_rmw_default_is_willoughby_and_needs_latitude():
+    df = pd.DataFrame(
+        {"max_wind_speed_kt": [100.0, 100.0], "latitude": [25.0, 25.0],
+         "radius_max_wind_nm": [np.nan, 12.0]}
+    )  # fmt: skip
+    out = fill_missing_rmw(df)["radius_max_wind_nm"]
+    assert out.iloc[0] == pytest.approx(17.2, abs=0.1)
+    assert out.iloc[1] == 12.0
+    with pytest.raises(KeyError, match="latitude"):
+        fill_missing_rmw(df.drop(columns="latitude"))
+    with pytest.raises(ValueError, match="method"):
+        fill_missing_rmw(df, method="magic")
 
 
 def test_fill_missing_rmw_keeps_observed_values():
     df = pd.DataFrame({"max_wind_speed_kt": [100.0], "radius_max_wind_nm": [12.0]})
-    assert fill_missing_rmw(df)["radius_max_wind_nm"].iloc[0] == 12.0
+    assert fill_missing_rmw(df, method="step")["radius_max_wind_nm"].iloc[0] == 12.0
 
 
 def test_fill_missing_rmw_replaces_non_positive():
     df = pd.DataFrame({"max_wind_speed_kt": [100.0], "radius_max_wind_nm": [0.0]})
-    assert fill_missing_rmw(df)["radius_max_wind_nm"].iloc[0] == 25.0
+    assert fill_missing_rmw(df, method="step")["radius_max_wind_nm"].iloc[0] == 25.0
 
 
 def test_fill_missing_rmw_scales_extratropical():
@@ -145,19 +251,19 @@ def test_fill_missing_rmw_scales_extratropical():
             "storm_type": ["TD", "EX"],
         }
     )
-    out = fill_missing_rmw(df)["radius_max_wind_nm"].tolist()
+    out = fill_missing_rmw(df, method="step")["radius_max_wind_nm"].tolist()
     assert out == pytest.approx([80.0, 120.0])
 
 
 def test_fill_missing_rmw_adds_column_when_absent():
     df = pd.DataFrame({"max_wind_speed_kt": [50.0]})
-    assert fill_missing_rmw(df)["radius_max_wind_nm"].iloc[0] == 60.0
+    assert fill_missing_rmw(df, method="step")["radius_max_wind_nm"].iloc[0] == 60.0
 
 
 def test_fill_missing_rmw_does_not_mutate_input():
     df = pd.DataFrame({"max_wind_speed_kt": [50.0], "radius_max_wind_nm": [np.nan]})
     before = df.copy(deep=True)
-    fill_missing_rmw(df)
+    fill_missing_rmw(df, method="step")
     pd.testing.assert_frame_equal(df, before)
 
 
@@ -218,7 +324,7 @@ def test_prepare_track_dedupes_before_interpolating(tiny_track):
 
 def test_prepare_track_on_michael(michael_track):
     assert PROCESSED_COLUMNS.issubset(michael_track.columns)
-    assert len(michael_track) == 103  # 6 Oct 18Z to the last HU fix, 11 Oct 00Z, hourly
+    assert len(michael_track) == 217  # the full best track, 6 Oct 18Z to 15 Oct 18Z, hourly
     assert michael_track["radius_max_wind_nm"].gt(0).all()
     assert michael_track["translation_speed_kt"].between(0, 60).all()
 
@@ -227,11 +333,12 @@ def test_load_best_track_offline(michael_path):
     from natcat.tracks import load_best_track
 
     track = load_best_track(2018, "al", "14", download=False)
-    assert len(track) == 1225  # 102 h on the default 5-minute grid
-    assert track["time"].max() == pd.Timestamp("2018-10-11 00:00")  # last HU fix
-    assert len(load_best_track(2018, "al", "14", freq="1h", download=False)) == 103
-    full = load_best_track(2018, "al", "14", truncate_after_hurricane=False, download=False)
-    assert len(full) == 2593 and full["storm_type"].iloc[-1] == "EX"
+    assert len(track) == 2593  # 216 h on the default 5-minute grid: the full track
+    assert track["storm_type"].iloc[-1] == "EX"
+    assert len(load_best_track(2018, "al", "14", freq="1h", download=False)) == 217
+    cut = load_best_track(2018, "al", "14", truncate_after_hurricane=True, download=False)
+    assert len(cut) == 1225  # 102 h: truncation is opt-in
+    assert cut["time"].max() == pd.Timestamp("2018-10-11 00:00")  # last HU fix
     assert track["storm_id"].iloc[0] == "AL142018"
 
 
@@ -278,10 +385,10 @@ def test_truncate_requires_a_classification_column():
         truncate_after_hurricane(pd.DataFrame({"latitude": [1.0]}))
 
 
-def test_prepare_track_can_skip_truncation(tiny_track):
+def test_prepare_track_truncation_is_opt_in(tiny_track):
     weakening = tiny_track.copy()
     weakening["storm_type"] = ["TS", "HU", "HU", "TS"]
-    cut = prepare_track(weakening, freq="1h")
-    full = prepare_track(weakening, freq="1h", truncate_after_hurricane=False)
+    cut = prepare_track(weakening, freq="1h", truncate_after_hurricane=True)
+    full = prepare_track(weakening, freq="1h")
     assert cut["time"].max() == pd.Timestamp("2020-01-01 12:00")
     assert full["time"].max() == pd.Timestamp("2020-01-01 18:00")

@@ -1,0 +1,664 @@
+{
+  "reference_year": 2018,
+  "normalisation": "gdp",
+  "n_storms": 19,
+  "n_storms_fitted": 7,
+  "hazard": {
+    "decay_exponent_intercept": 0.55,
+    "decay_exponent_slope": 0.27,
+    "asymmetry_factor": 0.35,
+    "fitted_to": "NHC wind radii (scripts/calibrate_wind_field.py), not to losses",
+    "tracks": "full (truncate_after_hurricane=False)"
+  },
+  "model": "EmanuelVulnerability",
+  "literature_v_half_kt": {
+    "Emanuel 2011 (USA)": 145.2,
+    "Eberenz 2021 NA2, RMSF": 167.2,
+    "Eberenz 2021 NA2, TDR": 173.4
+  },
+  "sensitivities": [
+    {
+      "label": "all storms, v_half",
+      "params": {
+        "v_thresh_kt": 50.0,
+        "v_half_kt": 138.7462276699048,
+        "v_half_slope": 0.0
+      },
+      "factor_error": 2.4645960996103424,
+      "loo_factor_error": 2.5991579363791097
+    },
+    {
+      "label": "wind storms, v_half + v_thresh",
+      "params": {
+        "v_thresh_kt": 40.5923312222819,
+        "v_half_kt": 194.39160966264197,
+        "v_half_slope": 0.0
+      },
+      "factor_error": 2.006807634360463,
+      "loo_factor_error": 2.414646334385665
+    },
+    {
+      "label": "wind storms, v_half + value slope",
+      "params": {
+        "v_thresh_kt": 50.0,
+        "v_half_kt": 100.0,
+        "v_half_slope": 27.1384269626085
+      },
+      "factor_error": 2.0832694709947126,
+      "loo_factor_error": 2.312485540153663
+    },
+    {
+      "label": "loss-tuned logistic on the new wind field (not refitted)",
+      "params": {
+        "threshold_kt": 34.0,
+        "v50_ref": 80.0,
+        "v50_slope": 19.7,
+        "k": 0.08,
+        "scale": 0.53
+      },
+      "factor_error": 1.9016927198568299,
+      "loo_factor_error": null
+    }
+  ],
+  "bases": {
+    "marine": {
+      "basis": "marine_1min",
+      "label": "over-water 1-minute sustained wind (10 m)",
+      "v_thresh_kt": 50.0,
+      "v_half_search_bounds_kt": [
+        100.0,
+        250.0
+      ],
+      "fitted_params": [
+        "v_half_kt"
+      ],
+      "initial_params": {
+        "v_thresh_kt": 50.0,
+        "v_half_kt": 145.2,
+        "v_half_slope": 0.0
+      },
+      "params": {
+        "v_thresh_kt": 50.0,
+        "v_half_kt": 162.75975542108102,
+        "v_half_slope": 0.0
+      },
+      "typical_factor_error_initial": 2.7042584409715693,
+      "typical_factor_error": 2.4333394658261485,
+      "leave_one_out_factor_error": 2.8296929968988995,
+      "v_half_jackknife_kt": [
+        159.47154917849684,
+        159.49951127690633,
+        160.89246959537815,
+        156.50696435234784,
+        171.23602206985566,
+        174.20048144005276,
+        158.39469990370458
+      ],
+      "v_half_bootstrap_90_kt": [
+        139.10397158403364,
+        188.43353915805542
+      ],
+      "mixed_storms_median_share_explained": 0.47378292288497925,
+      "v_thresh_sensitivity": [
+        {
+          "v_thresh_kt": 40.0,
+          "v_half_kt": 196.55219174814965,
+          "factor_error": 2.0077180664406313,
+          "loo_factor_error": 2.2327526630689833
+        },
+        {
+          "v_thresh_kt": 45.0,
+          "v_half_kt": 178.79835698336154,
+          "factor_error": 2.087231034659431,
+          "loo_factor_error": 2.3374807138326648
+        },
+        {
+          "v_thresh_kt": 50.0,
+          "v_half_kt": 162.75975542108102,
+          "factor_error": 2.4333394658261485,
+          "loo_factor_error": 2.8296929968988995
+        },
+        {
+          "v_thresh_kt": 55.0,
+          "v_half_kt": 150.23723810156199,
+          "factor_error": 2.826333515548726,
+          "loo_factor_error": 3.423491874153471
+        },
+        {
+          "v_thresh_kt": 60.0,
+          "v_half_kt": 139.00691306350302,
+          "factor_error": 3.3189152069234202,
+          "loo_factor_error": 4.229695287166647
+        }
+      ],
+      "storms": [
+        {
+          "storm_id": "AL111989",
+          "name": "Hugo",
+          "observed": 25641843971.631207,
+          "modelled_initial": 30197425149.21181,
+          "modelled": 19344535248.477867,
+          "log_ratio_initial": 0.07102066023394418,
+          "log_ratio": -0.12239095293580442,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.7544127976864553
+        },
+        {
+          "storm_id": "AL041992",
+          "name": "Andrew",
+          "observed": 83970858895.70552,
+          "modelled_initial": 221148642176.0273,
+          "modelled": 154495067517.92868,
+          "log_ratio_initial": 0.4205556818135426,
+          "log_ratio": 0.2647860231041379,
+          "weight": 1.0,
+          "damage_driver": "wind",
+          "in_fit": true,
+          "ratio": 1.8398652764742645
+        },
+        {
+          "storm_id": "AL171995",
+          "name": "Opal",
+          "observed": 8112565445.026178,
+          "modelled_initial": 6329061443.057607,
+          "modelled": 3903697558.402352,
+          "log_ratio_initial": -0.10781890146542429,
+          "log_ratio": -0.3176820502870672,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.4811915028427552
+        },
+        {
+          "storm_id": "AL061996",
+          "name": "Fran",
+          "observed": 8192317224.287484,
+          "modelled_initial": 6897274693.864315,
+          "modelled": 4272034052.677193,
+          "log_ratio_initial": -0.0747292380469767,
+          "log_ratio": -0.2827720549559614,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.521468338654177
+        },
+        {
+          "storm_id": "AL032004",
+          "name": "Charley",
+          "observed": 25380835380.83538,
+          "modelled_initial": 63989195321.31898,
+          "modelled": 41925346981.211876,
+          "log_ratio_initial": 0.40160073655716944,
+          "log_ratio": 0.21797075329265694,
+          "weight": 1.0,
+          "damage_driver": "wind",
+          "in_fit": true,
+          "ratio": 1.651850553858009
+        },
+        {
+          "storm_id": "AL062004",
+          "name": "Frances",
+          "observed": 15228501228.501228,
+          "modelled_initial": 11359333460.350838,
+          "modelled": 6958312646.739794,
+          "log_ratio_initial": -0.1273043139601114,
+          "log_ratio": -0.34015322436831047,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.45692695179462667
+        },
+        {
+          "storm_id": "AL092004",
+          "name": "Ivan",
+          "observed": 24027190827.190826,
+          "modelled_initial": 7878663878.712895,
+          "modelled": 4847962517.543519,
+          "log_ratio_initial": -0.4842504247137661,
+          "log_ratio": -0.6951437442372561,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.20176984285891758
+        },
+        {
+          "storm_id": "AL112004",
+          "name": "Jeanne",
+          "observed": 11675184275.184275,
+          "modelled_initial": 24027038569.461258,
+          "modelled": 15052656424.242603,
+          "log_ratio_initial": 0.31343650155955993,
+          "log_ratio": 0.11034940502943047,
+          "weight": 1.0,
+          "damage_driver": "wind",
+          "in_fit": true,
+          "ratio": 1.2892864103427628
+        },
+        {
+          "storm_id": "AL042005",
+          "name": "Dennis",
+          "observed": 3533113496.9325156,
+          "modelled_initial": 6850707975.125086,
+          "modelled": 4249378150.474159,
+          "log_ratio_initial": 0.2875778664232985,
+          "log_ratio": 0.08016779166686061,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 1.2027290247436182
+        },
+        {
+          "storm_id": "AL252005",
+          "name": "Wilma",
+          "observed": 32637730061.349693,
+          "modelled_initial": 121789326857.25436,
+          "modelled": 75611764033.4758,
+          "log_ratio_initial": 0.5718892839289821,
+          "log_ratio": 0.3648694241771236,
+          "weight": 1.0,
+          "damage_driver": "wind",
+          "in_fit": true,
+          "ratio": 2.3166980023226826
+        },
+        {
+          "storm_id": "AL072008",
+          "name": "Gustav",
+          "observed": 6014759647.935004,
+          "modelled_initial": 5453728551.675303,
+          "modelled": 3322339617.6312795,
+          "log_ratio_initial": -0.04252475943846241,
+          "log_ratio": -0.25777425242907087,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.5523644853825389
+        },
+        {
+          "storm_id": "AL112017",
+          "name": "Irma",
+          "observed": 52677205507.39419,
+          "modelled_initial": 14732948325.571392,
+          "modelled": 9080638484.328148,
+          "log_ratio_initial": -0.5533330622448895,
+          "log_ratio": -0.7635063418338622,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.1723826918467328
+        },
+        {
+          "storm_id": "AL142018",
+          "name": "Michael",
+          "observed": 25000000000.0,
+          "modelled_initial": 9463429459.493063,
+          "modelled": 6460894969.031418,
+          "log_ratio_initial": -0.4218914594341369,
+          "log_ratio": -0.5876473276443815,
+          "weight": 1.0,
+          "damage_driver": "wind",
+          "in_fit": true,
+          "ratio": 0.2584357987612567
+        },
+        {
+          "storm_id": "AL082020",
+          "name": "Hanna",
+          "observed": 1064449648.7119437,
+          "modelled_initial": 188612221.7327571,
+          "modelled": 113696392.14682636,
+          "log_ratio_initial": -0.751555292166309,
+          "log_ratio": -0.971378439256856,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.1068123722755761
+        },
+        {
+          "storm_id": "AL092020",
+          "name": "Isaias",
+          "observed": 4644871194.379391,
+          "modelled_initial": 1873447705.7043185,
+          "modelled": 1131971129.1841407,
+          "log_ratio_initial": -0.39433210023484616,
+          "log_ratio": -0.6131383248440475,
+          "weight": 1.0,
+          "damage_driver": "wind",
+          "in_fit": true,
+          "ratio": 0.2437034487746189
+        },
+        {
+          "storm_id": "AL132020",
+          "name": "Laura",
+          "observed": 18385948477.751755,
+          "modelled_initial": 12815681753.534534,
+          "modelled": 8574734640.40489,
+          "log_ratio_initial": -0.15674432455456952,
+          "log_ratio": -0.3312653498263025,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.46637434292720337
+        },
+        {
+          "storm_id": "AL192020",
+          "name": "Sally",
+          "observed": 7064074941.45199,
+          "modelled_initial": 7129717471.189859,
+          "modelled": 4390495979.55264,
+          "log_ratio_initial": 0.004017022493097886,
+          "log_ratio": -0.20654171414375988,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.6215245472254564
+        },
+        {
+          "storm_id": "AL262020",
+          "name": "Delta",
+          "observed": 2806276346.604215,
+          "modelled_initial": 568560880.2708714,
+          "modelled": 343161916.5118332,
+          "log_ratio_initial": -0.6933534608928742,
+          "log_ratio": -0.912631351085895,
+          "weight": 1.0,
+          "damage_driver": "mixed",
+          "in_fit": false,
+          "ratio": 0.12228372196027038
+        },
+        {
+          "storm_id": "AL282020",
+          "name": "Zeta",
+          "observed": 4257798594.847775,
+          "modelled_initial": 12221830788.488674,
+          "modelled": 7479435470.026678,
+          "log_ratio_initial": 0.45795115230019956,
+          "log_ratio": 0.24468370527970432,
+          "weight": 1.0,
+          "damage_driver": "wind",
+          "in_fit": true,
+          "ratio": 1.756643792188128
+        }
+      ]
+    }
+  },
+  "fitted_params": [
+    "v_half_kt"
+  ],
+  "initial_params": {
+    "v_thresh_kt": 50.0,
+    "v_half_kt": 145.2,
+    "v_half_slope": 0.0
+  },
+  "params": {
+    "v_thresh_kt": 50.0,
+    "v_half_kt": 162.75975542108102,
+    "v_half_slope": 0.0
+  },
+  "typical_factor_error_initial": 2.7042584409715693,
+  "typical_factor_error": 2.4333394658261485,
+  "leave_one_out_factor_error": 2.8296929968988995,
+  "v_half_jackknife_kt": [
+    159.47154917849684,
+    159.49951127690633,
+    160.89246959537815,
+    156.50696435234784,
+    171.23602206985566,
+    174.20048144005276,
+    158.39469990370458
+  ],
+  "v_half_bootstrap_90_kt": [
+    139.10397158403364,
+    188.43353915805542
+  ],
+  "mixed_storms_median_share_explained": 0.47378292288497925,
+  "storms": [
+    {
+      "storm_id": "AL111989",
+      "name": "Hugo",
+      "observed": 25641843971.631207,
+      "modelled_initial": 30197425149.21181,
+      "modelled": 19344535248.477867,
+      "log_ratio_initial": 0.07102066023394418,
+      "log_ratio": -0.12239095293580442,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.7544127976864553
+    },
+    {
+      "storm_id": "AL041992",
+      "name": "Andrew",
+      "observed": 83970858895.70552,
+      "modelled_initial": 221148642176.0273,
+      "modelled": 154495067517.92868,
+      "log_ratio_initial": 0.4205556818135426,
+      "log_ratio": 0.2647860231041379,
+      "weight": 1.0,
+      "damage_driver": "wind",
+      "in_fit": true,
+      "ratio": 1.8398652764742645
+    },
+    {
+      "storm_id": "AL171995",
+      "name": "Opal",
+      "observed": 8112565445.026178,
+      "modelled_initial": 6329061443.057607,
+      "modelled": 3903697558.402352,
+      "log_ratio_initial": -0.10781890146542429,
+      "log_ratio": -0.3176820502870672,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.4811915028427552
+    },
+    {
+      "storm_id": "AL061996",
+      "name": "Fran",
+      "observed": 8192317224.287484,
+      "modelled_initial": 6897274693.864315,
+      "modelled": 4272034052.677193,
+      "log_ratio_initial": -0.0747292380469767,
+      "log_ratio": -0.2827720549559614,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.521468338654177
+    },
+    {
+      "storm_id": "AL032004",
+      "name": "Charley",
+      "observed": 25380835380.83538,
+      "modelled_initial": 63989195321.31898,
+      "modelled": 41925346981.211876,
+      "log_ratio_initial": 0.40160073655716944,
+      "log_ratio": 0.21797075329265694,
+      "weight": 1.0,
+      "damage_driver": "wind",
+      "in_fit": true,
+      "ratio": 1.651850553858009
+    },
+    {
+      "storm_id": "AL062004",
+      "name": "Frances",
+      "observed": 15228501228.501228,
+      "modelled_initial": 11359333460.350838,
+      "modelled": 6958312646.739794,
+      "log_ratio_initial": -0.1273043139601114,
+      "log_ratio": -0.34015322436831047,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.45692695179462667
+    },
+    {
+      "storm_id": "AL092004",
+      "name": "Ivan",
+      "observed": 24027190827.190826,
+      "modelled_initial": 7878663878.712895,
+      "modelled": 4847962517.543519,
+      "log_ratio_initial": -0.4842504247137661,
+      "log_ratio": -0.6951437442372561,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.20176984285891758
+    },
+    {
+      "storm_id": "AL112004",
+      "name": "Jeanne",
+      "observed": 11675184275.184275,
+      "modelled_initial": 24027038569.461258,
+      "modelled": 15052656424.242603,
+      "log_ratio_initial": 0.31343650155955993,
+      "log_ratio": 0.11034940502943047,
+      "weight": 1.0,
+      "damage_driver": "wind",
+      "in_fit": true,
+      "ratio": 1.2892864103427628
+    },
+    {
+      "storm_id": "AL042005",
+      "name": "Dennis",
+      "observed": 3533113496.9325156,
+      "modelled_initial": 6850707975.125086,
+      "modelled": 4249378150.474159,
+      "log_ratio_initial": 0.2875778664232985,
+      "log_ratio": 0.08016779166686061,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 1.2027290247436182
+    },
+    {
+      "storm_id": "AL252005",
+      "name": "Wilma",
+      "observed": 32637730061.349693,
+      "modelled_initial": 121789326857.25436,
+      "modelled": 75611764033.4758,
+      "log_ratio_initial": 0.5718892839289821,
+      "log_ratio": 0.3648694241771236,
+      "weight": 1.0,
+      "damage_driver": "wind",
+      "in_fit": true,
+      "ratio": 2.3166980023226826
+    },
+    {
+      "storm_id": "AL072008",
+      "name": "Gustav",
+      "observed": 6014759647.935004,
+      "modelled_initial": 5453728551.675303,
+      "modelled": 3322339617.6312795,
+      "log_ratio_initial": -0.04252475943846241,
+      "log_ratio": -0.25777425242907087,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.5523644853825389
+    },
+    {
+      "storm_id": "AL112017",
+      "name": "Irma",
+      "observed": 52677205507.39419,
+      "modelled_initial": 14732948325.571392,
+      "modelled": 9080638484.328148,
+      "log_ratio_initial": -0.5533330622448895,
+      "log_ratio": -0.7635063418338622,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.1723826918467328
+    },
+    {
+      "storm_id": "AL142018",
+      "name": "Michael",
+      "observed": 25000000000.0,
+      "modelled_initial": 9463429459.493063,
+      "modelled": 6460894969.031418,
+      "log_ratio_initial": -0.4218914594341369,
+      "log_ratio": -0.5876473276443815,
+      "weight": 1.0,
+      "damage_driver": "wind",
+      "in_fit": true,
+      "ratio": 0.2584357987612567
+    },
+    {
+      "storm_id": "AL082020",
+      "name": "Hanna",
+      "observed": 1064449648.7119437,
+      "modelled_initial": 188612221.7327571,
+      "modelled": 113696392.14682636,
+      "log_ratio_initial": -0.751555292166309,
+      "log_ratio": -0.971378439256856,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.1068123722755761
+    },
+    {
+      "storm_id": "AL092020",
+      "name": "Isaias",
+      "observed": 4644871194.379391,
+      "modelled_initial": 1873447705.7043185,
+      "modelled": 1131971129.1841407,
+      "log_ratio_initial": -0.39433210023484616,
+      "log_ratio": -0.6131383248440475,
+      "weight": 1.0,
+      "damage_driver": "wind",
+      "in_fit": true,
+      "ratio": 0.2437034487746189
+    },
+    {
+      "storm_id": "AL132020",
+      "name": "Laura",
+      "observed": 18385948477.751755,
+      "modelled_initial": 12815681753.534534,
+      "modelled": 8574734640.40489,
+      "log_ratio_initial": -0.15674432455456952,
+      "log_ratio": -0.3312653498263025,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.46637434292720337
+    },
+    {
+      "storm_id": "AL192020",
+      "name": "Sally",
+      "observed": 7064074941.45199,
+      "modelled_initial": 7129717471.189859,
+      "modelled": 4390495979.55264,
+      "log_ratio_initial": 0.004017022493097886,
+      "log_ratio": -0.20654171414375988,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.6215245472254564
+    },
+    {
+      "storm_id": "AL262020",
+      "name": "Delta",
+      "observed": 2806276346.604215,
+      "modelled_initial": 568560880.2708714,
+      "modelled": 343161916.5118332,
+      "log_ratio_initial": -0.6933534608928742,
+      "log_ratio": -0.912631351085895,
+      "weight": 1.0,
+      "damage_driver": "mixed",
+      "in_fit": false,
+      "ratio": 0.12228372196027038
+    },
+    {
+      "storm_id": "AL282020",
+      "name": "Zeta",
+      "observed": 4257798594.847775,
+      "modelled_initial": 12221830788.488674,
+      "modelled": 7479435470.026678,
+      "log_ratio_initial": 0.45795115230019956,
+      "log_ratio": 0.24468370527970432,
+      "weight": 1.0,
+      "damage_driver": "wind",
+      "in_fit": true,
+      "ratio": 1.756643792188128
+    }
+  ]
+}

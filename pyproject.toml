@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "natcat"
-version = "0.1.0"
-description = "A transparent, end-to-end tropical cyclone catastrophe model."
+version = "0.2.0.dev0"
+description = "An open tropical-cyclone catastrophe model: from storm track to portfolio loss and exceedance-probability curves."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
@@ -27,15 +27,27 @@ dependencies = [
     "beautifulsoup4",
     "scikit-learn",
     "global-land-mask",
+    "pyyaml",
 ]
 
 [project.optional-dependencies]
 geo = ["cartopy", "climada"]
+elt = ["pyarrow"]
 dev = ["pytest", "ruff"]
 docs = ["mkdocs-material", "mkdocstrings[python]", "mkdocs-jupyter"]
+notebooks = ["jupyterlab", "ipywidgets"]
 
 [tool.setuptools.packages.find]
 include = ["natcat*"]
+
+[tool.setuptools.package-data]
+natcat = [
+    "calibration/data/*.csv",
+    "exposure/data/*.yaml",
+    "vulnerability/library/*.yaml",
+    "plotting/fonts/*.ttf",
+    "plotting/fonts/*.txt",
+]
 
 [tool.ruff]
 line-length = 100
@@ -50,3 +62,4 @@ select = ["E", "F", "I", "W", "UP", "B", "NPY"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning:pkg_resources"]
+markers = ["network: needs internet"]

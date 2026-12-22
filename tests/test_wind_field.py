@@ -7,24 +7,32 @@ import pandas as pd
 import pytest
 
 from natcat.hazards.wind_field import (
+    DEFAULT_ASYMMETRY_FACTOR,
+    DEFAULT_DECAY_EXPONENT,
+    intensity_decay_exponent,
     max_wind_footprint,
     max_wind_history,
     motion_asymmetry,
     rankine_vortex,
+    symmetric_vmax,
+    wind_snapshots,
 )
 from natcat.utils.geo import bearing, haversine_distance
 
 
-def brute_force_footprint(track, coords, *, asymmetry_factor=0.5, exponent=2.0):
+def brute_force_footprint(
+    track, coords, *, asymmetry_factor=DEFAULT_ASYMMETRY_FACTOR, exponent=DEFAULT_DECAY_EXPONENT
+):
     """Reference implementation: one Python loop over track points."""
     lat = np.asarray(coords)[:, 0]
     lon = np.asarray(coords)[:, 1]
     out = np.zeros(len(lat))
     for _, row in track.iterrows():
         distances = haversine_distance(row["latitude"], row["longitude"], lat, lon, unit="nm")
-        v_sym = rankine_vortex(
-            distances, row["max_wind_speed_kt"], row["radius_max_wind_nm"], exponent=exponent
+        peak = symmetric_vmax(
+            row["max_wind_speed_kt"], row["translation_speed_kt"], asymmetry_factor
         )
+        v_sym = rankine_vortex(distances, peak, row["radius_max_wind_nm"], exponent=exponent)
         angles = bearing(row["latitude"], row["longitude"], lat, lon)
         v_asym = motion_asymmetry(
             angles, row["heading_deg"], row["translation_speed_kt"], factor=asymmetry_factor
@@ -187,3 +195,80 @@ def test_history_matches_brute_force_per_timestep(tiny_processed, random_coords)
 def test_history_requires_time_column(tiny_processed, random_coords):
     with pytest.raises(KeyError, match="time"):
         max_wind_history(tiny_processed.drop(columns=["time"]), random_coords, [0])
+
+
+# -- instantaneous snapshots --------------------------------------------------
+def test_snapshots_match_single_fix_footprint(tiny_processed, random_coords):
+    times = tiny_processed["time"].to_numpy()[::4]
+    snapshots = wind_snapshots(tiny_processed, random_coords, times)
+    assert snapshots.shape == (len(times), len(random_coords))
+    for i, stamp in enumerate(times):
+        fix = tiny_processed[tiny_processed["time"] == stamp]
+        expected = np.maximum(brute_force_footprint(fix, random_coords), 0.0)
+        assert np.max(np.abs(snapshots[i] - expected)) < 1e-9
+
+
+def test_snapshots_hold_the_last_fix_between_track_times(tiny_processed, random_coords):
+    stamps = pd.to_datetime(tiny_processed["time"]).to_numpy()
+    between = stamps[2] + (stamps[3] - stamps[2]) / 2
+    held = wind_snapshots(tiny_processed, random_coords, [between])
+    assert np.array_equal(held, wind_snapshots(tiny_processed, random_coords, [stamps[2]]))
+
+
+def test_snapshots_never_exceed_the_running_maximum(michael_track, random_coords):
+    times = pd.date_range(
+        michael_track["time"].min(), michael_track["time"].max(), freq="6h"
+    ).to_numpy()
+    snapshots = wind_snapshots(michael_track, random_coords, times)
+    history = max_wind_history(michael_track, random_coords, times)
+    assert np.all(snapshots <= history + 1e-9)
+    assert np.all(snapshots >= 0.0)
+    # Unlike the running maximum, the instantaneous field falls once the storm has passed.
+    assert np.any(np.diff(snapshots, axis=0) < 0.0)
+
+
+def test_snapshots_before_track_start_are_zero(tiny_processed, random_coords):
+    early = np.array([np.datetime64("2019-01-01T00:00:00")])
+    assert np.all(wind_snapshots(tiny_processed, random_coords, early) == 0.0)
+
+
+def test_snapshots_chunking_does_not_change_the_result(tiny_processed, random_coords):
+    times = tiny_processed["time"].to_numpy()[::2]
+    whole = wind_snapshots(tiny_processed, random_coords, times)
+    chunked = wind_snapshots(tiny_processed, random_coords, times, chunk_size=7)
+    assert np.array_equal(whole, chunked)
+
+
+def test_snapshots_require_time_column(tiny_processed, random_coords):
+    with pytest.raises(KeyError, match="time"):
+        wind_snapshots(tiny_processed.drop(columns=["time"]), random_coords, [0])
+
+
+# -- intensity-dependent exponent and motion-consistent vmax ------------------------
+def test_decay_exponent_grows_with_intensity_and_is_clipped():
+    exponents = intensity_decay_exponent([20.0, 70.0, 100.0, 150.0, 400.0])
+    assert np.all(np.diff(exponents) >= 0)
+    assert exponents[2] == pytest.approx(0.55) and exponents[3] == pytest.approx(0.685)
+    assert exponents[0] >= 0.3 and exponents[-1] == 1.0
+
+
+def test_default_vortex_uses_the_intensity_dependent_exponent():
+    explicit = rankine_vortex(60.0, 150.0, 20.0, exponent=intensity_decay_exponent(150.0))
+    assert float(rankine_vortex(60.0, 150.0, 20.0)) == pytest.approx(float(explicit))
+    assert DEFAULT_DECAY_EXPONENT is None
+
+
+def test_symmetric_vmax_removes_the_motion_share_but_keeps_half():
+    assert float(symmetric_vmax(100.0, 20.0, 0.35)) == pytest.approx(93.0)
+    assert float(symmetric_vmax(40.0, 80.0, 0.35)) == pytest.approx(20.0)
+
+
+def test_footprint_peak_equals_best_track_vmax(tiny_processed):
+    track = tiny_processed.iloc[[len(tiny_processed) // 2]]
+    row = track.iloc[0]
+    grid = np.linspace(-1.5, 1.5, 121)
+    coords = np.array([[row["latitude"] + dy, row["longitude"] + dx] for dy in grid for dx in grid])
+    peak = max_wind_footprint(track, coords).max()
+    assert peak == pytest.approx(row["max_wind_speed_kt"], rel=0.02)
+    additive = max_wind_footprint(track, coords, vmax_includes_motion=False).max()
+    assert additive > row["max_wind_speed_kt"]

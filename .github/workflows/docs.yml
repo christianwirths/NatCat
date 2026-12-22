@@ -26,4 +26,4 @@ jobs:
           pip install -e ".[docs]"
 
       - name: Build and deploy to gh-pages
-        run: mkdocs gh-deploy --force --clean
+        run: mkdocs gh-deploy --force --clean --strict

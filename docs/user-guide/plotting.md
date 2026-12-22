@@ -1,37 +1,68 @@
 # Plotting
 
-`natcat.plotting` provides a consistent house style and a small set of purpose-built figure
-functions for tracks, footprints, curves and animations.
+`natcat.plotting` draws tracks, footprints, curves, calibration diagnostics and
+animations in one house style, with a light and a dark theme.
 
 ## House style
 
-`apply_style()` mutates `matplotlib.rcParams` for the remainder of the process: white background,
-no top/right spines, grid alpha 0.25, a Helvetica Neue &rarr; Arial &rarr; DejaVu Sans font
-fallback stack, base font size 10 with left-aligned bold 12pt titles, 200 dpi for saved PNGs,
-tight bounding boxes, and default figure sizes of `(7.5, 4.5)` for single-axes plots (maps pass
-their own, wider figure size explicitly). Every `natcat.plotting` function applies the style
-internally &#8212; scoped to its own call via `style_context()` &#8212; and so does `save()`, so
-you never *need* to call `apply_style()` yourself to get correctly styled output files.
+Figures follow journal conventions:
 
-Call it once, though, at the top of a notebook if you want figures that are simply displayed
-inline (not saved via `natcat.plotting.save`) to also pick up the house style, since matplotlib's
-inline renderer uses the current global `rcParams`:
+- Inter typeface (bundled, SIL Open Font License), so figures render the same everywhere.
+- A descriptive two-line header (`add_header`): a title that says what is plotted, and a muted
+  subtitle with data basis, n and units. Multi-panel figures use panel letters (`add_panel_label`).
+- Journal axes (`style.journal_axes`): thin spines, outward ticks, minor ticks on log axes (`style.log_ticks`),
+  labelled units, light horizontal rules only where values are read.
+- Uncertainty is shown where the data has it (intervals, interquartile ranges, n per bin); headline
+  numbers go in a small inset table.
+- A small source line (`add_source_note`) carries the data attribution.
+
+### Themes
+
+Two themes share this system. `"light"` is tuned for white pages, `"dark"` for GitHub dark
+(`#0D1117`) and MkDocs slate. Every text colour (ink, muted, faint) reaches at least 4.5:1 contrast
+on both grounds. Charts default to light, maps and animations to dark.
+
+*Table: Theme and export calls; no units.*
+
+| Call | Effect |
+|---|---|
+| `set_theme("light")` / `set_theme("dark")` | Draw every figure in one theme |
+| `set_theme(None)` | Restore the defaults (light charts, dark maps) |
+| `theme=` on any plotting function | Override the active theme for that figure |
+| `save(fig, path)` | Transparent PNG: the figure sits on the host page without a box |
+| `save_themes(draw, path)` | Draw once per theme and write `name.png` (light) and `name_dark.png` (dark) |
+
+`PALETTE` holds the colours of the active theme, so read it at draw time.
+
+The published figures are made with `scripts/make_figures.py` (default `--theme both`), and the
+diagrams with `scripts/make_diagrams.py`. The README embeds both variants with a `<picture>`
+element; the docs use Material's `#only-light` / `#only-dark` image suffixes.
 
 ```python
-from natcat.plotting import apply_style
+from natcat import plotting
 
-apply_style()
+fig, ax = plotting.plot_footprint(result, extent=extent, portfolio=portfolio, track=track,
+                                  theme="dark")
+plotting.save(fig, "michael_footprint_dark.png")
 ```
 
-For custom, non-`natcat.plotting` figures where you don't want to mutate global state, use the
-context-manager form instead:
+### Applying the style
+
+Every `natcat.plotting` function, and `save()`, applies the style inside its own call through
+`style_context()`, so saved figures are styled without any setup. For inline notebook figures,
+call `apply_style()` once; it sets the global `matplotlib.rcParams`.
 
 ```python
-from natcat.plotting import style_context
+from natcat.plotting import apply_style, style_context
 
-with style_context():
-    ...  # any matplotlib code
+apply_style()          # global, for the rest of the process
+
+with style_context():  # scoped, for your own matplotlib code
+    ...
 ```
+
+The style also sets: no top/right spines, a hairline grid, 200 dpi PNGs with tight bounding
+boxes, and a default `(7.5, 4.5)` figure size for single-axes plots.
 
 ## Maps
 
@@ -40,53 +71,79 @@ from natcat import plotting
 
 extent = (-87.5, -83.5, 28.0, 31.5)  # (lon_min, lon_max, lat_min, lat_max)
 
-plotting.base_map(extent)                                          # requires cartopy (geo extra)
-plotting.plot_track(track)                                          # colored by Saffir-Simpson category
-plotting.plot_footprint(result, extent=extent, portfolio=portfolio, track=track)  # damage on exposure; min_value hides trace damage
-plotting.plot_genesis(historical_genesis, synthetic_genesis)        # historical vs. KDE genesis density
-plotting.plot_catalog(catalog, extent=(-100, -10, 0, 50), max_storms=200)  # sample of synthetic tracks
+plotting.base_map(extent)
+plotting.plot_track(track)                                                        # by Saffir–Simpson category
+plotting.plot_footprint(result, extent=extent, portfolio=portfolio, track=track)  # min_value hides trace damage
+plotting.plot_genesis(historical_genesis, synthetic_genesis)                      # historical vs synthetic genesis
+plotting.plot_catalog(events, extent=(-100, -10, 0, 50), max_storms=200)          # events from catalog.generate()
 ```
 
-Map functions take an `extent` in `(lon_min, lon_max, lat_min, lat_max)` order (the cartopy
-convention &#8212; note this is *not* the same axis order as the `bounds` used by
-`synthetic_portfolio`/`load_litpop_exposure`, which is `(lat_min, lat_max, lon_min, lon_max)`).
-When `figsize` is omitted, map functions size the figure automatically from the extent's aspect
-ratio (internally via `natcat.plotting.maps.map_figsize`), so you rarely need to pass one
-yourself.
+!!! warning "Two coordinate orders"
+    Map functions take `extent = (lon_min, lon_max, lat_min, lat_max)`, the cartopy order.
+    `synthetic_portfolio` and `load_litpop_exposure` take `bounds = (lat_min, lat_max, lon_min, lon_max)`.
 
-!!! note "cartopy is optional"
-    Everything in `natcat.plotting.maps` imports `cartopy` lazily inside the function body, so
-    `import natcat.plotting` never requires the `geo` extra &#8212; only calling a map function does.
+Without `figsize`, maps size themselves from the extent's aspect ratio (`map_figsize`). Map
+functions import `cartopy` when called, so only calling one needs the `geo` extra.
+
+`plot_footprint` and `animate_footprint` end the damage-ratio scale at the 99th percentile of the
+damaged locations, rounded up to the next 0.1; higher values saturate and the colour bar shows an
+arrow. Pass `max_value=1.0` for a scale comparable across storms. For a smooth storm path, load
+the track with `method="spline"`.
 
 ## Curves
 
 ```python
-plotting.plot_vulnerability(vulnerability)                       # damage ratio vs. wind speed, by construction
-plotting.plot_wind_profile(vmax=120.0, rmw=25.0)                  # radial wind profile for a set of decay exponents
-plotting.plot_ep_curve(ep, kinds=("aep",))                        # AEP and/or OEP, log-log
-plotting.plot_annual_loss_distribution(results.annual_losses)     # simulated annual loss distribution
+plotting.plot_vulnerability(vulnerability)                     # damage ratio vs wind speed
+plotting.plot_wind_profile(vmax=120.0, rmw=25.0)               # radial profile; None is the intensity-dependent exponent
+plotting.plot_ep_curve(ep, kinds=("aep",))                     # AEP and/or OEP, log-log
+plotting.plot_annual_loss_distribution(results.annual_losses)
+plotting.plot_land_decay(catalog.land_decay, segments)         # observed vs fitted inland decay
+```
+
+`segments` comes from `natcat.stochastic.extract_landfall_segments(tracks)`.
+
+## Calibration
+
+```python
+plotting.plot_wind_field_fit(radii, fit)                       # implied decay exponent and wind-radius bias
+plotting.plot_calibration(result)                              # modelled vs observed storm loss
+plotting.plot_damage_functions(result.model, legacy=..., interval=(139.1, 188.4))  # curve vs published range
+plotting.plot_value_dependent_curves(model)                    # legacy: damage ratio by tile value
+plotting.plot_hazard_grid(grid)                                # diagnostic: error over a hazard grid
+```
+
+See [Calibration](calibration.md) for the inputs and what each figure shows.
+
+## Curve library
+
+```python
+plotting.plot_curve_library(library)                           # building curves of a CurveLibrary
 ```
 
 ## Animation
 
 ```python
 plotting.animate_footprint(history, track=track, portfolio=portfolio, extent=extent, path="damage_evolution.gif")
+plotting.animate_footprint(history, track=track, portfolio=portfolio, hazard=hazard, extent=extent)  # + wind overlay
 ```
 
-Renders one frame per timestamp in a `compute_history` result and writes an animated GIF of the
-damage ratio sweeping across the portfolio as the storm makes landfall &#8212; see
-[Single-event loss](single-event-loss.md#time-evolving-loss) for the Hurricane Michael example.
+Writes one GIF frame per timestamp of a `compute_history` result. With `hazard=`, the storm's
+instantaneous wind field is drawn on top as see-through bands at `wind_levels` (default 34, 50,
+64 kt and the Category 2–5 thresholds). See
+[Single-event loss](single-event-loss.md#time-evolving-loss).
 
-## Color conventions
+## Colour conventions
+
+*Table: Colour conventions of the house style; hex sRGB colours, light / dark theme.*
 
 | Use | Palette |
-|-----|---------|
-| Saffir&#8211;Simpson category (TD, TS, C1&#8211;C5) | `#5EBAFF`, `#00FAF4`, `#FFF3A0`, `#FFE775`, `#FFC140`, `#FF8F20`, `#FF6060` (NHC-style) |
-| Damage ratio / loss (sequential) | `YlOrRd` (damage ratio) or `magma_r` (loss, log-normalized) |
-| TIV (exposure markers) | flat gray `#B9C0CA`, marker size log-scaled by TIV |
-| Structural elements | ink `#1F2933`, muted `#6B7280`, land `#F3F4F6`, ocean `#E8F1F8`, coastline `#9CA3AF` |
-| Accents | blue `#2563EB`, orange `#F59E0B`, red `#DC2626`, green `#059669`, purple `#7C3AED` |
+|---|---|
+| Saffir–Simpson category (TD, TS, C1–C5) | `#5EBAFF`, `#00FAF4`, `#FFF3A0`, `#FFD84D`, `#FFB03A`, `#FF8420`, `#FF5A5A` (NHC style, neighbours ≥ 20 CIELAB units apart), both themes; tracks get a casing so pale categories stay visible |
+| Damage ratio (`damage_colormap()`) | One violet hue with monotonic lightness (pale lavender to deep violet on light, dim violet to pale lilac on dark); low damage sits closest to the page in both themes |
+| Loss | `magma_r` on light, `magma` on dark, log-normalised |
+| Wind overlay (`wind_colormap()`) | One teal hue per band in both themes; damage violet, wind teal and the warm track colours never share a hue |
+| Saffir–Simpson thresholds on wind axes | Thin grid-colour rule at each category's lower bound, category name at the top (`mark_saffir_simpson`) |
+| Series | Okabe–Ito hues tuned per theme: blue `#0072B2` / `#56B4E9`, orange `#C77C00` / `#E8A93A`, vermillion `#C95418` / `#F0845A`, green `#008A68` / `#3CC29A`, purple `#B4508A` / `#DA8FBE` |
+| Text, light / dark | ink `#1F2328` / `#E6EDF3`, muted `#59636E` / `#9EA7B3`, faint `#6A737D` / `#868F9A` |
 
-Every figure produced by `natcat.plotting` labels its axes with units, keeps the legend outside
-the data area, and adds a small gray source note (e.g. "Source: NHC ATCF best track; LitPop
-exposure") where applicable.
+Text is set in the ink colours, never in a series colour; a colour chip or key carries identity.

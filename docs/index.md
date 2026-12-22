@@ -1,8 +1,12 @@
 # NatCat
 
-**NatCat** is a Python framework for tropical-cyclone catastrophe modelling: it turns a storm
-track into ground-up loss, and a historical track archive into a stochastic event set with
+NatCat is a Python framework for tropical-cyclone catastrophe modelling. It turns a storm track
+into loss on a portfolio, and a historical track archive into a stochastic event set with
 exceedance-probability curves and average annual loss (AAL).
+
+**Status:** research and teaching framework, not a vendor or regulatory model; see
+[Limitations & validation](methodology/limitations.md). This documentation describes version
+0.2.0.dev0.
 
 <div class="grid cards" markdown>
 
@@ -10,8 +14,8 @@ exceedance-probability curves and average annual loss (AAL).
 
 **Hazard**
 
-Vectorised parametric wind field (Rankine vortex + motion asymmetry) computes maximum sustained
-wind speed at any set of coordinates from a processed storm track.
+A vectorised modified-Rankine wind field with motion asymmetry, fitted to observed NHC wind
+radii, gives maximum sustained wind at any set of coordinates.
 
 </div>
 
@@ -19,8 +23,8 @@ wind speed at any set of coordinates from a processed storm track.
 
 **Vulnerability**
 
-Sigmoid wind-damage curves convert intensity into a mean damage ratio, parameterised by
-construction type.
+The calibrated Emanuel (2011) damage function, and a versioned YAML curve library that carries
+the source, version and confidence of every curve.
 
 </div>
 
@@ -28,8 +32,8 @@ construction type.
 
 **Stochastic event set**
 
-An empirical Markov track model, calibrated on 1900&#8211;2020 Atlantic best-track data, generates
-seeded, reproducible synthetic storm catalogs for thousands of simulated years.
+An empirical Markov track model, fitted on 1900–2020 Atlantic best tracks, generates seeded
+synthetic catalogs for thousands of years.
 
 </div>
 
@@ -37,8 +41,8 @@ seeded, reproducible synthetic storm catalogs for thousands of simulated years.
 
 **Financial metrics**
 
-Annual and occurrence exceedance probability (AEP/OEP) curves with a generalized Pareto tail,
-return periods, and AAL &#8212; the standard outputs of a cat model.
+AEP and OEP curves with a generalised Pareto tail, return periods and AAL, net of location
+policy terms.
 
 </div>
 
@@ -46,49 +50,54 @@ return periods, and AAL &#8212; the standard outputs of a cat model.
 
 ## Modelling chain
 
-![NatCat pipeline overview](assets/figures/pipeline_overview.svg){ width="100%" }
+![NatCat pipeline overview](assets/figures/pipeline_overview.svg#only-light){ width="100%" }
+![NatCat pipeline overview](assets/figures/pipeline_overview_dark.svg#only-dark){ width="100%" }
 *Figure: from ATCF best track through hazard, vulnerability and exposure to portfolio loss and
-financial metrics; the stochastic path calibrates on historical tracks to generate an event set.*
+financial metrics; the stochastic path fits on historical tracks to generate an event set.*
 
 ## Minimal example
 
 ```python
-from natcat.tracks import load_best_track
-from natcat.hazards import TropicalCycloneHazard
-from natcat.vulnerability import WindVulnerability
-from natcat.exposure import synthetic_portfolio
-from natcat.loss import LossCalculator
 from natcat import plotting
+from natcat.exposure import synthetic_portfolio
+from natcat.hazards import TropicalCycloneHazard
+from natcat.loss import LossCalculator
+from natcat.tracks import load_best_track
+from natcat.vulnerability import EmanuelVulnerability
 
-# Hurricane Michael (2018), Atlantic basin, NHC storm number 14
-track = load_best_track(2018, "al", "14")
-
-hazard = TropicalCycloneHazard(track)
-vulnerability = WindVulnerability("Masonry")
+track = load_best_track(2018, "al", "14")          # Hurricane Michael (2018)
 portfolio = synthetic_portfolio(n=500, bounds=(28.0, 31.5, -87.5, -83.5), seed=42)
 
-result = LossCalculator(hazard, vulnerability).compute(portfolio)
-print(f"Ground-up loss: ${result['loss'].sum():,.0f}")
+calculator = LossCalculator(TropicalCycloneHazard(track), EmanuelVulnerability.calibrated())
+result = calculator.compute(portfolio)
+print(f"Ground-up loss: ${calculator.total_loss:,.0f}")
 
-plotting.plot_footprint(
-    result, extent=(-87.5, -83.5, 28.0, 31.5), portfolio=portfolio, track=track
-)
+plotting.plot_footprint(result, extent=(-87.5, -83.5, 28.0, 31.5), portfolio=portfolio, track=track)
 ```
 
-## Where to go next
+## Validation at a glance
 
-- **[Getting started](getting-started/installation.md)** &#8212; install the package and run the
-  quickstart.
-- **[User guide](user-guide/concepts.md)** &#8212; the data model and the four core workflows
-  (single-event loss, stochastic event set, financial metrics, plotting).
-- **[Methodology](methodology/wind-field.md)** &#8212; the physics and statistics behind the
-  hazard, vulnerability, stochastic track generator and exceedance-probability engine, with
-  references and a candid limitations page.
-- **[Examples](notebooks/01_single_event_loss.ipynb)** &#8212; runnable end-to-end notebooks.
-- **[API reference](api/data.md)** &#8212; full signatures for every public class and function.
+*Table: What each model component is checked against, and the headline error; factor errors
+are dimensionless (modelled / observed), wind errors in kt.*
+
+| Component | Observations | Metric | Result |
+|---|---|---|---|
+| Wind field | 5,254 NHC wind radii, 131 Atlantic hurricanes (2004–2020) | Typical factor error on radii | 1.54× (1.54× cross-validated) |
+| Storm loss | 7 wind-driven US landfalls | Typical factor error on loss | 2.43× (2.83× leave-one-out) |
+| Inland decay | 6,762 over-land fixes after landfall (1900–2020) | RMSE of the maximum wind | 8.7 kt |
+| Stochastic event set | – | – | Not validated |
+
+Details and links to the evidence are on the [validation summary](validation.md).
 
 ## Scope
 
-Peril scope is tropical cyclone (TC) only, Atlantic basin. Base classes (`HazardModel`,
-`VulnerabilityModel`) are peril-agnostic, so the framework can be extended to other perils without
-touching the public API shape.
+Tropical cyclone, Atlantic basin. The base classes `HazardModel` and `VulnerabilityModel` are
+peril-agnostic, so other perils can be added without changing the public API.
+
+## Citing and licence
+
+NatCat is released under the [MIT licence](https://github.com/christianwirths/NatCat/blob/main/LICENSE).
+To cite it, use the metadata in
+[`CITATION.cff`](https://github.com/christianwirths/NatCat/blob/main/CITATION.cff); see
+[How to cite](about/citing.md) for a formatted reference and the data attributions to carry with
+results.

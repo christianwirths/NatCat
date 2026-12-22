@@ -1,173 +1,101 @@
-<p align="center">
-  <img src="docs/assets/figures/pipeline_overview.svg" alt="NatCat modelling chain" width="100%">
-</p>
-
 <h1 align="center">NatCat</h1>
 
 <p align="center">
-  <em>An open tropical-cyclone catastrophe-modelling framework: from storm track to loss, and from
-  a century of historical tracks to a stochastic event set with exceedance-probability curves.</em>
+  <em>An open tropical-cyclone catastrophe model: from storm track to portfolio loss.</em>
 </p>
 
 <p align="center">
-  <a href="https://github.com/christianwirths/NatCat/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/christianwirths/NatCat/actions/workflows/ci.yml/badge.svg?branch=dev%2Frefactor-v1"></a>
-  <a href="https://christianwirths.github.io/NatCat/"><img alt="Docs" src="https://img.shields.io/badge/docs-mkdocs--material-1E3A8A"></a>
-  <img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-2563EB">
+  <a href="https://github.com/christianwirths/NatCat/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/christianwirths/NatCat/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://christianwirths.github.io/NatCat/"><img alt="Docs" src="https://img.shields.io/badge/docs-online-1E3A8A"></a>
+  <img alt="Python" src="https://img.shields.io/badge/python-3.10-2563EB">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-059669"></a>
 </p>
 
----
+<p align="center">
+  <strong>Status:</strong> research framework, version 0.2.0.dev0. North Atlantic / US wind only
+  (no storm surge, no rainfall flooding); calibration is experimental. Read the
+  <a href="docs/methodology/limitations.md">limitations</a> before using any number.
+</p>
 
-NatCat implements the standard catastrophe-model chain used in (re)insurance for the tropical
-cyclone (TC) peril:
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/pipeline_overview_dark.svg"><img src="docs/assets/figures/pipeline_overview.svg" alt="NatCat modelling chain" width="100%"></picture>
+</p>
+<p align="center"><em>Figure 1. The NatCat modelling chain: track, wind hazard, vulnerability, exposure, loss and financial metrics.</em></p>
 
-| Component | What it does | Module |
-|---|---|---|
-| **Data** | Reads NHC ATCF best-track (B-deck) and forecast (A-deck) files, downloads the archive on demand | `natcat.data` |
-| **Tracks** | De-duplicates fixes, fills missing radius of maximum wind, interpolates to a fine time step, derives translation speed and heading | `natcat.tracks` |
-| **Hazard** | Vectorised parametric wind field (Rankine vortex with motion asymmetry) giving maximum sustained wind at every location | `natcat.hazards` |
-| **Vulnerability** | Sigmoid damage functions by construction type | `natcat.vulnerability` |
-| **Exposure** | Synthetic portfolios or real asset values via CLIMADA's LitPop | `natcat.exposure` |
-| **Loss** | Per-location and portfolio ground-up loss, time-evolving loss, multi-year simulation | `natcat.loss` |
-| **Stochastic** | Empirical Markov track generator calibrated on 1900–2020 Atlantic best tracks | `natcat.stochastic` |
-| **Financial** | AEP/OEP curves with a generalized-Pareto tail, return periods, average annual loss | `natcat.financial` |
-| **Plotting** | Publication-quality maps, curves and animations in a consistent house style | `natcat.plotting` |
+NatCat computes hurricane wind losses in Python: it takes a storm track, builds the wind field,
+applies a damage curve to the insured values and returns the loss. It can also simulate many years
+of synthetic storms to estimate annual loss and return periods.
 
-Full documentation, methodology and API reference: **https://christianwirths.github.io/NatCat/**
+Full documentation: **https://christianwirths.github.io/NatCat/** (automatically generated).
 
 ## Installation
 
 ```bash
 git clone https://github.com/christianwirths/NatCat.git
 cd NatCat
-conda env create -f environment.yml   # creates the "NatCat" env and installs natcat in editable mode
+conda env create -f environment.yml
 conda activate NatCat
 ```
 
-Or into an existing environment:
-
-```bash
-pip install -e .            # core: numpy, pandas, scipy, matplotlib, scikit-learn, ...
-pip install -e ".[geo]"     # + cartopy (maps) and climada (LitPop exposure)
-pip install -e ".[dev,docs]"
-```
-
-Track data is downloaded from the NHC archive on first use into `data/raw/` (override with the
-`NATCAT_DATA_DIR` environment variable).
-
-## Quickstart: Hurricane Michael (2018)
+## Example: Hurricane Charley (2004)
 
 ```python
 from natcat import (
-    LossCalculator, TropicalCycloneHazard, WindVulnerability,
+    EmanuelVulnerability, LossCalculator, TropicalCycloneHazard,
     load_best_track, synthetic_portfolio, plotting,
 )
 
-track = load_best_track(2018, "al", "14")                      # NHC id AL142018, 5-minute track
-portfolio = synthetic_portfolio(n=2000, bounds=(29.0, 31.0, -86.5, -84.5), seed=1)
+track = load_best_track(2004, "al", "03")                      # AL032004, 5-minute steps
+portfolio = synthetic_portfolio(n=2000, bounds=(26.8, 28.2, -82.0, -81.0), seed=1)  # on land
 
-calc = LossCalculator(TropicalCycloneHazard(track), WindVulnerability())
+calc = LossCalculator(TropicalCycloneHazard(track), EmanuelVulnerability.calibrated())
 result = calc.compute(portfolio)                               # adds intensity, damage_ratio, loss
-print(f"Ground-up loss: ${calc.total_loss/1e6:,.1f} M")
+print(f"Ground-up loss: ${calc.total_loss/1e6:,.1f} M")         # Ground-up loss: $33.5 M
 
-plotting.plot_footprint(result, extent=(-89, -79, 24.3, 33.2), portfolio=portfolio, track=track)
+plotting.plot_footprint(result, extent=(-86.5, -78.5, 24.3, 31.5), portfolio=portfolio, track=track,
+                        theme="light")
 ```
+
+The track is downloaded on first use. Figure 2 runs the same model on LitPop asset values.
 
 <p align="center">
-  <img src="docs/assets/figures/michael_footprint.png" alt="Modelled damage ratio for Hurricane Michael on LitPop exposure" width="72%">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/charley_footprint_dark.png"><img src="docs/assets/figures/charley_footprint.png" alt="Modelled damage ratio for Hurricane Charley on LitPop exposure" width="72%"></picture>
 </p>
+<p align="center"><em>Figure 2. Modelled damage ratio (loss / insured value, dimensionless) of Hurricane Charley. Modelled loss: $40.7 B; reported: $25.4 B (2018 USD). Charley is one of the seven storms used to fit the damage curve.</em></p>
 
-The same pipeline evaluated at successive time steps gives the damage evolution as the storm
-crosses the portfolio:
+## Calibration (experimental)
+
+The wind field is fitted to 5,254 observed wind radii (typical error: a factor of 1.5). The damage
+curve is taken from the literature (Emanuel 2011), including its 50 kt damage threshold. Only the
+wind speed at which half the value is lost is fitted here, to the losses of seven US landfalls:
+163 kt, within the published 145–173 kt (Sealy & Strobl 2017; Eberenz et al. 2021). Modelled storm losses are
+typically off by a factor of 2.4 for those seven (2.8 when each is left out of the fit) and 3.4 for
+twelve other storms, whose reported losses include surge and flood. Some storms are much worse:
+Hurricane Michael (2018) is modelled at a quarter of its reported loss.
 
 <p align="center">
-  <img src="docs/assets/animations/michael_damage_evolution.gif" alt="Damage evolution of Hurricane Michael" width="72%">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/figures/calibration_scatter_dark.png"><img src="docs/assets/figures/calibration_scatter.png" alt="Modelled vs observed storm loss, before and after calibration" width="72%"></picture>
 </p>
+<p align="center"><em>Figure 3. Modelled against reported loss (2018 USD, log scales) for 19 US landfalls, before (grey) and after (blue) calibration. Filled: storms used in the fit; hollow: not used. Shading: within a factor of 2.</em></p>
 
-## Stochastic event set and risk metrics
+Synthetic storm tracks have known biases, so return-period losses are indicative only. See the
+[calibration](docs/methodology/calibration.md) and [limitations](docs/methodology/limitations.md).
 
-```python
-from natcat import SyntheticTCCatalog, LossSimulator, ExceedanceProbability, load_litpop_exposure
+## Notebooks
 
-catalog = SyntheticTCCatalog(seed=42).fit("data/raw")          # 1,495 historical Atlantic tracks
-portfolio = load_litpop_exposure("USA", bounds=(24.5, 32.0, -87.6, -80.0))
+1. [Single-event loss](notebooks/01_single_event_loss.ipynb)
+2. [Stochastic event set](notebooks/02_stochastic_event_set.ipynb)
+3. [Portfolio risk metrics](notebooks/03_portfolio_risk_metrics.ipynb)
+4. [Calibration (experimental)](notebooks/04_calibration.ipynb)
 
-results = LossSimulator(catalog, portfolio, WindVulnerability(), seed=42).run(n_years=1000)
-ep = ExceedanceProbability.from_simulation(results)
+## Sources
 
-print(f"AAL: ${results.aal/1e9:.2f} B")
-print("1-in-100 AEP:", ep.loss_at_return_period(100, kind="aep"))
-plotting.plot_ep_curve(ep)
-```
+- **Damage curve:** Emanuel (2011), [doi:10.1175/WCAS-D-11-00007.1](https://doi.org/10.1175/WCAS-D-11-00007.1).
+  Published values for comparison: Sealy & Strobl (2017), [doi:10.1016/j.ocecoaman.2017.09.013](https://doi.org/10.1016/j.ocecoaman.2017.09.013);
+  Eberenz et al. (2021), [doi:10.5194/nhess-21-393-2021](https://doi.org/10.5194/nhess-21-393-2021).
+  Optional curves by building type are fitted to FEMA Hazus 5.1
+  ([curve library](docs/methodology/curve-library.md)).
+- **Tracks and reported losses:** NOAA National Hurricane Center.
+- **Asset values:** LitPop, Eberenz et al. (2020), [doi:10.5194/essd-12-817-2020](https://doi.org/10.5194/essd-12-817-2020), via CLIMADA.
 
-<table align="center">
-  <tr>
-    <td><img src="docs/assets/figures/synthetic_tracks.png" alt="Historical vs synthetic tracks"></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/assets/figures/ep_curves.png" alt="AEP and OEP curves" width="80%"></td>
-  </tr>
-</table>
-
-Reference run on the Florida / Gulf-coast LitPop portfolio above (12,201 locations, total insured value $5.1 T; 1,000 simulated years, seed 42):
-
-| Metric | Value |
-|---|---|
-| Average annual loss (AAL) | $6.9 B |
-| 1-in-10 AEP loss | $6.4 B |
-| 1-in-50 AEP loss | $87 B |
-| 1-in-100 AEP loss | $149 B |
-| 1-in-250 AEP loss | $258 B |
-
-These are ground-up losses from an uncalibrated research model. See the documentation's
-[limitations page](docs/methodology/limitations.md) before reading anything into the numbers.
-
-## Example notebooks
-
-| Notebook | Content |
-|---|---|
-| [`01_single_event_loss`](notebooks/01_single_event_loss.ipynb) | Best track to portfolio loss, footprint map, time-evolving damage |
-| [`02_stochastic_event_set`](notebooks/02_stochastic_event_set.ipynb) | Genesis sampling, Markov track walk, historical vs synthetic comparison |
-| [`03_portfolio_risk_metrics`](notebooks/03_portfolio_risk_metrics.ipynb) | Multi-year simulation, AAL, AEP/OEP, return periods, layer pricing |
-
-## Repository layout
-
-```
-natcat/        the package (see table above)
-tests/         pytest suite, runs offline (data-dependent tests skip on a clean clone)
-docs/          MkDocs Material site: user guide, methodology, API reference
-notebooks/     executed example notebooks
-scripts/       make_figures.py regenerates every figure in docs/assets
-legacy/        first-generation A-deck forecast notebooks and modules (unmaintained)
-```
-
-## Development
-
-```bash
-pytest -q                 # tests
-ruff check natcat tests   # lint
-mkdocs serve              # docs at http://127.0.0.1:8000
-python scripts/make_figures.py --quick   # regenerate figures (200-year simulation)
-```
-
-## Roadmap
-
-- Intensity-conditioned radius of maximum wind in the stochastic model (currently an unconstrained
-  random walk, which makes the loss tail too heavy)
-- Holland (1980) wind profile and Willoughby-type RMW relations
-- Vulnerability calibration against reported losses; secondary uncertainty
-- Storm-surge sub-peril; East Pacific and West Pacific basins
-- Reinsurance structures (excess-of-loss layers, quota share) on the event loss table
-
-## References
-
-- Holland, G. J. (1980). An analytic model of the wind and pressure profiles in hurricanes. *Mon. Wea. Rev.*
-- Vickery, P. J., Skerlj, P. F., & Twisdale, L. A. (2000). Simulation of hurricane risk in the U.S. using empirical track model. *J. Struct. Eng.*
-- Emanuel, K., Ravela, S., Vivant, E., & Risi, C. (2006). A statistical deterministic approach to hurricane risk assessment. *Bull. Amer. Meteor. Soc.*
-- Coles, S. (2001). *An Introduction to Statistical Modeling of Extreme Values.* Springer.
-- Eberenz, S., Stocker, D., Röösli, T., & Bresch, D. N. (2020). Asset exposure data for global physical risk assessment (LitPop). *Earth Syst. Sci. Data.*
-- NHC/JTWC Automated Tropical Cyclone Forecasting (ATCF) best-track data: https://ftp.nhc.noaa.gov/atcf/
-
-## License
-
-MIT. Copyright (c) 2026 Christian Wirths.
+MIT licence, © 2026 Christian Wirths.
