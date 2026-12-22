@@ -34,7 +34,8 @@ dependencies = [
 geo = ["cartopy", "climada"]
 elt = ["pyarrow"]
 dev = ["pytest", "ruff"]
-docs = ["mkdocs-material", "mkdocstrings[python]", "mkdocs-jupyter"]
+# pymdown-extensions 12 breaks mkdocstrings 1.0.6 (Highlight.__init__ needs "md")
+docs = ["mkdocs-material", "mkdocstrings[python]", "mkdocs-jupyter", "pymdown-extensions<12"]
 notebooks = ["jupyterlab", "ipywidgets"]
 
 [tool.setuptools.packages.find]
